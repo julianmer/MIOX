@@ -54,13 +54,15 @@ from tests.conftest import PUBLIC_DATA, RECORDS
 #**************************************************************************************************#
 #                                                                                                  #
 # Builds, stores and compares the read records. Floats compare with a relative tolerance; every    #
-# other value must be equal.                                                                       #
+# other value must be equal. Data are pinned by their norm and by a probe of where the values lie  #
+# (see probe), spectroscopy and images also by their affine.                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 class ReadRecords:
     PATH = RECORDS / "read.json"
     VOLATILE = {"ConversionTime", "ConversionMethod"}  # change with every run or version
     RTOL = 1e-6
+    PROBE_TOLERANCE = 1e-7  # absolute: the probe is a ratio of at most 1
     BRUKER_DATA = {"fid", "fid_proc.64", "2dseq", "rawdata.job0"}  # Bruker files that hold data
     TOPSPIN_DATA = {"fid", "ser", "1r", "2rr", "3rrr"}  # one file per experiment or pdata folder
 
@@ -111,7 +113,8 @@ class ReadRecords:
                 for d in self.differences(e, g, f"{where}[{i}]")
             ]
         if isinstance(expected, float) or isinstance(got, float):
-            if self._close(expected, got):
+            if self._close(expected, got, self.PROBE_TOLERANCE if "/data_probe" in where
+                           else 1e-12):
                 return []
         elif expected == got:
             return []
@@ -139,12 +142,29 @@ class ReadRecords:
             return [f"{where}/{key}: missing"]
         return self.differences(expected[key], got[key], f"{where}/{key}")
 
-    def _close(self, a: Any, b: Any) -> bool:
+    @staticmethod
+    def probe(data: np.ndarray) -> list[float]:
+        """Where the values lie, as two numbers: the sum of the values times cos(k), k their
+        position in the array, over the sum of their magnitudes (real and imaginary part). Unlike
+        a norm or a sum it changes when values swap places (transients, coils, a flipped axis),
+        change sign or are conjugated. Values that are not finite count as 0."""
+        flat = np.asarray(data).reshape(-1)
+        total, scale, step = 0j, 0.0, 1 << 20
+        for start in range(0, flat.size, step):
+            chunk = np.nan_to_num(flat[start:start + step].astype(np.complex128),
+                                  nan=0.0, posinf=0.0, neginf=0.0)
+            total += complex(np.sum(chunk * np.cos(np.arange(start, start + chunk.size))))
+            scale += float(np.sum(np.abs(chunk)))
+        if not scale:
+            return [0.0, 0.0]
+        return [total.real / scale, total.imag / scale]
+
+    def _close(self, a: Any, b: Any, abs_tol: float = 1e-12) -> bool:
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b)):
             return False
         if math.isnan(a) or math.isnan(b):
             return math.isnan(a) and math.isnan(b)
-        return math.isclose(a, b, rel_tol=self.RTOL, abs_tol=1e-12)
+        return math.isclose(a, b, rel_tol=self.RTOL, abs_tol=abs_tol)
 
     def _dataset(self, d) -> dict:
         if isinstance(d, Protocol):
@@ -277,6 +297,7 @@ class ReadRecords:
                 "waveforms": len(d.waveforms),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
                 "data_norm": float(np.linalg.norm(d.data)),
+                "data_probe": self.probe(d.data),
                 "first_readout": [[float(z.real), float(z.imag)] for z in d.data[0, 0, :3]],
                 "counters_head": {
                     n: d.counters(n)[:4].tolist()
@@ -295,6 +316,7 @@ class ReadRecords:
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
                 "data_sum": float(np.sum(values, dtype=np.float64)),
                 "data_norm": float(np.linalg.norm(np.asarray(values, dtype=np.float64))),
+                "data_probe": self.probe(d.data),
             }
             return json.loads(json.dumps(record, default=str))
         if isinstance(d, FitResult):
@@ -325,6 +347,8 @@ class ReadRecords:
             "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             "fid_head": [[float(z.real), float(z.imag)] for z in first_fid[:4]],
             "data_norm": float(np.linalg.norm(d.data)),
+            "data_probe": self.probe(d.data),
+            "affine": np.round(d.affine, 6).tolist(),
         }
         text = json.dumps(record, default=str).replace(str(PUBLIC_DATA) + "/", "")  # no local paths
         return json.loads(text)
