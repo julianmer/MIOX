@@ -1,4 +1,4 @@
-brukerapi>=0.2
+brukerapi>=0.2.5,<0.2.6
 f90nml>=1.5
 h5py>=3.10
 mat-io>=1.0
