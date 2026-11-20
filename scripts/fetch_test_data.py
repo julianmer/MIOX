@@ -75,6 +75,78 @@ class DataFetcher:
     }
 
     # LFS include patterns for the subset: one small example per format and vendor
+    COMMITS = {  # folder: the commit of its repository the records were made from
+        "abcd_protocols": "42bf07898f5dff0937bf10c471b420afedeaaa04",
+        "basis_toolbox": "53925137e29fbefd6582171595af59665edd3f9f",
+        "bids_examples": "5e00d47b6f1db106dda1b776d5243eb41b4cb95b",
+        "bidsphysio": "96433fec332f0e3146d2878c18676c0293ce4536",
+        "bioread": "4a48bd9030ebd41f662e3717c372f78f48a268f1",
+        "brkraw_dataset": "5ceb5bbb60763b78eaf55905e9def516ec87ef6d",
+        "bruker2nifti": "b799a84a0747012772387d5c780109fe2e704c52",
+        "bruker_data_test": "89a722d085f87e4bc56f7bee9f74b007181d4bdc",
+        "bvbabel": "092c1de30b073c1426c0acb60b8afc2702da71bb",
+        "dcm_qa": "df431d86c3e5069fb20784afb739db4da985e791",
+        "dcm_qa_12bit": "953703a78f01324bb8e5ea71edc4beb75bae8cef",
+        "dcm_qa_agfa": "a8463172dd352280242535ee153f3b7ccf0c1664",
+        "dcm_qa_asl": "c4d61965bab12a60c9dc2786e6256c71864ccc61",
+        "dcm_qa_canon_enh": "93e37540507a23693b957e03867ad24ec7ec911a",
+        "dcm_qa_dti": "25be46554f81c9c482980ed6eee5a7fe2c9624b9",
+        "dcm_qa_enh": "58953e7b0150c6b866b2cc2fc2b40366625672dc",
+        "dcm_qa_fmap": "ac63f1b2f0756ccf80b458f95b4f61296a92756c",
+        "dcm_qa_frag": "8d102ee4545e248f40d0db81024297cefac1e9c9",
+        "dcm_qa_ge": "e92133ae414e2b23e8c4d07a4030ab4dbb41518e",
+        "dcm_qa_me": "411384cb890a5d47dd7ae0d16793de258cfe2030",
+        "dcm_qa_mosaic": "2dbdc581a6c36a2501d41f2eaf6928dc9fb98601",
+        "dcm_qa_nih": "6a11dc671ac6a0631585d59c840e7ff364494943",
+        "dcm_qa_pdt2": "ae6013ba4d8613fb28050055344e53d3325447cf",
+        "dcm_qa_philips": "74efdbc01eb62540fbb702787c3a7a2c0e22f9eb",
+        "dcm_qa_philips_asl": "084475ef03682d094df0627bf3a5d3bd8fadf50b",
+        "dcm_qa_philips_enh": "4ee75064f8fe2ae622ca0d2555f9e53b90e2f620",
+        "dcm_qa_spec": "1c136faa514bc4a9790e87b58598709ba92256fa",
+        "dcm_qa_stc": "a3c74322d4e8deee7faaaaddc9cadd06c3b7de0b",
+        "dcm_qa_toshiba": "41f7b5143f376de81c3221275ef8576598063c56",
+        "dcm_qa_ts": "5ea2cf0c48e04a943b9473ced7db701bc4ae57d8",
+        "dcm_qa_uih": "f3bd991a98eaf49a6f928f276a41f666d658a64b",
+        "dcm_qa_xa30": "54a9f42222e2ebef6f24e01f9c618fe85ff63b2b",
+        "dicompare": "049c107224b128b4f6191133286a109d6a9e36fa",
+        "dmiwizard": "4d17867b879ea3ecfe0160dab24b1c753d26be81",
+        "fsl_mrs_testdata": "7aa0305e543426ad903f5e9207443771d804f4ce",
+        "hyperpolarized_toolbox": "729f0d74d3f8d707a5f992a83aada9e45f53dc75",
+        "i2nii": "4cd5e97197f3aeaf76b456f2a18a7520ca13ce58",
+        "jcamp_data_test": "3ca825a543181357d64b81b127b265362b0ce94b",
+        "jeol_data_test": "a1e6e83a08351bbbc6c392788de6f62c67c315ba",
+        "jnifti": "314201b5a5adc27b6b244bf8266e4af227044312",
+        "komamri": "06f1669c0e4f7c7d039abad781bac042b3eb09e9",
+        "laynii": "8d6096e6443d26d461d57261fa733ce2ffbdb383",
+        "lcmodel": "c9d95ff9b1fd2e7e8b256088ba1f5cf4df5fb207",
+        "lipsia": "1f583467aa3803e723f0a3f6e70f3fceecdd3143",
+        "mri_protocol": "da41d4177fdd9041f09d58be0d9ac8031be9ce13",
+        "mrs_fitting_challenge": "9cbb72a84b4f363d95fc2e13823c232da5221b80",
+        "mrs_sim": "5c7745f53fa409c6e0e987f51e624a73d6c1d638",
+        "mrscloud": "5718fec905ae4b9897a9afdd14be8f6266105bab",
+        "mrsimulator": "b242cd3388c6a3c85ccc96a27e5b751e00f9c8a6",
+        "mrtrix_test_data": "9e8df5a1174a8332494148aa347e6f6aeb590822",
+        "nibabel": "29c97bb5cbeae6cc3a8b59171ea4e2eebbddb0cb",
+        "nifti_zarr_py": "42305e2b4d67e201164a7d547de1c712d5045d1b",
+        "niivue": "2a060d5f64a15094a5147f3eae42d3382333f206",
+        "nitest_freesurfer": "0d307865704df71c3b2248139714806aad47139d",
+        "nitransforms": "06537caee1e5908e7faada275187a0568982b549",
+        "nmrglue_repo": "cd0c2c9d1cac4f1125a89dbe6ecdcd8ca194b59d",
+        "nmrml": "99b854e7dc61ca85fcae16a068691dde160fa012",
+        "osprey": "98b2e354f633211e5ff79ab6d263edde674a2e58",
+        "profit": "a817b9ea71b39babd2987f9d9fc3761295b2a4e0",
+        "pyamares": "145f817d28cd387a25ef8abc6a9c6e236dd2696b",
+        "pyvista_vtk_data": "6a55220dff84f3f9c0cd170945d2f9d695f871af",
+        "quadsystems_data_test": "d8a3b8bb77b061cee3d471bb9d2bf079a1fb7be0",
+        "scanphyslog2bids": "6015a990e6059a54b2b076c230dd3f74f65000f5",
+        "simpyson": "f2317b1e62685f93640faac7158745f1d440b30c",
+        "spant": "3ed80fdc8d79f65b4c3511e6244cd961527d409b",
+        "spec2nii_test_data": "9607cdf7efbd648dc21205ff19128491ddcbd835",
+        "specvis": "8e18409bea546523e0090f9bed391633038b9e42",
+        "suspect": "6b7a9db223c386546d909b8c5475e0a2ba14b1d3",
+        "tarquin": "47e9b98263bf27f5a732445b1a13121005326b09",
+        "vespa_io": "14d732712f0a32d9a2093b536ca8d4755c318107",
+    }
     SUBSET = [
         "Siemens/VBData/Twix/meas_MID153_svs_se_Tra_sat_FID108743.dat",
         "Siemens/VBData/DICOM/svs_se_Tra_sat_13_1/*",
@@ -549,7 +621,13 @@ class DataFetcher:
         "philips_dixon": (CORONADO, CORONADO_FILES),
         "nidmresults": (NIDMRESULTS, NIDMRESULTS_FILES),
     }
+    COWS = "https://s3.amazonaws.com/openneuro.org/ds006812/sub-01/mrs/sourcedata"  # OpenNeuro
+    COWS_FILES = {  # ds006812 (CC0): Siemens Prisma twix, sLASER metabolite and macromolecule scans
+        name: name for name in ("sub-01_acq-01_svs_slaser_vapor7_metab_PFL.dat",
+                                "sub-01_acq-04_svs_slaser_cows7_mm_PFL.dat")
+    }
     FILES_ALL = {  # with --all
+        "cows": (COWS, COWS_FILES),
         "ismrmrd": (ISMRMRD, dict(zip(ISMRMRD_FILES_ALL, ISMRMRD_FILES_ALL, strict=True))),
         "gadgetron": (
             GADGETRON, dict(zip(GADGETRON_FILES_ALL, GADGETRON_FILES_ALL, strict=True))
@@ -596,7 +674,11 @@ class DataFetcher:
                 "sub-01/mrs/sub-01_run-1_mrsi.json")
         }),
     }
+    NEUROMET = "RawData-mrm29034_20211012_Riemann-Fillmer.zip"  # zenodo 5500320 (CC BY-NC-SA 4.0)
     ZIP_MEMBERS_ALL = {  # with --all
+        "neuromet_special": ("5500320", NEUROMET, {  # Siemens 7 T twix, SPECIAL with three pulses
+            name: name for name in ("p1_T1_1_GOIA.dat", "p1_T1_1_HS.dat", "p1_T1_1_WURST.dat")
+        }),
         "varian_strawberry": ("7442381", f"{STRAWBERRY}.zip", {
             **fid_folder("mge3d.fid", f"{STRAWBERRY_SCANS}/mge3d_qsm_strawberry_lowres_mge_"
                          "6echo_qsm_01.fid"),
@@ -687,6 +769,15 @@ class DataFetcher:
             print(f"{name}: failed ({e})")
             self.failed.append(name)
 
+    def clone(self, dest: Path, url: str, options: tuple[str, ...] = (), env=None) -> None:
+        """Fetches the one commit of a repository the records were made from (COMMITS; the head
+        of a repository not listed there) without checking it out."""
+        commit = self.COMMITS.get(dest.name, "HEAD")
+        dest.mkdir(parents=True, exist_ok=True)
+        for command in (["init", "--quiet"], ["remote", "add", "origin", url],
+                        ["fetch", "--quiet", "--depth", "1", *options, "origin", commit]):
+            subprocess.run(["git", *command], cwd=dest, check=True, env=env)
+
     def repository(self, dest: Path, url: str, paths: list[str] | None) -> None:
         """Shallow clone; with ``paths`` only those are checked out (an existing sparse clone gets
         the current list of paths)."""
@@ -696,15 +787,13 @@ class DataFetcher:
                                check=True)
             print(f"{dest.name} already present")
             return
+        self.clone(dest, url, () if paths is None else ("--filter=blob:none",))
+        if paths is not None:
+            subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *paths], cwd=dest,
+                           check=True)
+        subprocess.run(["git", "checkout", "--quiet", "FETCH_HEAD"], cwd=dest, check=True)
         if paths is None:
-            subprocess.run(["git", "clone", "--depth", "1", url, str(dest)], check=True)
             return
-        subprocess.run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", "--no-checkout", url, str(dest)],
-            check=True,
-        )
-        subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *paths], cwd=dest, check=True)
-        subprocess.run(["git", "checkout"], cwd=dest, check=True)
         for archive in dest.rglob("*.zip"):
             shutil.unpack_archive(archive, archive.with_suffix(""))
 
@@ -840,13 +929,13 @@ class DataFetcher:
         env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
         if not (dest / ".git").is_dir():
             print(f"cloning {self.SPEC2NII_URL} (pointers only)")
-            subprocess.run(
-                ["git", "clone", "--depth", "1", self.SPEC2NII_URL, str(dest)], check=True, env=env
-            )
+            self.clone(dest, self.SPEC2NII_URL, env=env)
             if not self.everything:
                 subprocess.run(["git", "sparse-checkout", "set", "--no-cone"]
                                + [f"/{pattern}" for pattern in self.SUBSET],
                                cwd=dest, check=True, env=env)
+            subprocess.run(["git", "checkout", "--quiet", "FETCH_HEAD"], cwd=dest, check=True,
+                           env=env)
         if self.everything:
             subprocess.run(["git", "sparse-checkout", "disable"], cwd=dest, check=True, env=env)
         cmd = ["git", "lfs", "pull"]
