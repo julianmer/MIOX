@@ -109,9 +109,18 @@ def _compare(sdat: Path) -> None:
         got = miox.load(sdat)
     assert len(got) == len(expected)
     for image, d in zip(expected, got, strict=True):
-        np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # image[:] conjugates
+        reference = np.asarray(image[:]).conj()  # image[:] conjugates
+        if "DIM_EDIT" in d.dim_tags and "DIM_EDIT" not in image.dim_tags:
+            # MIOX finds the edit conditions of interleaved rows in the data; spec2nii keeps rows
+            assert list(d.dim_tags) == ["DIM_DYN", "DIM_EDIT", None]
+            assert list(image.dim_tags) == ["DIM_DYN", None, None]
+            on = 0 if np.array_equal(d.data[..., 0], reference[..., 0::2]) else 1
+            np.testing.assert_array_equal(d.data[..., 0], reference[..., on::2])
+            np.testing.assert_array_equal(d.data[..., 1], reference[..., 1 - on::2])
+        else:
+            np.testing.assert_array_equal(d.data, reference)
+            assert list(d.dim_tags) == list(image.dim_tags)
         np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
-        assert list(d.dim_tags) == list(image.dim_tags)
         assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-12)
         header_ext = image.hdr_ext.to_dict()
         for key in KEYS:
@@ -130,7 +139,7 @@ def test_spar_sdat_equals_spec2nii(public_data):
     pairs = _pairs(public_data)
     if not pairs:
         pytest.skip("no SPAR/SDAT fetched")
-    assert _compare_all(pairs) > 0
+    assert 0 <= len(pairs) - _compare_all(pairs) <= 8 < len(pairs)  # 8 of 54 passed over
 
 
 @pytest.mark.data
@@ -157,8 +166,10 @@ def _compare_all(pairs: list[Path], compare=_compare) -> int:
 # data/list swaps their pulses); HYPER water references with their echo time per index (spec2nii:  #
 # one, 80 ms); echo and repetition time of a classic DICOM in s (spec2nii: ms). Edited (MEGA)      #
 # scans: spec2nii keeps extr1 x extr2, MIOX pairs the transients; checked transient by transient,  #
-# ON being the transients the .list puts at extr2 1. A folder with several SPARs that may be the   #
-# scan's is passed over: MIOX keeps what they state alike, spec2nii takes the one it is given.     #
+# ON being the transients the .list puts at extr2 1. The order of the datasets: MIOX gives the     #
+# scan first and the noise after, spec2nii the noise first; they are compared by name. A folder    #
+# with several SPARs that may be the scan's is passed over: MIOX keeps what they state alike,      #
+# spec2nii takes the one it is given.                                                              #
 #                                                                                                  #
 #**************************************************************************************************#
 def _data_lists(root: Path) -> list[Path]:
@@ -201,7 +212,10 @@ def _compare_data_list(data: Path) -> None:
         except ReaderError as e:
             pytest.skip(str(e))
     expected = _spec2nii_data_list(data, aux)
-    assert [d.name for d in got] == [f"{data.stem}_{name}" for name in expected]
+    names = [d.name.removeprefix(f"{data.stem}_") for d in got]
+    assert sorted(names) == sorted(expected)
+    assert names == sorted(expected, key=lambda name: name == "NOI")  # the noise last
+    expected = {name: expected[name] for name in names}
     extr2 = {r["extr1"]: r["extr2"] for r in rows if r["typ"] == "STD" and r["mix"] == 0}
     dicom = aux.suffix.lower() != ".spar"
     for d, (name, image) in zip(got, expected.items(), strict=True):
@@ -255,7 +269,7 @@ def test_data_list_equals_spec2nii(public_data):
     files = _data_lists(public_data)
     if not files:
         pytest.skip("no data/list fetched")
-    assert _compare_all(files, _compare_data_list) > 0
+    assert len(files) - _compare_all(files, _compare_data_list) <= 1  # the imaging scan
 
 
 def test_data_list_with_dicom_equals_spec2nii(public_data, tmp_path):
@@ -379,7 +393,8 @@ def test_philips_dicom_equals_spec2nii(public_data, tmp_path):
     series = _philips_dicoms(roots)
     if not series:
         pytest.skip("no Philips DICOM fetched")
-    assert _compare_all_dicoms(series, tmp_path) > 0
+    passed_over = len(series) - _compare_all_dicoms(series, tmp_path)
+    assert 0 <= passed_over <= 5 < len(series)  # 5 of 104 passed over
 
 
 @pytest.mark.data
@@ -452,7 +467,8 @@ def test_ge_rdb_header_equals_spec2nii(public_data):
     files = _all_pfiles([public_data])
     if not files:
         pytest.skip("no GE P-files fetched")
-    assert _compare_all(files, _compare_ge_header) > 0
+    passed_over = len(files) - _compare_all(files, _compare_ge_header)
+    assert 0 <= passed_over <= 8 < len(files)  # 8 of 62 passed over
 
 
 @pytest.mark.data
@@ -519,7 +535,8 @@ def test_ge_pfile_equals_spec2nii(public_data):
                         if (public_data / name).is_dir()])
     if not files:
         pytest.skip("no GE P-files fetched")
-    assert _compare_all(files, _compare_ge) > 0
+    passed_over = len(files) - _compare_all(files, _compare_ge)
+    assert 0 <= passed_over <= 20 < len(files)  # 20 of 52: spec2nii cannot read them
 
 
 @pytest.mark.data
@@ -588,12 +605,16 @@ def test_private_rda_equals_spec2nii(private_roots):
 #**************************************************************************************************#
 #                                                                                                  #
 # Against spec2nii's process_twix (oversampling kept, no dimension overrides), every stream of     #
-# every spectroscopy twix file; a stream spec2nii cannot lay out is one MIOX does not convert      #
-# either. Differences named: DeviceSerialNumber and PatientDoB without the '.0' of a float, coil   #
-# names without quotes, the inversion time from MeasYaps alTI[0] in s (spec2nii: µs on XA, none or #
-# TI_Time unscaled on VB to VE), XA product reference scans not water suppressed (spec2nii: they   #
-# are; test_xa_reference_scans_are_unsuppressed); grids MIOX reconstructs (TwixCsi) hold data      #
-# where spec2nii's are empty: there only the geometry and keys are compared.                       #
+# every spectroscopy twix file. Differences named: DeviceSerialNumber and PatientDoB without the   #
+# '.0' of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s        #
+# (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), XA product reference scans not water #
+# suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed); the order of the      #
+# datasets: MIOX gives the scan first and what is stored with it after, spec2nii a reference       #
+# first; they are compared by name. Grids hold data where spec2nii's are empty (zeros, _empty):    #
+# reconstructed (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time of the   #
+# oversampled readout); there only the geometry and the other keys are compared. A phase           #
+# correction stream is laid out as (points, coils, frames) for every sequence: one spec2nii cannot #
+# lay out by the sequence's rules has no counterpart, and no other dataset may lack one.           #
 #                                                                                                  #
 #**************************************************************************************************#
 TWIX_KEYS = KEYS + ("ExcitationFlipAngle", "ManufacturersModelName", "DeviceSerialNumber",
@@ -657,18 +678,32 @@ def _compare_twix(path: Path) -> None:
         warnings.simplefilter("ignore")
         got = miox.load(path)
     reconstructed = any(TwixCsi.NOTE in d.provenance.notes for d in got)
-    names = [n.removesuffix("_empty") if reconstructed and n.endswith("_empty") and "_" not in
-             n.removeprefix(path.stem).removesuffix("_empty") else n for n, _ in expected]
-    assert [d.name for d in got] == names
+    main = path.stem + "_empty"  # spec2nii's empty grid: reconstructed, or the k-space
+    expected = {path.stem if reconstructed and name == main else name.replace("_empty", "_kspace"):
+                (name, image) for name, image in expected}
+    assert "_ref" not in got[0].name.removeprefix(path.stem)
+    assert {d.name for d in got if not d.name.endswith("_phasecor")} <= set(expected)
+    assert set(expected) <= {d.name for d in got}
     alti = _twix_measurement(path)["hdr"]["MeasYaps"].get(("alTI", "0"))
-    for d, (name, image) in zip(got, expected, strict=True):
-        if not (reconstructed and d.name + "_empty" == name):
+    for d in got:
+        if d.name not in expected:
+            continue
+        name, image = expected[d.name]
+        empty = "_empty" in name
+        if empty:
+            assert not np.any(image[:]) and np.any(d.data)
+            kspace = [n for n in d.provenance.notes if n.startswith("k-space, not reconstructed")]
+            assert len(kspace) == (0 if reconstructed and d.name == path.stem else 1)
+        else:
             np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
             assert list(d.dim_tags) == list(image.dim_tags), (d.name, d.dim_tags)
         np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
-        assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-15)
+        oversampled = 2 if empty and d.meta["kSpace"] != [False, False, False] else 1
+        assert d.dwelltime * oversampled == pytest.approx(image.dwelltime, abs=1e-15)
         header_ext = image.hdr_ext.to_dict()
         for key in TWIX_KEYS:
+            if key == "kSpace" and oversampled == 2:
+                continue
             value, reference = d.meta.get(key), header_ext.get(key)
             reference = _stated(reference)
             if key in ("DeviceSerialNumber", "PatientDoB") and isinstance(reference, str):
@@ -711,7 +746,7 @@ def test_xa_reference_scans_are_unsuppressed(public_data):
     for path in (on, off):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            ref, scan = miox.load(path)[:2]
+            scan, ref = miox.load(path)[:2]
         assert ref.name.endswith("_ref") and ref.meta["WaterSuppressed"] is False
         ratios.append(np.abs(ref.data[0, 0, 0, :8]).mean() / np.abs(scan.data[0, 0, 0, :8]).mean())
     assert ratios[0] > 100 and 0.8 < ratios[1] < 1.25
@@ -721,9 +756,12 @@ def test_xa_reference_scans_are_unsuppressed(public_data):
 #                                       Siemens and UIH DICOM                                      #
 #**************************************************************************************************#
 #                                                                                                  #
-# Against spec2nii's Siemens (tag DIM_DYN) and UIH multi_file_dicom, one file or one series of     #
-# files. Differences named: OriginalFile holds the file names (spec2nii's Siemens converter: the   #
-# paths as given); no tag on a 5th dimension the data lack (spec2nii tags one on single spectra);  #
+# Against spec2nii's Siemens and UIH multi_file_dicom (tag DIM_DYN, which the stacked files of a   #
+# series are in MIOX), one file or one series of files. Differences named: OriginalFile holds the  #
+# file names (spec2nii's Siemens converter: the paths as given); no tag on a 5th dimension the     #
+# data lack (spec2nii tags one on single spectra); the frames of an XA single voxel file as        #
+# transients along DIM_DYN (spec2nii: one FID of every frame's points; no such file is public,     #
+# test_dicom_bruker_items checks a made one);                                                      #
 # the CSA inversion time in s (spec2nii: ms), left out where the header states 0 (no inversion;    #
 # spec2nii writes the 0); the echo time the CSA header states, alTE[0]                             #
 # (spec2nii adds up every alTE entry, stale ones too); the references of svs_slaser_dkd2 (scan     #
@@ -765,7 +803,7 @@ def _compare_vendor_dicom(paths: list[Path], tmp_path: Path) -> None:
         with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
             warnings.simplefilter("ignore")
             convert = uih_multi_file_dicom if uih else siemens_multi_file_dicom
-            images, names = convert(paths, None, None if uih else "DIM_DYN", False)
+            images, names = convert(paths, None, "DIM_DYN", False)
     except Exception as e:  # noqa: BLE001  any failure of spec2nii's own reading
         pytest.skip(f"spec2nii cannot convert it: {type(e).__name__}")
     expected = [remove_zero_higher_dim_indices(image, remove=True)[0] for image in images]

@@ -97,7 +97,12 @@ class GeScanArchiveReader(Reader):
         meta.vendor = vendor
         meta.fields = {key: "rdb/" + field for key, field in meta.fields.items()}
         self._archive_keys(meta, vendor.get("header", {}))
-        views = header.values.get("rhr_rh_nframes") or 0
+        views = header.values.get("rhr_rh_nframes")
+        if views is None:  # not every revision's field table holds it; the packets lay out
+            notes.append(  # the frames, so only the flag of a slice's last view depends on it
+                f"the header layout of revision {header.version:g} does not state the frame "
+                "count (rh_nframes): the last view of a slice is not flagged"
+            )
         datasets = []
         for name, keep in ((sniff.path.stem, False), (sniff.path.stem + "_baseline", True)):
             chosen = [
@@ -106,7 +111,7 @@ class GeScanArchiveReader(Reader):
             if not chosen:
                 continue
             data, headers = self._readouts(
-                frames, packets, assignment, chosen, point_size, header, geometry, views
+                frames, packets, assignment, chosen, point_size, header, geometry, views or 0
             )
             encoding = {
                 "readout_order": "file order", "frames": len(chosen), "coils": int(data.shape[1]),

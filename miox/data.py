@@ -29,6 +29,7 @@ import numpy as np
 from mrs_tools.constants import GYRO_MAG_RATIO
 
 # own
+from miox.meta.keys import KeyTable
 from miox.meta.meta import Meta
 from miox.sniff import Format
 
@@ -169,15 +170,16 @@ class MRSData:
     def supply(self, values: dict[str, Any], source: str = "given") -> None:
         """Fill the standard keys in ``values`` that are not stated; stated values stay.
 
-        The dwell time may come as DwellTime or SpectralWidth; the other one and FieldStrength
-        are derived.
+        Every key must be one of the key table and its value of the key's kind (numbers may
+        come as text), else ValueError names the key. A SpectrometerFrequency too large for
+        MHz is taken as Hz. The dwell time may come as DwellTime or SpectralWidth; the other
+        one and FieldStrength are derived, and the two must not contradict each other.
         """
-        for key, value in values.items():
-            if key in self.meta:
-                continue
-            if key in self.LIST_KEYS and not isinstance(value, list):
-                value = [value]
-            self.meta.set(key, value, source)
+        given = {key: self._given(key, value) for key, value in values.items()}
+        self._reciprocal(given)
+        for key, (value, note) in given.items():
+            if key not in self.meta:
+                self.meta.set(key, value, f"{source}: {note}" if note else source)
         if self.dwelltime is None and "DwellTime" not in self.meta and "SpectralWidth" in self.meta:
             dwelltime = 1 / float(self.meta["SpectralWidth"])
             self.meta.set("DwellTime", dwelltime, "derived: 1 / SpectralWidth")
@@ -191,6 +193,65 @@ class MRSData:
             self.meta.set(
                 "FieldStrength", field, "derived: SpectrometerFrequency / gyromagnetic ratio"
             )
+
+    def _given(self, key: str, value: Any) -> tuple[Any, str | None]:
+        """A value the caller gives for ``key`` as the key table types it, and a note where it
+        was changed; ValueError for a key the table does not hold or a value of another kind."""
+        from miox.readers.base import Reader  # here: the readers import this module
+
+        definition = KeyTable().get(key)
+        if definition is None:
+            raise ValueError(f"{key} is not a standard key (see miox.meta.KeyTable)")
+        if key in self.LIST_KEYS and not isinstance(value, (list, tuple)):
+            value = [value]
+        value = self._typed(key, value, definition.type)
+        if key == "SpectrometerFrequency" and any(f > Reader.MAX_MHZ for f in value):
+            return [f / 1e6 for f in value], f"{value} is in Hz; divided by 1e6"
+        return value, None
+
+    @classmethod
+    def _typed(cls, key: str, value: Any, kinds: tuple) -> Any:
+        """``value`` as ``kinds`` (a key's type: ``list`` once per level of nesting, then the
+        types of a value) say: numbers given as text converted, whole numbers and floats to the
+        one numeric type a key has."""
+        if kinds[0] is list:
+            if not isinstance(value, (list, tuple)):
+                raise ValueError(f"{key}: a list is needed, not {value!r}")
+            return [cls._typed(key, v, kinds[1:]) for v in value] if kinds[1:] else list(value)
+        accepted = tuple(t for kind in kinds
+                         for t in (kind if isinstance(kind, tuple) else (kind,)))
+        numeric = tuple(t for t in accepted if t in (int, float))
+        if type(value) in accepted or (isinstance(value, bool) and bool in accepted):
+            return value
+        if isinstance(value, str) and numeric:
+            for convert in sorted(numeric, key=lambda t: t is float):  # a whole number first
+                try:
+                    return convert(value)
+                except ValueError:
+                    pass
+        elif isinstance(value, (int, float, np.number)) and not isinstance(value, bool) and numeric:
+            if float in numeric and int in numeric:
+                return int(value) if isinstance(value, np.integer) else float(value)
+            if float in numeric or float(value).is_integer():
+                return numeric[0](value)
+        names = " or ".join(t.__name__ for t in accepted)
+        raise ValueError(f"{key}: {names} is needed, not {value!r}")
+
+    def _reciprocal(self, given: dict[str, tuple[Any, str | None]]) -> None:
+        """ValueError where a DwellTime or SpectralWidth to be filled in is not positive or not
+        the reciprocal (to 1e-6) of the other one, stated or given."""
+        pair = {}
+        for key in ("DwellTime", "SpectralWidth"):
+            if key in self.meta:
+                pair[key] = float(self.meta[key])
+            elif key in given:
+                pair[key] = given[key][0]
+                if pair[key] <= 0:
+                    raise ValueError(f"{key}: a positive number is needed, not {pair[key]!r}")
+        if len(pair) == 2 and not all(key in self.meta for key in pair) and \
+                abs(pair["DwellTime"] * pair["SpectralWidth"] - 1) > 1e-6:
+            raise ValueError(f"DwellTime {pair['DwellTime']} s and SpectralWidth "
+                             f"{pair['SpectralWidth']} Hz contradict each other")
 
     def acquisition(self) -> str:
         """Nucleus, frequency and dwell time in words, "unknown" where not stated."""

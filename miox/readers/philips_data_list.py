@@ -48,18 +48,21 @@ from miox.sniff import Format, Sniff, Sniffer
 # raw_<n>.data belongs to <name>_<n>_<m>_raw_act.SPAR, as the scanner numbers its exports: of      #
 # several SPARs of one kind in the folder the one of that scan is taken; where the names tell none #
 # apart, only what they all state alike is kept (keys, voxel, vendor header), with a note. Without #
-# a SPAR there, the SPAR of the same scan in a folder beside it is used. Keys, dwell time and      #
-# voxel come from the SPAR as the SPAR/SDAT reader reads them, or from the DICOM's header as       #
-# PhilipsDicomMrs reads it. Every vector of the .list is a complex float32 readout at its offset   #
-# in the .data. Vectors of one type and mix (STD_0, STD_1, ..., NOI) form one dataset of (points,  #
-# chan, aver, dyn, card, echo, loca, extr1, extr2), each counter holding the values it takes in    #
-# order; counters with one value are dropped (more than three left is refused), the data           #
-# conjugated as the SDAT. Tags: chan DIM_COIL, aver and dyn DIM_DYN, echo DIM_INDIRECT_0, the      #
-# others DIM_USER_n. HYPER (protocol name with hyper): STD_0 splits as the SPAR/SDAT reader splits #
-# the act file, STD_1 holds the water references, echo time alternating 80 / 35 ms per index.      #
-# Edited scans (MEGA: extr1 the transient, extr2 its edit condition) become transient pairs (extr1 #
-# // 2, DIM_DYN) by condition (DIM_EDIT, ON = extr2 1 first, as the scan's DICOM flags its         #
-# frames). Spectroscopic imaging (k-space ranges in the .list) is refused.                         #
+# a SPAR there, the SPARs of the same scan in the folders beside it are used, under the same       #
+# rules. DICOMs of several series in the folder are not told apart by anything the data/list       #
+# states: none is taken. Keys, dwell time and voxel come from the SPAR as the SPAR/SDAT reader     #
+# reads them, or from the DICOM's header as PhilipsDicomMrs reads it. Every vector of the .list is #
+# a complex float32 readout at its offset in the .data. Vectors of one type and mix (STD_0, STD_1, #
+# ..., NOI) form one dataset of (points, chan, aver, dyn, card, echo, loca, extr1, extr2), each    #
+# counter holding the values it takes in order; counters with one value are dropped (more than     #
+# three left is refused), the data conjugated as the SDAT. The scan's datasets (STD) come first,   #
+# then the other vector types (the noise, NOI) in the order of the .list. Tags: chan DIM_COIL,     #
+# aver and dyn DIM_DYN, echo DIM_INDIRECT_0, the others DIM_USER_n. HYPER (protocol name with      #
+# hyper): STD_0 splits as the SPAR/SDAT reader splits the act file, STD_1 holds the water          #
+# references, echo time alternating 80 / 35 ms per index. Edited scans (MEGA: extr1 the transient, #
+# extr2 its edit condition) become transient pairs (extr1 // 2, DIM_DYN) by condition (DIM_EDIT,   #
+# ON = extr2 1 first, as the scan's DICOM flags its frames). Spectroscopic imaging (k-space ranges #
+# in the .list) is refused.                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsDataListReader(Reader):
@@ -133,8 +136,8 @@ class PhilipsDataListReader(Reader):
             for suffix, part, part_values, tags, part_notes in self._parts(
                     name, array, counters, values, hyper):
                 part_notes = notes + part_notes
+                part, tags = self._edit_pairs(part, tags, counters.get("extr1"), part_notes)
                 part, tags = self.without_zero_indices(part, tags, part_notes)
-                part, tags = self._edit_pairs(part, tags, part_notes)
                 datasets.append(self.dataset(sniff, part, dwelltime, part_values, vendor,
                                              f"{data.stem}_{suffix}", part_notes, source, affine,
                                              tags))
@@ -142,14 +145,16 @@ class PhilipsDataListReader(Reader):
 
     # --- data ------------------------------------------------------------------------------------
 
-    def _arrays(self, blob: np.ndarray, rows: list[dict]) -> list[tuple[str, np.ndarray, list]]:
+    def _arrays(self, blob: np.ndarray, rows: list[dict]) -> list[tuple[str, np.ndarray, dict]]:
         """One array per vector type and mix, (1, 1, 1, points, counters...) conjugated, with the
-        names of the counters kept."""
+        counters kept and the values each takes; the scan's (STD) first, then the other types in
+        file order."""
         groups: dict[str, dict[int, list[dict]]] = {}
         for row in rows:
             groups.setdefault(row["typ"], {}).setdefault(row["mix"], []).append(row)
         arrays = []
-        for typ, mixes in groups.items():
+        for typ in sorted(groups, key=lambda typ: typ != "STD"):
+            mixes = groups[typ]
             for mix in sorted(mixes):
                 vectors = mixes[mix]
                 taken = [sorted({row[c] for row in vectors}) for c in self.COUNTERS]
@@ -160,16 +165,16 @@ class PhilipsDataListReader(Reader):
                     start, size = row["offset"] // 8, row["size"] // 8
                     index = tuple(p[row[c]] for p, c in zip(position, self.COUNTERS, strict=True))
                     array[(slice(0, size),) + index] = blob[start:start + size]
-                kept = [c for c, v in zip(self.COUNTERS, taken, strict=True) if len(v) > 1]
+                kept = {c: v for c, v in zip(self.COUNTERS, taken, strict=True) if len(v) > 1}
                 if len(kept) > 3:
-                    raise ReaderError(f"{typ}_{mix}: more than three counters vary ({kept}); "
+                    raise ReaderError(f"{typ}_{mix}: more than three counters vary ({list(kept)}); "
                                       "NIfTI-MRS has three dimensions for them")
                 shape = (1, 1, 1, array.shape[0]) + tuple(len(v) for v in taken if len(v) > 1)
                 name = typ if typ == "NOI" else f"{typ}_{mix}"
                 arrays.append((name, array.reshape(shape).conj(), kept))
         return arrays
 
-    def _parts(self, name: str, array: np.ndarray, counters: list[str], values: dict,
+    def _parts(self, name: str, array: np.ndarray, counters: dict, values: dict,
                hyper: bool) -> list[tuple[str, np.ndarray, dict, tuple, list]]:
         """The datasets of one array: (name suffix, data, values, dimension tags, notes)."""
         if hyper and name == "STD_0":
@@ -191,24 +196,30 @@ class PhilipsDataListReader(Reader):
         return [(name, array, values, tuple(tags), [])]
 
     @staticmethod
-    def _edit_pairs(data: np.ndarray, tags: tuple, notes: list[str]) -> tuple[np.ndarray, tuple]:
+    def _edit_pairs(data: np.ndarray, tags: tuple, extr1: list[int] | None,
+                    notes: list[str]) -> tuple[np.ndarray, tuple]:
         """Edited scans (MEGA) hold every transient on its own extr1 index, in the extr2 slot of
-        its edit condition, the other slot empty. Here transient pairs (extr1 // 2) are DIM_DYN and
-        extr2 DIM_EDIT, ON (extr2 1) first; a pair with a transient (or a coil of one) missing from
-        the export is left out, with a note."""
+        its edit condition, the other slot empty. Here transient pairs (extr1 // 2, ``extr1`` the
+        values along that axis) are DIM_DYN and extr2 DIM_EDIT, ON (extr2 1) first; a pair with a
+        transient (or a coil of one) missing from the export is left out, with a note. Coils
+        without any data do not count."""
         infos = [tag[1] if isinstance(tag, tuple) else None for tag in tags]
         if (data.ndim != 7 or data.shape[6] != 2
                 or infos[1:] != ["data/list dim extr1", "data/list dim extr2"]):
             return data, tags
         per_coil = np.abs(data).sum(axis=(0, 1, 2, 3)) > 0  # (coils, extr1, extr2)
-        filled, complete = per_coil.any(axis=0), per_coil.all(axis=0)
+        per_coil = per_coil[per_coil.any(axis=(1, 2))]
+        filled = per_coil.any(axis=0)
+        complete = per_coil.all(axis=0) & filled
         if (filled.sum(axis=1) > 1).any():
             return data, tags
+        position = {value: i for i, value in enumerate(extr1)}
         pairs, missing = [], []
-        for j in range(data.shape[5] // 2):
-            slots = [next((i for i in (2 * j, 2 * j + 1) if complete[i, e]), None) for e in (1, 0)]
+        for j in sorted({value // 2 for value in extr1}):
+            members = [position[v] for v in (2 * j, 2 * j + 1) if v in position]
+            slots = [next((i for i in members if complete[i, e]), None) for e in (1, 0)]
             if None in slots:
-                missing += [i for i in (2 * j, 2 * j + 1) if filled[i].any()]
+                missing += [extr1[i] for i in members if filled[i].any()]
                 continue
             pairs.append([data[..., i, e] for i, e in zip(slots, (1, 0), strict=True)])
         if not pairs:
@@ -265,22 +276,22 @@ class PhilipsDataListReader(Reader):
     def _auxiliary(self, folder: Path, stem: str,
                    notes: list[str]) -> tuple[Path | None, list[Path]]:
         """The scan's SPAR or DICOM, and the other SPARs that may as well be the scan's; none
-        where the folder holds none, or SPARs that disagree on frequency or dwell time."""
+        where the folder holds none, SPARs that disagree on frequency or dwell time, or DICOMs
+        of several series. Without a SPAR in the folder, the SPARs of the scan number in the
+        folders beside it are the candidates."""
         spars = sorted(p for p in folder.iterdir() if self._spar(p))
         scan = self.SCAN.match(stem)
         if not spars and scan:
-            beside = [p for sub in sorted(folder.parent.iterdir()) if sub.is_dir() and sub != folder
-                      for p in self._entries(sub) if self._spar(p)
-                      and (m := self.EXPORT.search(p.stem)) and int(m[1]) == int(scan[1])]
-            if beside:
-                return beside[0], []
+            spars = [p for sub in sorted(folder.parent.iterdir()) if sub.is_dir() and sub != folder
+                     for p in self._entries(sub) if self._spar(p)
+                     and (m := self.EXPORT.search(p.stem)) and int(m[1]) == int(scan[1])]
         spars.sort(key=lambda p: not p.stem.lower().endswith("_act"))
         dicoms = [
             p
             for p in sorted(folder.iterdir())
             if p.is_file() and not p.name.startswith("._")
             and p.suffix.lower() not in (".spar", ".sdat", ".data", ".list")
-            and self.sniffer.sniff(p).format == Format.DICOM_MRS
+            and self._philips_spectroscopy(p)
         ]
         candidates = spars + dicoms
         if not candidates:
@@ -295,7 +306,16 @@ class PhilipsDataListReader(Reader):
                          "missing keys in given)")
             return None, []
         if not spars:
-            return candidates[0], []
+            series = set()
+            if len(dicoms) > 1:
+                series = {str(PhilipsDicomMrs.dataset(p).get("SeriesInstanceUID")) for p in dicoms}
+            if len(series) > 1:
+                notes.append(f"spectroscopy DICOMs of {len(series)} series next to the data/list "
+                             f"({', '.join(p.name for p in dicoms)}), which states nothing that "
+                             "tells the scan's: none is taken, the data as acquired (pass the "
+                             "missing keys in given)")
+                return None, []
+            return dicoms[0], []
         kind = [p for p in spars if p.stem.lower().endswith("_act")] or spars
         if scan:
             kind = [p for p in kind if (m := self.EXPORT.search(p.stem))
@@ -308,6 +328,11 @@ class PhilipsDataListReader(Reader):
             stated = self.spar.read_spar(other)
             header = {k: v for k, v in header.items() if k in stated and stated[k] == v}
         return header
+
+    def _philips_spectroscopy(self, path: Path) -> bool:
+        """A spectroscopy DICOM of a Philips scanner."""
+        sniff = self.sniffer.sniff(path)
+        return sniff.format == Format.DICOM_MRS and sniff.vendor == "philips"
 
     @staticmethod
     def _spar(path: Path) -> bool:

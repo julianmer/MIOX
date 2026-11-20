@@ -41,7 +41,8 @@ from miox.sniff import open_dicom
 # ImagePositionPatient, PixelSpacing and SpacingBetweenSlices (else SliceThickness), half a voxel  #
 # in from the position in-plane; grids also half a voxel along the slice axis, which points the    #
 # way the sign of (0065,FF06)'s third value says. Files of a series that give one dataset each of  #
-# one shape, geometry and dwell time are stacked; otherwise each dataset stands alone (_000, ...). #
+# one shape, geometry and dwell time are stacked along DIM_DYN; otherwise each dataset stands      #
+# alone (_000, ...), which is noted.                                                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class UihDicomMrs:
@@ -61,7 +62,7 @@ class UihDicomMrs:
         for index, path in enumerate(paths):
             ds = self.dataset(path)
             if int(ds.Rows) * int(ds.Columns) > 1:
-                found, found_suffixes = [self._csi(ds, path)], []
+                found, found_suffixes = [self._csi(ds, path)], [""]
             else:
                 found, found_suffixes = self._svs(ds, path)
             spectra += found
@@ -76,12 +77,18 @@ class UihDicomMrs:
                    spectra]) and same([s.dwelltime for s in spectra]) and same(suffixes))
         if combine:
             first = spectra[0]
-            data = np.stack([s.data for s in spectra], axis=-1) if len(spectra) > 1 else first.data
+            data, tags = first.data, first.tags
+            if len(spectra) > 1:
+                data, tags = np.stack([s.data for s in spectra], axis=-1), tags + ("DIM_DYN",)
             values = dict(first.values, OriginalFile=([p.name for p in paths], None))
-            return [Spectrum(name, data, first.dwelltime, first.affine, values, first.tags)]
-        for index, (spectrum, suffix) in enumerate(zip(spectra, suffixes, strict=False)):
+            return [Spectrum(name, data, first.dwelltime, first.affine, values, tags)]
+        if len(paths) > 1:
+            self.notes.append(f"the {len(paths)} files of the series do not give one dataset each "
+                              "of one shape, geometry and dwell time: their datasets are kept "
+                              "file by file")
+        for index, (spectrum, suffix) in enumerate(zip(spectra, suffixes, strict=True)):
             spectrum.name = f"{name}_{index:03}{suffix}" if len(paths) > 1 else name + suffix
-        return spectra[: len(suffixes)]
+        return spectra
 
     @staticmethod
     def dataset(path: Path) -> pydicom.Dataset:

@@ -68,8 +68,8 @@ def test_csi_matches_the_scanner(case):
     assert np.median(match) > 0.995 and min(match) > 0.99
 
 
-def test_unchecked_grids_stay_empty():
+def test_unchecked_grids_are_given_as_the_k_space_stored():
     vb = spectroscopy(SIEMENS / "VBData" / "Twix"
                       / "meas_MID133_csi_se_T_C23_5_S20_3_10_FID108723.dat")
-    assert not np.any(vb.data)
-    assert any("not reconstructed" in note for note in vb.provenance.notes)
+    assert vb.name.endswith("_kspace") and np.any(vb.data)
+    assert any(note.startswith("k-space, not reconstructed") for note in vb.provenance.notes)

@@ -274,11 +274,17 @@ class Loader:
 
         ``given`` maps standard keys to values for what the file does not state
         (SpectrometerFrequency, ResonantNucleus, DwellTime or SpectralWidth, ...); a stated
-        value is never overridden. With ``complete``, a spectroscopy dataset that still lacks a
-        key NIfTI-MRS requires raises IncompleteError instead of being returned as read.
+        value is never overridden. They complete spectroscopy data only: a file without any
+        gets a note that they were not used. With ``complete``, a spectroscopy dataset that
+        still lacks a key NIfTI-MRS requires raises IncompleteError instead of being returned as
+        read.
         """
         sniff = self.sniffer.sniff(path)
         datasets = self._read(sniff)
+        if given and not any(isinstance(d, MRSData) for d in datasets):
+            for d in datasets:  # nothing in the file takes them
+                d.provenance = dataclasses.replace(d.provenance, notes=d.provenance.notes + (
+                    "given values not used: they complete spectroscopy data only",))
         for d in datasets:
             if not isinstance(d, MRSData):
                 continue

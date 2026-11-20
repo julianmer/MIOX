@@ -25,6 +25,7 @@ import pytest
 
 # own
 from miox import Format, MRSData, load
+from miox.quicklook import KSPACE
 from tests.conftest import PUBLIC_DATA
 from tests.records.records import ReadRecords
 
@@ -105,7 +106,8 @@ def test_siemens_formats_agree(relpaths):
         if Format.SIEMENS_TWIX not in (fmt, formats[0]):
             keys += AVERAGED_KEYS
         assert _same(reference, d, keys) == [], f"{formats[0]} vs {fmt}"
-        assert d.shape[:3] == reference.shape[:3]
+        if not any(note.startswith(KSPACE) for x in (d, reference) for note in x.provenance.notes):
+            assert d.shape[:3] == reference.shape[:3]  # a grid, not k-space left as stored
         assert np.allclose(d.affine, reference.affine, atol=0.05), f"{formats[0]} vs {fmt}"
 
 
@@ -120,7 +122,7 @@ def test_siemens_slaser_references_are_the_water_transients(scan):
     twix = sorted(SLASER.glob(f"twix/*_{scan}.dat"))
     if not series or not twix:
         pytest.skip("sLASER special cases not fetched")
-    loaded = [load(series[0]), load(twix[0])]
+    loaded = [load(series[0]), [d for d in load(twix[0]) if not d.name.endswith("_phasecor")]]
     assert [[d.name.split(scan)[-1] for d in datasets] for datasets in loaded] == \
         [["", "_vapor_ovs_rfoff"]] * 2
     assert [d.shape[-1] for d in loaded[0]] == [d.shape[-1] for d in loaded[1]]

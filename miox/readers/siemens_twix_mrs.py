@@ -112,9 +112,12 @@ class SiemensGsl:
 # holds more than one voxel, unlocalised when the sequence is ``fid``, else a single voxel. A      #
 # stream (pyMapVBVD, squeezed, oversampling kept) is conjugated (NIfTI-MRS stores the conjugate of #
 # the scanner's FIDs) and tagged by its loop counters: Cha DIM_COIL, Ave, Set and Rep DIM_DYN, Eco #
-# DIM_EDIT (VB: Set and Rep DIM_DYN, Lin, Phs and Seg spatial), any other DIM_USER_n. XA product   #
-# sequences (svs_se, svs_st, svs_slaser) keep reference scans in the first Phs index: split off as #
-# _ref, unsuppressed water (their all-zero transients left out). Sequences laid out by their own   #
+# DIM_EDIT (VB: Set and Rep DIM_DYN, Lin, Phs and Seg spatial), any other DIM_USER_n. The scan is  #
+# the first dataset, what is stored with it follows in stored order. A grid's stream is k-space:   #
+# returned as stored (_kspace; phase encodes x, y, z, kSpace true), with a note. A phase           #
+# correction stream is (points, coils, frames) for every sequence. XA product sequences (svs_se,   #
+# svs_st, svs_slaser) keep reference scans in the first Phs index: split off as _ref, unsuppressed #
+# water (their all-zero transients left out). Sequences laid out by their own                      #
 # rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or #
 # 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; #
 # HYPER / ISTHMUS into its two water references, short-TE PRESS and HERCULES blocks (XA50/60       #
@@ -135,6 +138,11 @@ class TwixMrs:
                "Set": "DIM_DYN", "Rep": "DIM_DYN", "Eco": "DIM_EDIT"},
     }
     XA_PRODUCT = ("svs_se", "svs_st", "svs_slaser")
+    PLAIN = ("phasecor",)  # streams laid out as stored, whatever the sequence
+    ENCODES = ("Lin", "Phs", "Par", "Seg")  # the phase-encoding counters of a grid
+    KSPACE = ("k-space, not reconstructed: the spatial dimensions hold the phase-encoding steps "
+              "as stored ({counters}), not voxels, the readout oversampled; the affine is the "
+              "final grid's")
     NO_FOV = 10000.0  # mm: a voxel without stated size
     HYPER = (  # block, name suffix
         ("35ms Water Reference", "_ref_short_te"), ("80ms Water Reference", "_ref_edited"),
@@ -189,9 +197,11 @@ class TwixMrs:
         """Final matrix (phase, read, slice), 1 where unset."""
         return [self.matrix(k) or 1 for k in ("Phase", "Read", "Slice")]
 
-    def dwelltime(self) -> float:
+    def dwelltime(self, oversampled: bool = False) -> float:
+        """Of a single voxel's points as stored; of a grid's without the oversampling, unless
+        ``oversampled``."""
         dwelltime = self.yaps[("sRXSPEC", "alDwellTime", "0")] / 1e9
-        return dwelltime * 2 if self.kind == "mrsi" else dwelltime  # grids without oversampling
+        return dwelltime * 2 if self.kind == "mrsi" and not oversampled else dwelltime
 
     # --- streams ---------------------------------------------------------------------------------
 
@@ -200,9 +210,9 @@ class TwixMrs:
         affine = self.affine()
         values = self.values(stream)
         if self.kind == "mrsi":
-            data = np.zeros(self._grid_shape() + [int(self.hdr["Meas"]["lVectorSize"])],
-                            dtype=complex)
-            spectra = [TwixSpectrum("_empty", data, self.dwelltime(), affine, values)]
+            spectra = [self._kspace(stream, affine, values)]
+        elif stream in self.PLAIN:
+            spectra = [self._plain(stream, affine, values)]
         else:
             spectra = self._single(stream, affine, values)
         suffix = "" if stream == "image" else f"_{stream}"
@@ -213,28 +223,50 @@ class TwixMrs:
                                   f"{len(s.tags)} with a counter")
         return spectra
 
-    def _grid_shape(self) -> list[int]:
-        phase, read, slices = self.grid
-        swapped = SiemensGsl.orientation(self._normal(True)) == SiemensGsl.TRANSVERSE
-        return [read, phase, slices] if swapped else [phase, read, slices]
-
-    def _single(self, stream: str, affine: np.ndarray, values: dict) -> list[TwixSpectrum]:
-        """A single voxel or unlocalised stream: (points, counters...) laid out per sequence."""
+    def _stream(self, stream: str) -> tuple[np.ndarray, list[str], dict]:
+        """A stream as stored (points, counters...), its counters and their tags."""
         source = self.twix[stream]
         source.flagRemoveOS, source.squeeze = False, True
         data = source[""]
         dims = list(source.sqzDims)
         if dims[0] != "Col":
             raise ReaderError(f"stream '{stream}': Col is not the first dimension ({dims})")
-        if self.kind == "svs" and self._isthmus_phase_error():
-            data = self._isthmus_phase(data)
+        return data, dims[1:], self.TAGS[source.softwareVersion]
+
+    def _kspace(self, stream: str, affine: np.ndarray, values: dict) -> TwixSpectrum:
+        """A grid's stream as stored, not reconstructed: the phase-encoding counters in stored
+        order as x, y and z, then the points and the other counters."""
+        data, order, defaults = self._stream(stream)
+        encodes = [c for c in order if c in self.ENCODES]
+        others = [c for c in order if c not in self.ENCODES]
+        if len(encodes) > 3 or len(others) > 3:
+            raise ReaderError(f"stream '{stream}': k-space of {len(encodes)} phase-encoding and "
+                              f"{len(others)} other counters ({order})")
+        data = np.transpose(data.conj(), [order.index(c) + 1 for c in encodes] + [0]
+                            + [order.index(c) + 1 for c in others])
+        data = data.reshape(data.shape[:len(encodes)] + (1,) * (3 - len(encodes))
+                            + data.shape[len(encodes):])
+        stated = [i < len(encodes) for i in range(3)]
+        note = self.KSPACE.format(counters=", ".join(encodes) or "none")
+        return TwixSpectrum("_kspace", data, self.dwelltime(oversampled=True), affine,
+                            values | {"kSpace": (stated, None)}, self._tags(others, defaults),
+                            [note])
+
+    def _plain(self, stream: str, affine: np.ndarray, values: dict) -> TwixSpectrum:
+        """A stream as (points, coils, frames): every counter but Cha one frame axis in stored
+        order, left out for a single frame."""
+        data, order, _ = self._stream(stream)
         data = data.conj()
-        defaults = self.TAGS[source.softwareVersion]
-        order = dims[1:]
-        dwelltime = self.dwelltime()
-        reference = None
-        if self.software == "xa" and self.sequence in self.XA_PRODUCT and "Phs" in order:
-            data, reference, order = self._xa_reference(data, order)
+        data = np.moveaxis(data, order.index("Cha") + 1, 1) if "Cha" in order else data[:, None]
+        data = data.reshape(data.shape[:2] + (-1,))
+        if data.shape[2] == 1:
+            data = data[:, :, 0]
+        return TwixSpectrum("", data.reshape((1, 1, 1) + data.shape), self.dwelltime(), affine,
+                            values, ("DIM_COIL", "DIM_DYN")[: data.ndim - 1])
+
+    @staticmethod
+    def _tags(order: list[str], defaults: dict) -> tuple:
+        """The tag of each counter, DIM_USER_n for one without."""
         tags, user = [], 0
         for counter in order:
             if counter in defaults:
@@ -242,6 +274,20 @@ class TwixMrs:
             else:
                 tags.append(f"DIM_USER_{user}")
                 user += 1
+        return tuple(tags)
+
+    def _single(self, stream: str, affine: np.ndarray, values: dict) -> list[TwixSpectrum]:
+        """A single voxel or unlocalised stream: (points, counters...) laid out per sequence, the
+        scan before the references stored with it."""
+        data, order, defaults = self._stream(stream)
+        if self.kind == "svs" and self._isthmus_phase_error():
+            data = self._isthmus_phase(data)
+        data = data.conj()
+        dwelltime = self.dwelltime()
+        reference = None
+        if self.software == "xa" and self.sequence in self.XA_PRODUCT and "Phs" in order:
+            data, reference, order = self._xa_reference(data, order)
+        tags = list(self._tags(order, defaults))
 
         def one(name, array, keys, dim_tags) -> TwixSpectrum:
             return TwixSpectrum(name, array.reshape((1, 1, 1) + array.shape), dwelltime, affine,
@@ -249,7 +295,7 @@ class TwixMrs:
 
         ref = []
         if reference is not None:
-            ref_tags = ["DIM_COIL", "DIM_DYN"] if reference.ndim > 2 else ["DIM_COIL"]
+            ref_tags = ["DIM_COIL", "DIM_DYN"] if "Cha" in order else ["DIM_DYN"]
             ref = [one("_ref", reference, values | {"WaterSuppressed": (False, None)}, ref_tags)]
         if self.kind == "fid":
             return self._split(data, order, tags, one, values) + ref
@@ -257,15 +303,16 @@ class TwixMrs:
         if self.sequence == "mgs_svs_ed" or (self.software == "xa" and "smm_svs_herc" in file
                                              and not self._hyper()):
             data, values, tags = self._edited(data, values, tags)
+            order = order[:-1] + ["Edit"] + order[-1:]  # the conditions before the transients
         elif self._hyper():
-            return ref + [one(suffix, block, block_values, block_tags)
+            return [one(suffix, block, block_values, block_tags)
                           for suffix, block, block_values, block_tags
-                          in self._hyper_blocks(data, values, tags) if block.ndim <= 4]
+                          in self._hyper_blocks(data, values, tags) if block.ndim <= 4] + ref
         elif re.search(r"svs_slaser(voi)?_dkd", file, re.IGNORECASE):
-            return ref + [TwixSpectrum(suffix, block, dwelltime, affine, values,
-                                       tuple(tags[: block.ndim - 4]))
-                          for suffix, block in self._slaser_dkd(data)]
-        return ref + self._split(data, order, tags, one, values)
+            return [TwixSpectrum(suffix, block, dwelltime, affine, values,
+                                 tuple(tags[: block.ndim - 4]))
+                    for suffix, block in self._slaser_dkd(data)] + ref
+        return self._split(data, order, tags, one, values) + ref
 
     @staticmethod
     def _split(data, order, tags, one, values) -> list[TwixSpectrum]:
@@ -279,17 +326,22 @@ class TwixMrs:
         return spectra
 
     def _xa_reference(self, data: np.ndarray, order: list[str]) -> tuple:
-        """XA product sequences: the first Phs index holds the reference scans."""
+        """XA product sequences: the first Phs index holds the reference scans, returned as
+        (points[, coils], transients) without the all-zero transients."""
         axis = order.index("Phs") + 1
-        reference = np.take(data, [0], axis=axis)
-        rest = np.take(data, range(1, data.shape[axis]), axis=axis)
-        if rest.shape[axis] == 1:
-            order = [c for c in order if c != "Phs"]
-            data = rest.squeeze()
-        reference = reference.squeeze()
-        zero = reference[0, :, :] == 0.0
-        reference = reference[:, ~zero].reshape(reference.shape[0], reference.shape[1], -1)
-        return data, reference, order
+        reference = np.take(data, 0, axis=axis)
+        counters = [c for c in order if c != "Phs"]
+        if data.shape[axis] == 2:
+            data, order = np.take(data, 1, axis=axis), counters
+        else:
+            data = np.take(data, range(1, data.shape[axis]), axis=axis)
+        lead = 1
+        if "Cha" in counters:
+            reference = np.moveaxis(reference, counters.index("Cha") + 1, 1)
+            lead = 2
+        reference = reference.reshape(reference.shape[:lead] + (-1,))
+        stored = reference.any(axis=tuple(range(lead)))
+        return data, reference[..., stored], order
 
     # --- sequences -------------------------------------------------------------------------------
 
@@ -342,7 +394,7 @@ class TwixMrs:
     def _hyper_blocks(self, data: np.ndarray, values: dict, tags: list) -> list[tuple]:
         """HYPER / ISTHMUS (transients last): water references every 66th transient from 33 (short
         TE) and from 0 (80 ms), PRESS transients 1 to 32, HERCULES the rest but every 33rd, its
-        conditions A to D in turn."""
+        conditions A to D in turn. The two scans, then the references as stored."""
         short_te = self._wip("alFree", 6) / 1e6
         duration = self._wip("alFree", 12) / 1e6
         p1, p2, p4 = (self._wip("adFree", i) for i in (8, 9, 11))
@@ -366,16 +418,16 @@ class TwixMrs:
         metabolites = {"WaterSuppressed": (True, None), "TxOffset": (self.HYPER_TX_OFFSET, None)}
         te = "Phoenix/sWipMemBlock.alFree[6]"
         return [
-            (self.HYPER[0][1], data[:, :, 33::66], values | water | {"EchoTime": (short_te, te)},
-             tags),
-            (self.HYPER[1][1], data[:, :, 0::66],
-             values | water | {"EchoTime": (self.HYPER_EDITED_TE, None)}, tags),
             (self.HYPER[2][1], data[:, :, 1:33],
              values | metabolites | {"EchoTime": (short_te, te)}, tags),
             (self.HYPER[3][1], edited,
              values | metabolites | {"EchoTime": (self.HYPER_EDITED_TE, None),
                                      "EditPulse": (pulse, "Phoenix/sWipMemBlock.adFree[8]")},
              edited_tags),
+            (self.HYPER[1][1], data[:, :, 0::66],
+             values | water | {"EchoTime": (self.HYPER_EDITED_TE, None)}, tags),
+            (self.HYPER[0][1], data[:, :, 33::66], values | water | {"EchoTime": (short_te, te)},
+             tags),
         ]
 
     def _isthmus_phase_error(self) -> bool:
@@ -431,7 +483,8 @@ class TwixMrs:
             return self.yaps[slice_key]
         return self.yaps.get(("sSpecPara", "sVoI") + voi_key, default)
 
-    def _normal(self, grid: bool) -> np.ndarray:
+    def normal(self, grid: bool) -> np.ndarray:
+        """The slice normal of a grid, the VoI's of a voxel; sagittal where none is stated."""
         normal = np.array([self._pick(grid, ("sNormal", d), ("sNormal", d), 0.0)
                            for d in ("dSag", "dCor", "dTra")], dtype=float)
         if not normal.any():  # unlocalised
@@ -443,7 +496,7 @@ class TwixMrs:
         if groups is not None and groups != 1.0:
             raise ReaderError("slice-selective spectroscopy with more than one slice")
         grid = self.kind == "mrsi"
-        normal = self._normal(grid)
+        normal = self.normal(grid)
         rotation = self._pick(grid, ("dInPlaneRot",), ("dInPlaneRot",), 0.0)
         slice_fov = ("sSliceArray", "asSlice", "0", "dReadoutFOV")
         if grid and slice_fov in self.yaps:
@@ -562,10 +615,9 @@ class TwixMrs:
             "PatientPosition": (meas["tPatientPosition"], "Meas/tPatientPosition"),
             "PatientName": (meas["tPatientName"], "Meas/tPatientName"),
         }
-        sex = {1: "M", 2: "F", 3: "O"}.get(meas["PatientSex"])
-        if sex is None:
-            raise ReaderError(f"Meas/PatientSex is {meas['PatientSex']}, not 1, 2 or 3")
-        values["PatientSex"] = (sex, "Meas/PatientSex")
+        sex = {1: "M", 2: "F", 3: "O"}.get(meas.get("PatientSex"))
+        if sex is not None:
+            values["PatientSex"] = (sex, "Meas/PatientSex")
         tx = ("sCoilSelectMeas", "aTxCoilSelectData", "0", "asList", "0", "sCoilElementID",
               "tCoilID")
         if tx in self.yaps:

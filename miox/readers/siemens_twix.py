@@ -40,10 +40,11 @@ from miox.sniff import Format, Sniff
 #                                                                                                  #
 # pyMapVBVD parses the file. A spectroscopy measurement (the protocol states a spectral vector     #
 # size) is laid out by TwixMrs, every data stream (evalinfo flag): ``image`` holds the scan        #
-# itself; the others (water reference, noise, phase correction, ...) become further datasets named #
-# after their flag, and a stream that cannot be laid out is noted instead of failing the read.     #
-# Grids are reconstructed where TwixCsi is checked against the scanner, else left empty            #
-# (``_empty``). Any other measurement is imaging raw data: its streams become RawData with their   #
+# itself and comes first; the others (water reference, noise, phase correction, ...) become        #
+# further datasets named after their flag, in stored order, and a stream that cannot be laid out   #
+# is noted instead of failing the read. Grids are reconstructed where TwixCsi is checked against   #
+# the scanner, else returned as the k-space the file stores (``_kspace``, with a note that says    #
+# so). Any other measurement is imaging raw data: its streams become RawData with their            #
 # scan headers (SiemensTwixRaw). Header keys of the protocol buffers are written in Siemens        #
 # notation, e.g. ``sTXSPEC.asNucleusInfo[0].tNucleus``.                                            #
 #                                                                                                  #
@@ -107,18 +108,16 @@ class SiemensTwixReader(Reader):
         return datasets
 
     def _main(self, mrs: TwixMrs, twix) -> list[TwixSpectrum]:
-        """The image stream; a grid reconstructed where TwixCsi is checked."""
-        spectra = mrs.spectra(self.MAIN_STREAM)
+        """The image stream; a grid reconstructed where TwixCsi is checked, else its k-space."""
         if mrs.kind != "mrsi":
-            return spectra
-        csi = TwixCsi(twix)
+            return mrs.spectra(self.MAIN_STREAM)
+        csi = TwixCsi(mrs)
         if not csi.verified:
             warnings.warn(TwixCsi.UNVERIFIED, stacklevel=2)
-            return spectra
-        empty = spectra[0]
+            return mrs.spectra(self.MAIN_STREAM)
         warnings.warn(TwixCsi.NOTE, stacklevel=2)
-        return [TwixSpectrum(empty.name.removesuffix("_empty"), csi.reconstruct().conj(),
-                             empty.dwelltime, empty.affine, empty.values, ("DIM_COIL",))]
+        return [TwixSpectrum(mrs.path.stem, csi.reconstruct().conj(), mrs.dwelltime(),
+                             mrs.affine(), mrs.values(self.MAIN_STREAM), ("DIM_COIL",))]
 
     def _measurement(self, sniff: Sniff):
         twix = mapVBVD(str(sniff.path), quiet=True)
@@ -194,24 +193,25 @@ class SiemensTwixReader(Reader):
 #                                                                                                  #
 # Cartesian CSI from the k-space of a twix file, as the scanner reconstructs it (checked against   #
 # its RDA of the same scans: VD and later, 2D and 3D transverse; VB and 3D sagittal or coronal     #
-# grids do not match yet and stay empty): the phase encodes placed by their counters (Lin phase,   #
+# grids do not match yet and stay k-space): the phase encodes placed by their counters (Lin phase, #
 # Seg readout, Par partitions), the middle lVectorSize points after the oversampling is removed, a #
 # Hamming filter over the k-space, zero filling to the final matrix and the spatial Fourier        #
 # transform; then the grid order of TwixMrs (the readout mirrored for sagittal and transverse      #
-# slices, read and phase swapped for transverse ones). Coils are kept (x, y, z, points, coils), as #
-# the FIDs stand before NIfTI-MRS conjugation.                                                     #
+# slices, read and phase swapped for transverse ones; the slice normal is the one TwixMrs builds   #
+# the affine on). Coils are kept (x, y, z, points, coils), as the FIDs stand before NIfTI-MRS      #
+# conjugation.                                                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixCsi:
     NOTE = ("MRSI reconstructed by MIOX: Hamming filter, zero filling to the final matrix, "
             "spatial FFT, coils kept")
-    UNVERIFIED = ("MRSI not reconstructed: the grid stays empty (zeros); MIOX reconstructs only "
-                  "what it has checked against the scanner (VD and later; 2D, 3D transverse)")
+    UNVERIFIED = ("MRSI not reconstructed: MIOX reconstructs only what it has checked against "
+                  "the scanner (VD and later; 2D, 3D transverse)")
     SAGITTAL, CORONAL, TRANSVERSE = SiemensGsl.SAGITTAL, SiemensGsl.CORONAL, SiemensGsl.TRANSVERSE
 
-    def __init__(self, twix):
-        self.twix = twix
-        self.protocol = twix["hdr"]["MeasYaps"]
+    def __init__(self, mrs: TwixMrs):
+        self.mrs, self.twix = mrs, mrs.twix
+        self.protocol = mrs.yaps
 
     @staticmethod
     def hamming(n: int) -> np.ndarray:
@@ -226,9 +226,7 @@ class TwixCsi:
         return not vb and (partitions == 1 or self.orientation() == self.TRANSVERSE)
 
     def orientation(self) -> int:
-        normal = [float(self.protocol.get(("sSpecPara", "sVoI", "sNormal", d), 0.0) or 0.0)
-                  for d in ("dSag", "dCor", "dTra")]
-        return SiemensGsl.orientation(normal)
+        return SiemensGsl.orientation(self.mrs.normal(True))
 
     def kspace(self) -> np.ndarray:
         """(coils, phase, readout, partition, points): Lin, Seg and Par as stored (the encodes

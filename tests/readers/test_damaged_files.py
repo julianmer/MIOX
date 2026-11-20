@@ -80,3 +80,11 @@ def test_file_derived_text_is_escaped_in_the_page():
         pytest.skip("file not fetched")
     page = quicklook.page(miox.load(NIFTI), "example", notes=("<img src=x onerror=alert(1)>",))
     assert "<img" not in page and "&lt;img src=x" in page
+
+
+def test_given_values_a_file_cannot_take_are_noted(tmp_path):
+    path = tmp_path / "shape.seq"
+    path.write_text("[VERSION]\nmajor 1\nminor 4\nrevision 0\n\n[BLOCKS]\n1 10 0 0 0 0 0 0\n")
+    [sequence] = miox.load(path, given={"SpectrometerFrequency": 123.2})
+    assert any("given values not used" in note for note in sequence.provenance.notes)
+

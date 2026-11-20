@@ -42,10 +42,14 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # (PVM_DigShift; PV-360: acqp ACQ_RxFilterInfo) are left out, a working offset                     #
 # (PVM_FrqWorkOffsetPpm) is turned back by a linear phase, and the FIDs are conjugated to NIfTI-   #
 # MRS's convention. A complex 2dseq spectrum is the reconstruction's: conjugated, inverse FFT,     #
-# without the digital filter's points, which the reconstruction moves to the end. Single voxels    #
-# sit in the method's voxel (PVM_VoxArr*, the axes taken as 1, 2, 0); CSI reconstructions on the   #
-# visu_pars grid turned by the subject position. Keys and layouts as ParaVision states them, with  #
-# the dwell time from SW_h (else the job's sample rate) or, for a 2dseq, VisuAcqPixelBandwidth.    #
+# without the digital filter's points, which the reconstruction moves to the end; its real and     #
+# imaginary frames are paired along the FG_COMPLEX frame group wherever it sits in                 #
+# VisuFGOrderDesc, and the other frame groups stay dimensions in their order: FG_CYCLE (the        #
+# repetitions) DIM_DYN, any other DIM_USER_n with the group's name as its description. Single      #
+# voxels sit in the method's voxel (PVM_VoxArr*, the axes taken as 1, 2, 0); CSI reconstructions   #
+# on the visu_pars grid turned by the subject position. Keys and layouts as ParaVision states      #
+# them, with the dwell time from SW_h (else the job's sample rate) or, for a 2dseq,                #
+# VisuAcqPixelBandwidth.                                                                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -53,6 +57,8 @@ class BrukerMrs:
     FORMATS = {"GO_32BIT_SGN_INT": "i4", "GO_16BIT_SGN_INT": "i2", "GO_32BIT_FLOAT": "f4"}
     MEGA = "mt_MEGA_sLASER_V35.ppg"
     TAGS = {"repetition": "DIM_DYN", "channel": "DIM_COIL"}
+    COMPLEX = "FG_COMPLEX"  # the frame group of the real and the imaginary part
+    GROUP_TAGS = {"FG_CYCLE": "DIM_DYN"}  # frame groups with a NIfTI-MRS tag
     POSITIONS = {  # VisuSubjectPosition: rotation of the visu_pars frame (BrkRaw's recipe)
         "Head_Supine": np.pi, "Head_Prone": 0.0, "Head_Left": np.pi / 2, "Head_Right": -np.pi / 2,
     }
@@ -221,20 +227,17 @@ class BrukerMrs:
     def _reconstruction(self) -> Spectrum:
         """A complex 2dseq spectrum turned back into its FID."""
         dataset = Bruker2dseq(self.path, self.visu)
-        types = [t.upper() for t in dataset.frame_types]
-        if "REAL_IMAGE" not in types or "IMAGINARY_IMAGE" not in types:
-            raise ReaderError(f"{self.path}: a spectroscopic 2dseq without real and imaginary "
-                              f"frames ({sorted(set(types))})")
-        frames = dataset.frames()
-        spectrum = frames[types.index("REAL_IMAGE")] + 1j * frames[types.index("IMAGINARY_IMAGE")]
+        spectrum, tags = self._complex_frames(dataset)
         shift = self.method.get("PVM_DigShift", 0)
         shift = shift if isinstance(shift, int) else 0
         fid = np.fft.ifft(np.fft.ifftshift(spectrum.conj(), axes=-1), axis=-1)
         fid = np.roll(fid, -shift, axis=-1)[..., : fid.shape[-1] - shift]
-        if fid.ndim == 1:
-            data, affine = fid.reshape(1, 1, 1, -1), self.voxel()
+        groups = len(tags)
+        fid = np.moveaxis(fid, range(groups), range(-1, -groups - 1, -1))  # groups last, in order
+        if fid.ndim == 1 + groups:
+            data, affine = fid.reshape((1, 1, 1) + fid.shape), self.voxel()
         else:  # (y, x, points) -> (x, y, 1, points)
-            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis, :], self._grid()
+            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], self._grid()
         self.notes.append("complex 2dseq spectrum turned into a FID by inverse FFT, without the "
                           f"digital filter's {shift} points")
         visu = self.visu
@@ -258,7 +261,54 @@ class BrukerMrs:
             values["PatientName"] = (str(name)[1:-1], "visu_pars/VisuSubjectName")
         dwelltime = 1.0 / (visu["VisuAcqPixelBandwidth"] * self._first(visu["VisuCoreSize"]))
         values["DwellTime"] = (dwelltime, "visu_pars/VisuAcqPixelBandwidth")
-        return Spectrum(self.name(), data, dwelltime, affine, values)
+        return Spectrum(self.name(), data, dwelltime, affine, values, tags)
+
+    def _complex_frames(self, dataset: Bruker2dseq) -> tuple[np.ndarray, tuple]:
+        """The frames as complex spectra, (last frame group, ..., first, size[-1], ..., size[0])
+        without the FG_COMPLEX group and groups of one frame, and the tags of the groups left,
+        the first one first."""
+        types = [t.upper() for t in dataset.frame_types]
+        if "REAL_IMAGE" not in types or "IMAGINARY_IMAGE" not in types:
+            raise ReaderError(f"{self.path}: a spectroscopic 2dseq without real and imaginary "
+                              f"frames ({sorted(set(types))})")
+        groups = dataset.groups()
+        if dataset.group_index(self.COMPLEX) is None:
+            if dataset.frame_count != 2:
+                raise ReaderError(f"{self.path}: {dataset.frame_count} real and imaginary frames "
+                                  f"without a {self.COMPLEX} frame group cannot be paired")
+            groups = [(self.COMPLEX, 2)]
+        names = [name for name, _ in groups]
+        counts = [count for _, count in groups]
+        if int(np.prod(counts)) != dataset.frame_count:
+            raise ReaderError(f"{self.path}: frame groups of {counts} frames, "
+                              f"{dataset.frame_count} frames stored")
+        axis = len(groups) - 1 - names.index(self.COMPLEX)  # the first group is the last axis
+        frames = dataset.frames()
+        frames = frames.reshape(tuple(counts[::-1]) + frames.shape[1:])
+        if len(types) == dataset.frame_count:  # a type per frame: those of the first pair
+            numbers = np.moveaxis(np.arange(dataset.frame_count).reshape(counts[::-1]), axis, 0)
+            types = [types[k] for k in numbers.reshape(numbers.shape[0], -1)[:, 0]]
+        if sorted(types) != ["IMAGINARY_IMAGE", "REAL_IMAGE"]:
+            raise ReaderError(f"{self.path}: the {self.COMPLEX} frame group holds {types}, not "
+                              "one real and one imaginary frame")
+        spectrum = np.take(frames, types.index("REAL_IMAGE"), axis=axis) + \
+            1j * np.take(frames, types.index("IMAGINARY_IMAGE"), axis=axis)
+        kept = [(name, count) for name, count in groups if name != self.COMPLEX]
+        spectrum = spectrum.reshape([c for _, c in kept[::-1] if c > 1] + list(frames.shape[
+            len(groups):]))
+        tags: list[str | tuple] = []
+        for name, count in kept:
+            if count == 1:
+                continue
+            if name in self.GROUP_TAGS and self.GROUP_TAGS[name] not in tags:
+                tags.append(self.GROUP_TAGS[name])
+            else:
+                user = sum(1 for t in tags if isinstance(t, tuple))
+                tags.append((f"DIM_USER_{user}", name, None))
+        if len(tags) > 3:
+            raise ReaderError(f"{self.path}: {len(tags)} frame groups beside {self.COMPLEX}; "
+                              "three dimensions can be kept")
+        return spectrum, tuple(tags)
 
     def _grid(self) -> np.ndarray:
         """Affine of a CSI reconstruction: visu_pars orientation turned by the subject position,

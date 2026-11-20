@@ -10764,6 +10764,16 @@
   "vendor": "brainvoyager",
   "kind": "transform"
  },
+ "cows/sub-01_acq-01_svs_slaser_vapor7_metab_PFL.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
+ },
+ "cows/sub-01_acq-04_svs_slaser_cows7_mm_PFL.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
+ },
  "dcm_qa/.gitignore": {
   "format": "unknown",
   "vendor": null,
@@ -19703,6 +19713,21 @@
   "format": "dicom_mrs",
   "vendor": "siemens",
   "kind": "spectroscopy"
+ },
+ "neuromet_special/p1_T1_1_GOIA.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
+ },
+ "neuromet_special/p1_T1_1_HS.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
+ },
+ "neuromet_special/p1_T1_1_WURST.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
  },
  "nibabel/nibabel/gifti/tests/data/ascii.gii": {
   "format": "gifti",

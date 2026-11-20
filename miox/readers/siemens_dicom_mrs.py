@@ -49,10 +49,12 @@ from miox.sniff import open_dicom
 # or frames, rows, columns, points) in the file, x the columns; VB to VE grids at the CSA          #
 # ImagePositionPatient shifted half a voxel in-plane, XA grids at the plane position; their VoI    #
 # box is VOI. A single voxel sits at the CSA VoiPosition, sized VoiPhaseFoV x VoiReadoutFoV x      #
-# VoiThickness (XA: plane position and pixel measures). syngo VA files (protocol MrProtocol) keep  #
-# the voxel in the protocol's sVoI and the dwell time in RealDwellTime (the protocol's is          #
+# VoiThickness (XA: plane position and pixel measures); the frames of an XA single voxel file      #
+# (NumberOfFrames) are its transients, DIM_DYN. syngo VA files (protocol MrProtocol) keep the      #
+# voxel in the protocol's sVoI and the dwell time in RealDwellTime (the protocol's is              #
 # oversampled). The files of a series are ordered by series and instance number and stacked along  #
-# DIM_DYN; the CMRR svs_slaser(VOI)_dkd(2) and dkd_svs_(m)slaser_msspnav / moconav sequences keep  #
+# DIM_DYN (files of several frames: their transients one after the other); the CMRR                #
+# svs_slaser(VOI)_dkd(2) and dkd_svs_(m)slaser_msspnav / moconav sequences keep                    #
 # reference transients at the start and end of the series (lAutoRefScanMode, lAutoRefScanNo),      #
 # which become their own datasets, and their metabolite-cycled (and MEGA-edited) transients are    #
 # laid out as DIM_METCYCLE (and DIM_EDIT). Keys from the CSA header and protocol (VB to VE: echo   #
@@ -123,7 +125,11 @@ class SiemensDicomMrs:
         """One group of files (one series, one reference kind) as one dataset."""
         spectrum = group[0][4]
         last = group[-1][6]
-        data = np.stack([f[4].data for f in group], axis=-1) if len(group) > 1 else spectrum.data
+        if len(group) > 1 and spectrum.data.ndim > 4:  # transients of files of several frames
+            data = np.concatenate([f[4].data for f in group], axis=4)
+        else:
+            data = np.stack([f[4].data for f in group], axis=-1) if len(group) > 1 else \
+                spectrum.data
         if len(group) > 1 and self.VIENNA_CRT.search(str(last.get("ProtocolName", ""))):
             data = np.moveaxis(data, (0, 1, 2, 3, 4), (0, 1, 4, 3, 2))
         values = dict(spectrum.values, OriginalFile=([f[5].name for f in group], None))
@@ -206,7 +212,7 @@ class SiemensDicomMrs:
             values = self._values_vx(ds, csa)
         else:
             floats = np.frombuffer(ds[self.XA_DATA].value, dtype=np.single)
-            data = floats[0::2] - 1j * floats[1::2]
+            data = self._xa_transients(floats[0::2] - 1j * floats[1::2], ds, path)
             frame = ds.PerFrameFunctionalGroupsSequence[0]
             measures = ds.SharedFunctionalGroupsSequence[0].PixelMeasuresSequence[0]
             sizes = [float(measures.PixelSpacing[0]), float(measures.PixelSpacing[1]),
@@ -218,7 +224,21 @@ class SiemensDicomMrs:
             values = self._values_xa(ds)
         values["DwellTime"] = (dwelltime, "csa_image/RealDwellTime" if self.software(ds) == "vx"
                                else "dicom/SpectralWidth")
-        return Spectrum("", data.reshape(1, 1, 1, -1), dwelltime, affine, values)
+        if data.ndim == 1:
+            data = data.reshape(1, 1, 1, -1)
+        return Spectrum("", data, dwelltime, affine, values)
+
+    @staticmethod
+    def _xa_transients(data: np.ndarray, ds: pydicom.Dataset, path: Path) -> np.ndarray:
+        """The frames of an XA single voxel file, each one transient: (1, 1, 1, points, frames);
+        one frame as (1, 1, 1, points)."""
+        frames = int(ds.get("NumberOfFrames") or 1)
+        if frames == 1:
+            return data.reshape(1, 1, 1, -1)
+        if data.size % frames:
+            raise ReaderError(f"{path.name}: {data.size} points do not divide into the "
+                              f"{frames} frames NumberOfFrames states")
+        return data.reshape(frames, -1).T.reshape(1, 1, 1, -1, frames)
 
     def _csi(self, ds: pydicom.Dataset, path: Path) -> Spectrum:
         if self.software(ds) == "vx":

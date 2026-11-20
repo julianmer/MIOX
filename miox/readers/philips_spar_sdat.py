@@ -28,6 +28,7 @@ from scipy.spatial.transform import Rotation
 # own
 from miox import __version__
 from miox.data import MRSData
+from miox.processing import Spectral
 from miox.readers.base import Reader, ReaderError
 from miox.sniff import Format, Sniff
 
@@ -49,8 +50,13 @@ from miox.sniff import Format, Sniff
 # DIM_DYN; all-zero indices of a higher dimension are left out. HYPER (scan_id HYPER) splits as    #
 # the sequence acquires: the act file's first 32 rows are the short-TE block (35 ms), the rest the #
 # HERCULES edit conditions A to D in turn (80 ms); the ref file's water references are every 32nd  #
-# row, alternating 80 and 35 ms. Keys and units as spec2nii writes them, with the inversion time   #
-# in s and the patient position as a DICOM code.                                                   #
+# row, alternating 80 and 35 ms. An edited (MEGA) 1H scan interleaves its edit conditions; the     #
+# SPAR states neither the editing nor which comes first. A scan is taken as edited where its       #
+# scan_id or file name holds mega, gaba or edit; the condition of the even and odd rows is then    #
+# found in the data: the editing pulse co-edits NAA, so ON is the mean with the lower NAA (2.01    #
+# ppm) per creatine (3.03 ppm) peak height. The rows become DIM_DYN x DIM_EDIT (ON first) where    #
+# the two differ, else they stay DIM_DYN, with a note either way. Keys and units as spec2nii       #
+# writes them, with the inversion time in s and the patient position as a DICOM code.              #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsSparSdatReader(Reader):
@@ -65,6 +71,9 @@ class PhilipsSparSdatReader(Reader):
     HYPER_SHORT_TE = 0.035  # s; HYPER acquires its short-TE block at 35 ms, the edited one at 80 ms
     HYPER_EDITED_TE = 0.08
     HYPER_SHORT_ROWS = 32  # short-TE transients before the edited ones; every 32nd ref row is kept
+    EDITED = re.compile(r"mega|gaba|(?<!un)edit", re.IGNORECASE)  # names of edited scans
+    EDIT_RATIO = (0.8, 1.25)  # NAA/Cr of the even over the odd rows: within, no edit is seen
+    NAA, CREATINE, PEAK = 2.01, 3.03, 0.1  # ppm; a peak is the highest point within +- PEAK
     HERCULES = ("A", "B", "C", "D")
     HERCULES_EDIT_PULSES = {  # ppm, 20 ms pulses (Oeltzschner et al. 2019)
         "A": {"PulseOffset": [1.9, 4.58], "PulseDuration": 0.02},
@@ -91,6 +100,8 @@ class PhilipsSparSdatReader(Reader):
                 return self._hyper_ref(data, values, name, *args)
             return self._hyper(data, values, name, *args)
         tags = ("DIM_DYN",) if data.ndim == 5 else ()
+        data, tags = self.without_zero_indices(data, tags, notes)
+        data, tags = self._edit_conditions(data, tags, header, sdat, notes)
         return [self._dataset(data, values, name, tags, *args)]
 
     # --- files -----------------------------------------------------------------------------------
@@ -273,6 +284,47 @@ class PhilipsSparSdatReader(Reader):
         data, tags = self.without_zero_indices(data, tags, notes)
         return self.dataset(sniff, data, dwelltime, values, vendor, name, notes, self.SOURCE,
                             affine, tags)
+
+    def _edit_conditions(self, data: np.ndarray, tags: tuple, header: dict, sdat: Path,
+                         notes: list[str]) -> tuple[np.ndarray, tuple]:
+        """The interleaved transients of an edited 1H scan (scan_id or file name with mega, gaba
+        or edit; an even number of rows) as pairs (DIM_DYN) by edit condition (DIM_EDIT, ON
+        first). ON is the mean of the even or of the odd rows with the lower NAA per creatine
+        peak; where the two are within EDIT_RATIO of each other the rows stay as they are."""
+        if (tags != ("DIM_DYN",) or data.shape[-1] % 2 or header.get("nucleus") != "1H"
+                or not self.EDITED.search(f"{header.get('scan_id')} {sdat.stem}")):
+            return data, tags
+        fids = data.reshape(data.shape[3:])
+        even, odd = (self._naa_per_creatine(fids[:, k::2].mean(axis=1), header) for k in (0, 1))
+        ratio = even / odd if odd else np.nan
+        rule = (f"NAA (2.01 ppm) per creatine (3.03 ppm) peak height of the mean even over the "
+                f"mean odd rows is {ratio:.2f}")
+        low, high = self.EDIT_RATIO
+        if not (ratio < low or ratio > high):
+            notes.append(f"edited scan by its name, but the edit conditions of its rows could not "
+                         f"be told apart: {rule}, not below {low} or above {high}; the rows are "
+                         "kept in file order")
+            return data, tags
+        on = 0 if ratio < 1 else 1
+        notes.append(f"edited scan by its name, rows split by edit condition: {rule}; ON is the "
+                     f"{('even', 'odd')[on]} rows (lower NAA, which the editing pulse co-edits), "
+                     f"OFF the {('odd', 'even')[on]} rows")
+        pairs = np.stack((data[..., on::2], data[..., 1 - on::2]), axis=-1)
+        edit = ("DIM_EDIT", "edit condition (NAA per creatine of the rows)",
+                {"EditCondition": ["ON", "OFF"]})
+        return pairs, (("DIM_DYN", "transient pairs (rows // 2)", None), edit)
+
+    @classmethod
+    def _naa_per_creatine(cls, fid: np.ndarray, header: dict) -> float:
+        """NAA over creatine peak height of the magnitude spectrum, 4.65 ppm at the centre; nan
+        where the spectrum does not hold both."""
+        spectrum = np.abs(np.fft.fftshift(np.fft.fft(fid.conj())))
+        ppm = Spectral.ppm_axis(fid.size, float(header["sample_frequency"]),
+                                float(header["synthesizer_frequency"]) / 1e6)
+        peaks = [spectrum[np.abs(ppm - centre) <= cls.PEAK] for centre in (cls.NAA, cls.CREATINE)]
+        if any(not peak.size for peak in peaks) or not peaks[1].max() > 0:
+            return np.nan
+        return float(peaks[0].max() / peaks[1].max())
 
     def _hyper(self, data, values, name, sniff, vendor, notes, affine) -> list[MRSData]:
         blocks, extra = self.hyper_blocks(data, values)

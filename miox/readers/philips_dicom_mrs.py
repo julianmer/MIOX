@@ -71,7 +71,8 @@ class Spectrum:
 # reference frames by the flag of their first voxel, the grid at the first voxel's plane position; #
 # both layouts equal the SPAR/SDAT of the same scans, and NAA, Cr and Cho fall at 2.02, 3.03 and   #
 # 3.23 ppm. Keys from the elements in s, Hz, degrees; the files of a series with one shape, voxel  #
-# and dwell time are stacked along DIM_DYN, else each is its own dataset (_000, _001, ...).        #
+# and dwell time are stacked along DIM_DYN (the frames of every file one after the other where the #
+# files hold several), else each is its own dataset (_000, _001, ...).                             #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsDicomMrs:
@@ -129,8 +130,12 @@ class PhilipsDicomMrs:
                 continue
             parts = [f[position] for f in files]
             stacked = parts[0]
-            stacked.data = np.stack([p.data for p in parts], axis=-1)
-            stacked.tags = stacked.tags + ("DIM_DYN",)
+            if "DIM_DYN" in stacked.tags:  # frames of one file: the files follow along them
+                axis = 4 + stacked.tags.index("DIM_DYN")
+                stacked.data = np.concatenate([p.data for p in parts], axis=axis)
+            else:
+                stacked.data = np.stack([p.data for p in parts], axis=-1)
+                stacked.tags = stacked.tags + ("DIM_DYN",)
             stacked.values = dict(stacked.values, OriginalFile=(names, None))
             stacked.name = name + suffix
             spectra.append(stacked)
@@ -356,7 +361,7 @@ class PhilipsDicomMrs:
             value = float(ds[tag].value) if key == "SpectrometerFrequency" else str(ds[tag].value)
             values[key] = ([value], f"dicom/{name}")
         timing = "MRTimingAndRelatedParametersSequence"
-        echo = self._group(ds, "MREchoSequence", "EffectiveEchoTime", shared=False)
+        echo = self._group(ds, "MREchoSequence", "EffectiveEchoTime")
         if echo is None and self.CLASSIC_ECHO_TIME in ds:
             echo = (ds[self.CLASSIC_ECHO_TIME].value, "dicom/(2005,1310)")
         for key, found, scale in (
@@ -392,14 +397,11 @@ class PhilipsDicomMrs:
         values["OriginalFile"] = (list(files), None)
         return values
 
-    def _group(self, ds: pydicom.Dataset, sequence: str, keyword: str,
-               shared: bool = True) -> tuple[float, str] | None:
+    def _group(self, ds: pydicom.Dataset, sequence: str, keyword: str) -> tuple[float, str] | None:
         """A value of the first frame's functional groups, else the shared ones, else the
-        top-level element: (value, field)."""
-        groups = [("PerFrameFunctionalGroupsSequence", self.PER_FRAME)]
-        if shared:
-            groups.append(("SharedFunctionalGroupsSequence", self.SHARED))
-        for name, prefix in groups:
+        top-level element (not the echo time, which the groups alone state): (value, field)."""
+        for name, prefix in (("PerFrameFunctionalGroupsSequence", self.PER_FRAME),
+                             ("SharedFunctionalGroupsSequence", self.SHARED)):
             group = ds.get(name, [None])[0]
             if group is not None and sequence in group and keyword in group[sequence].value[0]:
                 return group[sequence].value[0].get(keyword), f"{prefix}/{sequence}/0/{keyword}"
