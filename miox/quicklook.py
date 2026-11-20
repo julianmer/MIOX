@@ -41,8 +41,32 @@ NMR_FORMATS = {Format.TOPSPIN, Format.TOPSPIN_PROCESSED, Format.JCAMP_NMR, Forma
 PROTON_RANGE = (6.0, 0.0)  # ppm shown for 1H, water included
 METABOLITE_SCALE = (4.2, 0.2)  # ppm whose values set the vertical range of the Metabolites view
 GRID = 32  # voxels a side shown on the Grid tab
+TRANSIENTS = 256  # transients of one condition processed singly; more are pooled in blocks
+PREVIEW_LIMIT = 512 * 2 ** 20  # bytes of a file (or folder) read for a page; larger: details only
 READER_NOTES = ("reconstruct", "untested", "assumed", "not converted", "caution", "turned into")
 KSPACE = "k-space, not reconstructed"  # how a reader marks data that are k-space, not voxels
+
+
+#**************************************************************************************************#
+#                                            Conditions                                            #
+#**************************************************************************************************#
+#                                                                                                  #
+# The edit conditions of a dataset, each a view of the stored data laid out (1, voxels, coils,     #
+# transients, points). Indexed like an array (conditions, 1, voxels, coils, transients, points)    #
+# with a condition number first, it hands out that part in FSL-MRS's orientation: the conjugate of #
+# NIfTI-MRS as stored (nifti_mrs conjugates at use), which the pipeline and FSL-MRS's spectrum and #
+# axis expect, in double precision. Only what is asked for is copied, so large data are never held #
+# twice.                                                                                           #
+#                                                                                                  #
+#**************************************************************************************************#
+class Conditions:
+    def __init__(self, parts: list[np.ndarray]):
+        self.parts = parts
+        self.shape = (len(parts),) + parts[0].shape
+
+    def __getitem__(self, key) -> np.ndarray:
+        key = key if isinstance(key, tuple) else (key,)
+        return np.conjugate(self.parts[key[0]][key[1:]], dtype=np.complex128)
 
 
 #**************************************************************************************************#
@@ -50,23 +74,29 @@ KSPACE = "k-space, not reconstructed"  # how a reader marks data that are k-spac
 #**************************************************************************************************#
 #                                                                                                  #
 # One dataset in the pipeline's layout (1, voxels, coils, transients, points), one array per edit  #
-# condition, in FSL-MRS's orientation (conjugated): every voxel of a grid (the centre one is the   #
-# focus), the first increment of indirect NMR dimensions, other dimensions summed (named in the    #
-# notes). 1H transients of untagged edit conditions (files that do not say a scan is edited) are   #
-# found by their alternation: when the transients' magnitude spectra (1.8-4.2 ppm) differ between  #
-# groups of every 2nd or 4th over ALTERNATION times more than within them, each group is a         #
-# condition (lettered A, B, ... as acquired).                                                      #
+# condition, in FSL-MRS's orientation (conjugated): of a grid the voxels the page draws (the GRID  #
+# around the centre voxel, the focus, in the slice through it; every voxel on request), the first  #
+# increment of indirect NMR dimensions, other dimensions summed (named in the notes). 1H           #
+# transients of untagged edit conditions (files that do not say a scan is edited) are found by     #
+# their alternation: when the transients' magnitude spectra (1.8-4.2 ppm) differ between groups of #
+# every 2nd or 4th over ALTERNATION times more than within them, each group is a condition         #
+# (lettered A, B, ... as acquired). More than TRANSIENTS transients of a condition are pooled: the #
+# mean of every block of consecutive ones is processed as one transient (named in the notes).      #
 #                                                                                                  #
 #**************************************************************************************************#
 class Prepared:
     ALTERNATION = 10.0  # edited data: 80-150, unedited: below 1
     PERIODS = (2, 4)  # MEGA; HERMES, HERCULES
 
-    def __init__(self, d: MRSData):
+    def __init__(self, d: MRSData, every_voxel: bool = False):
         self.d, self.notes = d, []
-        data = np.asarray(d.data, dtype=np.complex128)
+        data = np.asarray(d.data)
         self.spatial = data.shape[:3]
+        self.blank = not np.any(data)
         data = data.reshape(-1, *data.shape[3:])  # (V, T, dims)
+        self.columns, self.rows, self.focus, voxels = self.drawn(every_voxel)
+        if voxels is not None:
+            data = data[voxels]
         tags = [str(t) for t in d.dim_tags[: data.ndim - 2]]
         for tag in ("DIM_COIL", "DIM_DYN", "DIM_EDIT"):  # a tag given twice: one dimension
             while tags.count(tag) > 1:
@@ -83,7 +113,7 @@ class Prepared:
                 data = data.take(0, axis=axis)
                 self.notes.append(f"first of {d.shape[4 + d.dim_tags.index(tag)]} increments")
             else:
-                data = data.sum(axis=axis)
+                data = data.sum(axis=axis, dtype=np.complex128)
                 self.notes.append(f"{tag.removeprefix('DIM_').lower()} summed")
             tags.remove(tag)
         for tag in ("DIM_COIL", "DIM_DYN", "DIM_EDIT"):
@@ -91,26 +121,58 @@ class Prepared:
                 data, tags = data[..., None], tags + [tag]
         order = [2 + tags.index(t) for t in ("DIM_EDIT",)] + [0] + [
             2 + tags.index(t) for t in ("DIM_COIL", "DIM_DYN")] + [1]
-        # FSL-MRS's orientation: the conjugate of NIfTI-MRS as stored (nifti_mrs conjugates at
-        # use), which the pipeline and FSL-MRS's spectrum and axis expect
-        self.conditions = np.transpose(data, order)[:, None].conj()  # (E, 1, V, C, D, T)
-        centre = tuple(n // 2 for n in self.spatial)
-        self.focus = int(np.ravel_multi_index(centre, self.spatial))  # the centre voxel
+        stored = np.transpose(data, order)[:, None]  # (E, 1, V, C, D, T), as stored
+        self.conditions = Conditions(list(stored))
+        if voxels is not None and stored.shape[3] > 1:
+            self.notes.append("coil noise estimated from the voxels shown")
         self.groups = 1 if self.edited else self.alternation()
         if self.groups > 1:
-            _, _, v, c, n, t = self.conditions.shape
-            split = self.conditions[0].reshape(1, v, c, n // self.groups, self.groups, t)
-            self.conditions = np.moveaxis(split, 4, 0)  # (G, 1, V, C, D/G, T)
+            self.conditions = Conditions([stored[0][..., g::self.groups, :]
+                                          for g in range(self.groups)])  # (G, 1, V, C, D/G, T)
             self.notes.append(f"transients alternate in {self.groups} groups (found in the data): "
                               "each group processed on its own")
+        transients = self.conditions.shape[4]
+        self.pool = -(-transients // TRANSIENTS)  # transients in a block, 1: none pooled
+        if self.pool > 1:
+            self.notes.append(f"{transients} transients pooled in blocks of {self.pool} (the mean "
+                              "of each block is processed as one transient)")
+
+    def drawn(self, every_voxel: bool) -> tuple[range, range, int, np.ndarray | None]:
+        """The columns and rows of the focus slice the page draws (the GRID around the focus),
+        the focus among the voxels kept and the kept voxels' numbers (None: every voxel)."""
+        (nx, ny, nz), (fi, fj, k) = self.spatial, self.focus_index
+        i0, j0 = (max(0, min(f - GRID // 2, n - GRID)) for f, n in ((fi, nx), (fj, ny)))
+        columns, rows = range(i0, min(nx, i0 + GRID)), range(j0, min(ny, j0 + GRID))
+        if every_voxel or len(columns) * len(rows) == nx * ny * nz:
+            return columns, rows, int(np.ravel_multi_index((fi, fj, k), self.spatial)), None
+        index = np.meshgrid(columns, rows, [k], indexing="ij")
+        return (columns, rows, (fi - i0) * len(rows) + (fj - j0),
+                np.ravel_multi_index(index, self.spatial).ravel())
+
+    def window(self, values: np.ndarray) -> np.ndarray:
+        """values (voxels kept, ...) as (columns, rows, ...) of the focus slice drawn."""
+        if len(values) == len(self.columns) * len(self.rows):
+            return values.reshape(len(self.columns), len(self.rows), *values.shape[1:])
+        full = values.reshape(*self.spatial, *values.shape[1:])[:, :, self.focus_index[2]]
+        return full[self.columns[0]:self.columns[-1] + 1, self.rows[0]:self.rows[-1] + 1]
+
+    def condition(self, number: int) -> np.ndarray:
+        """One condition as the pipeline takes it (1, V, C, D, T), its transients pooled."""
+        if self.pool == 1:
+            return self.conditions[number]
+        stored = self.conditions.parts[number]
+        starts = np.arange(0, stored.shape[3], self.pool)
+        counts = np.diff(np.append(starts, stored.shape[3]))
+        pooled = np.add.reduceat(stored, starts, axis=3, dtype=np.complex128)
+        return np.conjugate(pooled / counts[:, None])
 
     def alternation(self) -> int:
         """The number of groups 1H transients alternate in, 1 when they do not."""
-        d, n = self.d, self.conditions.shape[4]
+        d, coils, n = self.d, self.conditions.shape[3], self.conditions.shape[4]
         if d.nucleus != "1H" or d.dwelltime is None or d.spectrometer_frequency is None:
             return 1
-        fids = self.conditions[0, 0, self.focus]  # (C, D, T)
-        spec = np.abs(Spectral.fid_to_spec(fids)).sum(axis=0)  # (D, T)
+        spec = sum(np.abs(Spectral.fid_to_spec(self.conditions[0, 0, self.focus, c]))
+                   for c in range(coils))  # (D, T), coil by coil
         x = Spectral.ppm_axis(spec.shape[-1], 1.0 / d.dwelltime, d.spectrometer_frequency)
         spec = spec[:, (x > 1.8) & (x < 4.2)]
         best, ratio = 1, self.ALTERNATION
@@ -131,7 +193,8 @@ class Prepared:
 
     @property
     def focus_index(self) -> tuple:
-        return tuple(int(i) for i in np.unravel_index(self.focus, self.spatial))
+        """The centre voxel of the grid."""
+        return tuple(n // 2 for n in self.spatial)
 
     @property
     def edited(self) -> bool:
@@ -366,19 +429,22 @@ class Plot:
 #**************************************************************************************************#
 class Page:
     def __init__(self, datasets: list, title: str, source: Path | None = None,
-                 notes: tuple[str, ...] = ()):
+                 notes: tuple[str, ...] = (), every_voxel: bool = False):
         mrs = [d for d in datasets if isinstance(d, MRSData)]
         if not mrs:
             raise ValueError("no spectroscopy data")
         self.title, self.source, self.notes = title, source, list(notes)
+        self.every_voxel = every_voxel  # process the whole grid, not only the voxels drawn
         scans = [d for d in mrs if not Water.named(d) and not Water.NOISE.search(d.name or "")]
         self.main = next((d for d in scans if d.meta.get("WaterSuppressed")), (scans or mrs)[0])
-        self.water = next((d for d in mrs if d is not self.main and Water.named(d)
-                           and self.matches(d)), None)
+        waters = [d for d in mrs if d is not self.main and Water.named(d) and self.matches(d)]
+        echo = self.main.meta.get("EchoTime")  # of several, the one acquired at the scan's
+        self.water = next((d for d in waters if echo is not None
+                           and d.meta.get("EchoTime") == echo), (waters or [None])[0])
         others = [d.name for d in mrs if d is not self.main and d is not self.water]
         if others:
             self.notes.append(f"also in the file, not shown: {', '.join(others)}")
-        self.prepared = Prepared(self.main)
+        self.prepared = Prepared(self.main, every_voxel)
         d = self.main
         nmr = d.provenance.format in NMR_FORMATS or "Solvent" in d.meta
         self.water_scan = self.water is None and (Water.named(d) or (
@@ -386,7 +452,7 @@ class Page:
         self.water_notes = []
         if self.water is None and not self.water_scan and source is not None:
             self.water = self.partner(Path(source))
-        self.blank = not np.any(self.prepared.conditions)  # e.g. MRSI a converter left empty
+        self.blank = self.prepared.blank  # e.g. MRSI a converter left empty
         self.kspace = any(n.startswith(KSPACE) for n in d.provenance.notes)
         self.unstated = d.dwelltime is None or not d.spectrometer_frequency
         self.processable = not self.unstated and not self.blank and not self.kspace
@@ -426,11 +492,15 @@ class Page:
         d, water = self.main, None
         pipeline = RawPipeline(1.0 / d.dwelltime, d.spectrometer_frequency, self.proton,
                                self.reference, ecc_without_water=False)
+        conditions = range(self.prepared.conditions.shape[0])  # one at a time in memory
         if self.water_scan:
-            return [pipeline.run_water(condition) for condition in self.prepared.conditions]
+            return [pipeline.run_water(self.prepared.condition(e)) for e in conditions]
         if self.water is not None:
-            water = Prepared(self.water).conditions.mean(axis=0)  # (1, V, C, D, T)
-        return [pipeline.run(condition, water) for condition in self.prepared.conditions]
+            prepared = Prepared(self.water, self.every_voxel)
+            count = prepared.conditions.shape[0]
+            water = sum(prepared.condition(e) for e in range(count)) / count  # (1, V, C, D, T)
+            self.water_notes += [f"water reference: {n}" for n in prepared.notes if "pooled" in n]
+        return [pipeline.run(self.prepared.condition(e), water) for e in conditions]
 
     def axis(self, n: int) -> np.ndarray:
         return Spectral.ppm_axis(n, 1.0 / self.main.dwelltime, self.main.spectrometer_frequency,
@@ -474,20 +544,13 @@ class Page:
         if not self.results:
             return ("<div class=empty>The file states no dwell time or spectrometer frequency: "
                     "nothing is processed.</div>")
-        lines = []
-        for r in self.results:
-            x, spec = self.spectrum(self.focus(r.fid))
-            lines.append((x, spec[0].real, "line"))
+        curves = self.curves()
+        names = [name for name, _, _ in curves]
+        lines = [(x, y, "line") for _, x, y in curves]
         legend, groups = "", self.prepared.groups
-        names = ([f"group {chr(65 + i)}" for i in range(len(lines))] if groups > 1
-                 else [f"edit {i + 1}" for i in range(len(lines))])
-        if len(lines) == 2:
-            x, difference = self.spectrum(self.focus(self.results[0].fid)
-                                          - self.focus(self.results[1].fid))
-            lines.append((x, difference[0].real, "line accent"))
-            first, second = (n.split()[-1] for n in names)
-            legend = (f"<div class=legend>{' · '.join(names)} · <b>difference {first} − {second}"
-                      "</b></div>")
+        if len(self.results) == 2:
+            lines[2] = (*lines[2][:2], "line accent")
+            legend = f"<div class=legend>{' · '.join(names[:2])} · <b>{names[2]}</b></div>"
         elif len(lines) > 2:
             if groups > 1:
                 names = [f"{n} (transients {i + 1}, {i + 1 + groups}, …)"
@@ -495,6 +558,29 @@ class Page:
             legend = f"<div class=legend>{' · '.join(names)}, top to bottom</div>"
         else:
             lines = [(lines[0][0], lines[0][1], "line accent")]
+        x, height = lines[0][0], 320 if len(lines) == 1 else 110 * (len(lines) + 1)
+        return (self.scaled(lambda window: Plot.spectrum(lines, self.xlim(x), "ppm",
+                                                         height=height, window=window))
+                + legend + f"<div class=note>{html.escape(' · '.join(self.steps()))}.</div>"
+                + self.reader_notes())
+
+    def curves(self) -> list[tuple[str, np.ndarray, np.ndarray]]:
+        """What the Spectrum tab draws, top to bottom: (name, ppm, real part) of the focus
+        voxel's processed spectrum of every condition, of two conditions also their difference."""
+        curves = []
+        for i, r in enumerate(self.results):
+            x, spec = self.spectrum(self.focus(r.fid))
+            name = f"group {chr(65 + i)}" if self.prepared.groups > 1 else f"edit {i + 1}"
+            curves.append((name, x, spec[0].real))
+        if len(curves) == 2:
+            x, difference = self.spectrum(self.focus(self.results[0].fid)
+                                          - self.focus(self.results[1].fid))
+            first, second = (name.split()[-1] for name, _, _ in curves)
+            curves.append((f"difference {first} − {second}", x, difference[0].real))
+        return curves
+
+    def steps(self) -> list[str]:
+        """Everything that led to the Spectrum tab's lines, in order."""
         where = []
         if self.prepared.grid:
             where = [f"voxel {self.prepared.focus_index} of "
@@ -505,11 +591,7 @@ class Page:
                                    + self.results[0].steps))
         if self.prepared.edited and self.prepared.groups == 1:
             steps.append("each edit condition processed on its own")
-        x, height = lines[0][0], 320 if len(lines) == 1 else 110 * (len(lines) + 1)
-        return (self.scaled(lambda window: Plot.spectrum(lines, self.xlim(x), "ppm",
-                                                         height=height, window=window))
-                + legend + f"<div class=note>{html.escape(' · '.join(steps))}.</div>"
-                + self.reader_notes())
+        return steps
 
     def reader_notes(self) -> str:
         """What the reader warned about the data (e.g. not reconstructed, untested orientation);
@@ -521,13 +603,13 @@ class Page:
     def coils_pane(self) -> str:
         """Every coil as it enters the combination (times its wSVD weight, so in phase; mean of
         its transients), thin and scaled by the number of coils, under the combined spectrum."""
-        raw = self.prepared.conditions[0, 0, self.prepared.focus]  # (C, D, T)
-        coils = raw.shape[0]
+        coils = self.prepared.conditions.shape[3]
         if coils == 1:
             return "<div class=empty>One channel: the file holds combined data.</div>"
         r = self.results[0] if self.results else None
         if r is None or r.weights is None:
             return "<div class=empty>Not processed: no coil weights.</div>"
+        raw = self.prepared.condition(0)[0, self.prepared.focus]  # (C, D, T)
         weights = self.focus(r.weights)  # (C,) from water, (D, C) per transient
         if weights.ndim == 1:
             contributions = raw.mean(axis=1) * weights[:, None]
@@ -571,14 +653,17 @@ class Page:
                                   ("After alignment", after, after.real[keep].mean(axis=0))):
             plots.append(f"<h2>{label}</h2>"
                          + Plot.overlay(x, thin(spec), mean, xlim, "ppm", height=250, ylim=ylim))
-        voxels = len(self.prepared.conditions[0, 0])
+        voxels = self.prepared.conditions.shape[2]
         eps = np.asarray(r.eps).reshape(voxels, -1)[self.prepared.focus]
         phi = np.degrees(np.asarray(r.phi).reshape(voxels, -1)[self.prepared.focus])
         removed = ~keep
         edit = (" (group A)" if self.prepared.groups > 1
                 else " (first edit condition)" if self.prepared.edited else "")
         numbers = ", ".join(str(i + 1) for i in np.flatnonzero(removed))
-        text = (f"{transients} transients after coil combination{edit}, real part, unphased; "
+        pool = self.prepared.pool
+        pooled = f" (each the mean of a block of {pool} acquired ones)" if pool > 1 else ""
+        text = (f"{transients} transients{pooled} after coil combination{edit}, real part, "
+                "unphased; "
                 "bold: their mean (after alignment: of the kept ones). "
                 + (f"Removed as unlike (dashed, hollow): {numbers}." if removed.any()
                    else "No transient removed as unlike."))
@@ -596,15 +681,15 @@ class Page:
         voxel drawn large; grids larger than GRID voxels a side show the GRID around the focus.
         With ``switch`` it follows the Full | Metabolites switch."""
         (nx, ny, nz), (fi, fj, k) = self.prepared.spatial, self.prepared.focus_index
+        columns, rows = self.prepared.columns, self.prepared.rows
         x, spec = self.spectrum(np.asarray(result)[0, :, 0, 0])  # (V, points)
-        spec = spec.reshape(nx, ny, nz, -1)[:, :, k]
+        spec = self.prepared.window(spec)  # (columns, rows, points)
         xlim = self.xlim(x)
-        i0, j0 = (max(0, min(f - GRID // 2, n - GRID)) for f, n in ((fi, nx), (fj, ny)))
-        columns, rows = range(i0, min(nx, i0 + GRID)), range(j0, min(ny, j0 + GRID))
+        at = (fi - columns[0], fj - rows[0])  # the focus in the window
 
         def render(window):
             mask = (x >= min(window or xlim)) & (x <= max(window or xlim))
-            values = spec[columns[0]:columns[-1] + 1, rows[0]:rows[-1] + 1][..., mask].real
+            values = spec[..., mask].real
             ylim = tuple(float(v) for v in np.percentile(values, (0.1, 99.9)))
             signal = np.abs(values).sum(axis=-1)
             signal = signal / (signal.max() or 1.0)
@@ -612,14 +697,14 @@ class Page:
             cells = []
             for j in reversed(rows):  # the top row first
                 for i in columns:
-                    path = Plot.path(x[view], spec[i, j, view].real, (2, 3, 96, 54), xlim, ylim,
-                                     points=200)
+                    path = Plot.path(x[view], spec[i - columns[0], j - rows[0], view].real,
+                                     (2, 3, 96, 54), xlim, ylim, points=200)
                     mark = ' class="focus"' if (i, j) == (fi, fj) else ""
                     shade = 0.04 + 0.3 * signal[i - columns[0], j - rows[0]]
                     cells.append(f'<svg viewBox="0 0 100 60" preserveAspectRatio="none"{mark} '
                                  f'style="background:rgba(127,127,127,{shade:.2f})">'
                                  f"<title>voxel ({i}, {j}, {k})</title>{path}</svg>")
-            focus = Plot.spectrum([(x, spec[fi, fj].real, "line accent")], xlim, "ppm",
+            focus = Plot.spectrum([(x, spec[at].real, "line accent")], xlim, "ppm",
                                   width=400, height=260, window=window)
             return (f"<div class=mrsi><div class=cells style=\"grid-template-columns:"
                     f"repeat({len(columns)}, 1fr)\">{''.join(cells)}</div>"
@@ -674,12 +759,19 @@ class Page:
 
     def stored(self) -> np.ndarray:
         """The focus voxel's FIDs averaged (edit conditions, coils, transients), as stored."""
-        c = self.prepared.conditions[:, 0, self.prepared.focus]  # (E, C, D, T)
-        return c.reshape(-1, c.shape[-1]).mean(axis=0)
+        c, focus = self.prepared.conditions, self.prepared.focus
+        return np.mean([c[e, 0, focus].reshape(-1, c.shape[-1]).mean(axis=0)
+                        for e in range(c.shape[0])], axis=0)  # one condition at a time
 
     def unstated_pane(self) -> str:
         """The spectrum of a file without dwell time or frequency, on a point axis (Hz with a
         dwell time), real part as stored."""
+        x, spec, unit, note = self.unstated_spectrum()
+        return (Plot.spectrum([(x, spec, "line accent")], (float(x.max()), float(x.min())), unit)
+                + f"<div class=note>{note}</div>" + self.reader_notes())
+
+    def unstated_spectrum(self) -> tuple[np.ndarray, np.ndarray, str, str]:
+        """The axis (centre 0), the real spectrum as stored, the axis' unit and what is shown."""
         d, fid = self.main, self.stored()
         spec = Spectral.fid_to_spec(Spectral.zero_fill(fid[None], 2))[0]
         sw, unit = (1.0 / d.dwelltime, "Hz") if d.dwelltime is not None else (fid.size, "points")
@@ -687,13 +779,11 @@ class Page:
         gone = " and ".join(name for name, value in (("dwell time", d.dwelltime),
                                                      ("spectrometer frequency",
                                                       d.spectrometer_frequency)) if not value)
-        averaged = self.prepared.conditions[:, 0, 0].size // fid.size
+        shape = self.prepared.conditions.shape
+        averaged = shape[0] * shape[3] * shape[4]
         mean = f", mean of {averaged} FIDs" if averaged > 1 else ""
-        return (Plot.spectrum([(x, spec.real, "line accent")], (float(x.max()), float(x.min())),
-                              unit)
-                + f"<div class=note>The file states no {gone}: the spectrum on a {unit} axis "
-                f"(centre 0), real part as stored{mean}, nothing processed.</div>"
-                + self.reader_notes())
+        return x, spec.real, unit, (f"The file states no {gone}: the spectrum on a {unit} axis "
+                                    f"(centre 0), real part as stored{mean}, nothing processed.")
 
     def fid_pane(self) -> str:
         d, fid = self.main, self.stored().conj()  # as stored (the conditions are conjugated)
@@ -1122,12 +1212,50 @@ table.matrix td {{ width:auto; color:var(--ink); padding-right:14px; }}
 </body></html>"""
 
 
+#**************************************************************************************************#
+#                                             Oversize                                             #
+#**************************************************************************************************#
+#                                                                                                  #
+# A file (or folder) of more than PREVIEW_LIMIT bytes is not read for its page: reading and        #
+# drawing take a multiple of the file's size in memory and seconds that grow with it (measured:    #
+# a 498 MB Siemens twix file 2.2-2.5 GB and 7-8 s, a 256 MB GE P-file 2.8 GB and 3 s), and         #
+# nothing larger than the limit has been measured. Its page says so and how to view the file,      #
+# with what the first bytes tell: format, kind, vendor, size.                                      #
+#                                                                                                  #
+#**************************************************************************************************#
+class Oversize:
+    def __init__(self, sniffed, size: int):
+        self.sniffed, self.size = sniffed, size
+
+    @staticmethod
+    def bytes(path: Path) -> int:
+        """The size of a file, or of every file in a folder."""
+        if path.is_dir():
+            return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+        return path.stat().st_size
+
+    def html(self, title: str) -> str:
+        sniffed, mb = self.sniffed, 2 ** 20
+        rows = {"Format": str(sniffed.format).replace("_", " "), "Kind": sniffed.kind,
+                "Vendor": sniffed.vendor or "", "Size": f"{self.size / mb:.0f} MB",
+                **{str(k): v for k, v in sniffed.detail.items()}}
+        facts = (f"too large for a preview ({self.size / mb:.0f} MB, previews read up to "
+                 f"{PREVIEW_LIMIT / mb:.0f} MB): nothing was read or processed; to view the file, "
+                 f"run: miox view {sniffed.path}")
+        return document(title, facts, [("Details", details({k: v for k, v in rows.items()
+                                                             if v != ""}))])
+
+
 def load(path: Path) -> tuple[list, tuple[str, ...]]:
     """What the page shows of a file, with a note when that is not the file's own data: the
-    k-space of a Bruker CSI scan is shown as the scanner's reconstruction of complex spectra."""
+    k-space of a Bruker CSI scan is shown as the scanner's reconstruction of complex spectra;
+    a file larger than PREVIEW_LIMIT is not read (Oversize)."""
     from miox.readers import Loader
 
-    if Sniffer().sniff(path).format == Format.BRUKER:
+    sniffed, size = Sniffer().sniff(path), Oversize.bytes(Path(path))
+    if size > PREVIEW_LIMIT:
+        return [Oversize(sniffed, size)], ()
+    if sniffed.format == Format.BRUKER:
         from miox.readers.bruker import BrukerReader
 
         for reconstruction in BrukerReader().reconstructions(path):
@@ -1182,6 +1310,9 @@ def drawn(datasets: list, title: str, source: Path | None = None,
     def others(kind) -> int:
         return sum(isinstance(d, kind) for d in datasets) - 1
 
+    oversize = first(Oversize)
+    if oversize is not None:
+        return oversize.html(title)
     basis = first(BasisSet)
     if basis is not None:
         return BasisPage(basis, title).html()

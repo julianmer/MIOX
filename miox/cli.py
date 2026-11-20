@@ -238,7 +238,8 @@ class CLI:
     def preview(self, args: argparse.Namespace) -> int:
         """Status 2 when the file holds no spectroscopy data (files whose format cannot hold any
         are declined before loading), 1 when it cannot be read."""
-        from miox.preview import Preview, preview  # matplotlib only when previewing
+        from miox.preview import Preview  # matplotlib only when previewing
+        from miox.quicklook import Oversize, load, write
 
         sniffed = Sniffer().sniff(args.path)
         page = bool(args.to) and str(args.to).endswith(".html")  # the Quick Look page: every kind
@@ -248,8 +249,6 @@ class CLI:
             print(f"miox preview: {args.path.name} {what} ({sniffed.format})", file=sys.stderr)
             return 2
         if page:
-            from miox.quicklook import load, write
-
             try:
                 datasets, notes = load(args.path)
                 write(datasets, args.path.name, args.to, source=args.path, notes=notes)
@@ -263,14 +262,18 @@ class CLI:
 
             window = plt.figure(figsize=Preview.SIZE)
         try:
-            datasets = [d for d in Loader().load(args.path) if isinstance(d, MRSData)]
+            datasets, notes = load(args.path)  # what the page of the file shows
         except ReaderError as e:
             print(f"miox preview: {e}", file=sys.stderr)
             return 1
-        if not datasets:
+        if any(isinstance(d, Oversize) for d in datasets):
+            print(f"miox preview: {args.path.name} is too large for a preview; to view it, "
+                  f"run: miox view {args.path}", file=sys.stderr)
+            return 2
+        if not any(isinstance(d, MRSData) for d in datasets):
             print(f"miox preview: {args.path.name} holds no spectroscopy data", file=sys.stderr)
             return 2
-        figure = preview(datasets, title=args.path.name, figure=window)
+        figure = Preview(datasets, args.path.name, window, args.path, notes).figure
         if window is not None:
             plt.show()
         elif args.to == "-":

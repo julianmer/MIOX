@@ -6,10 +6,10 @@
 #                                                                                                  #
 # Created: 12/10/26                                                                                #
 #                                                                                                  #
-# Purpose: The quick-look picture on synthetic spectra with known answers: coils with different    #
-#          phases and noise combine coherently, shifted and dephased averages are aligned,         #
-#          residual water is removed without touching the metabolites, edit-on is told from        #
-#          edit-off, and the command line writes a PDF or declines files that are no spectra.      #
+# Purpose: The quick-look picture on synthetic spectra: its lines are the lines of the Quick       #
+#          Look page (one processing for both), the footer names every step and none the page      #
+#          does not apply, a water reference is drawn beside, edit conditions are named as on the  #
+#          page, and the command line writes a PDF or declines files that are no spectra.          #
 #                                                                                                  #
 ####################################################################################################
 
@@ -27,7 +27,8 @@ import miox
 from miox.cli import main
 from miox.data import MRSData, Provenance
 from miox.meta import Meta
-from miox.preview import Preview, Reducer, Spectrum
+from miox.preview import Preview
+from miox.quicklook import Page
 
 FREQUENCY = 123.2  # MHz, 3 T
 DWELL = 2.5e-4  # s: 4000 Hz
@@ -50,62 +51,59 @@ def dataset(data: np.ndarray, tags=(None, None, None), name: str = "test") -> MR
                    tuple(tags), name=name)
 
 
-def tallest(d: MRSData, fid: np.ndarray, low: float, high: float) -> float:
-    spectrum = Spectrum(d, fid)
-    region = (spectrum.x >= low) & (spectrum.x <= high)
-    return float(spectrum.x[region][np.argmax(np.abs(spectrum.values[region]))])
+def footer(preview: Preview) -> str:
+    return preview.figure.texts[2].get_text().replace("\n", " ")
 
 
-def test_coils_combine_coherently():
+def noisy_coils() -> MRSData:
     rng = np.random.default_rng(0)
-    signal = peak(2.01) + peak(3.03, 0.8)
-    phases = np.exp(1j * rng.uniform(-np.pi, np.pi, 8))
-    gains = rng.uniform(0.2, 1.0, 8)
-    coils = signal[:, None] * gains * phases + 0.01 * (rng.normal(size=(POINTS, 8))
-                                                       + 1j * rng.normal(size=(POINTS, 8)))
-    d = dataset(coils, ("DIM_COIL", None, None))
-    fid = Reducer(d).reduce().fids["spectrum"]
-    # coherent: the combined FID keeps the shape of the signal (correlation of magnitudes ~ 1)
-    assert abs(np.vdot(fid, signal)) / (np.linalg.norm(fid) * np.linalg.norm(signal)) > 0.99
+    signal = peak(2.01) + peak(3.03, 0.8) + peak(4.70, 30.0, 6.0)  # with residual water
+    gains = rng.uniform(0.2, 1.0, 4) * np.exp(1j * rng.uniform(-np.pi, np.pi, 4))
+    data = signal[:, None, None] * gains[:, None] * np.ones((1, 1, 8))
+    noise = rng.normal(size=data.shape) + 1j * rng.normal(size=data.shape)
+    return dataset(data + 0.01 * noise, ("DIM_COIL", "DIM_DYN", None))
 
 
-def test_averages_are_aligned():
-    rng = np.random.default_rng(1)
-    shifts = rng.uniform(-8, 8, 16)
-    phases = rng.uniform(-np.pi, np.pi, 16)
-    averages = np.stack([peak(2.01) * np.exp(2j * np.pi * s * T + 1j * p)
-                         for s, p in zip(shifts, phases, strict=True)], axis=1)
-    d = dataset(averages, ("DIM_DYN", None, None))
-    fid = Reducer(d).reduce().fids["spectrum"]
-    # aligned and averaged: one line as tall as a single average, at a common frequency
-    single = np.abs(Spectrum(d, averages[:, 0]).values).max()
-    assert np.abs(Spectrum(d, fid).values).max() > 0.95 * single
+def test_the_figure_draws_the_lines_of_the_page():
+    d = noisy_coils()
+    [(_, x, y)] = Page([d], "test").curves()
+    [line] = Preview([d]).figure.axes[0].lines
+    view = (x >= 0.0) & (x <= 6.0)  # the page's 1H range
+    assert np.array_equal(line.get_xdata(), x[view])
+    drawn = ~np.isnan(line.get_ydata())  # the Metabolites scale leaves the water's top out
+    assert drawn.sum() > 0.5 * drawn.size and not drawn.all()
+    assert np.array_equal(line.get_ydata()[drawn], y[view][drawn])
 
 
-def test_residual_water_is_removed_and_metabolites_kept():
-    fid = peak(4.70, 30.0, 6.0) + peak(2.01) + peak(3.03, 0.8)
-    d = dataset(fid)
-    spectrum = Spectrum(d, fid)
-    assert "residual water removed for display (HLSVD)" in spectrum.notes
-    assert spectrum.range == (0.2, 4.3)
-    assert abs(tallest(d, fid, 1.8, 2.2) - 2.01) < 0.01
-    clean = Spectrum(d, peak(2.01) + peak(3.03, 0.8))
-    assert abs(spectrum.height(1.9, 2.1) - clean.height(1.9, 2.1)) < 0.05 * clean.height(1.9, 2.1)
+def test_the_footer_names_the_steps_of_the_page_and_no_others():
+    d = noisy_coils()
+    text = footer(Preview([d]))
+    for step in Page([d], "test").steps():
+        assert step in text
+    assert "zero-filled twice" in text and "vertical range of 4.2-0.2 ppm" in text
+    for gone in ("HLSVD", "magnitude", "signal / noise weighted", "broadening"):
+        assert gone not in text
 
 
-def test_water_reference_is_kept():
-    fid = peak(4.65, 1000.0) + peak(2.01)
-    spectrum = Spectrum(dataset(fid, name="x_ref"), fid, role="water")
-    assert spectrum.water and spectrum.range[1] > 4.65
+def test_water_reference_is_drawn_beside():
+    water = dataset(peak(4.65, 1000.0), name="x_ref")
+    preview = Preview([dataset(peak(2.01) + peak(3.03, 0.8), name="x"), water])
+    main, beside = preview.figure.axes
+    assert beside.get_title(loc="left") == "water reference (x_ref)"
+    x, y = beside.lines[0].get_data()
+    assert abs(x[np.argmax(y)] - 4.65) < 0.02
+    assert "eddy currents corrected (water, smoothed phase)" in footer(preview)
 
 
-def test_edit_on_is_the_lower_naa():
-    off = peak(2.01) + peak(3.0, 0.3)
-    on = peak(2.01, 0.6) + peak(3.0, 0.45)
+def test_edit_conditions_are_named_as_on_the_page():
+    off = peak(2.01) + peak(3.03, 0.3)
+    on = peak(2.01, 0.6) + peak(3.03, 0.45)
     d = dataset(np.stack([on, off], axis=1), ("DIM_EDIT", None, None))
     preview = Preview([d])
     labels = [t.get_text() for t in preview.figure.axes[0].get_legend().get_texts()]
-    assert labels == ["edit off (edit 2)", "edit on (edit 1)", "difference (on - off)"]
+    assert labels == [name for name, _, _ in Page([d], "test").curves()]
+    assert labels == ["edit 1", "edit 2", "difference 1 − 2"]
+    assert "edit-off" not in footer(preview)
 
 
 def test_command_line_writes_pdf_and_declines_other_files(tmp_path, capsysbinary):

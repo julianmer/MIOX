@@ -1018,7 +1018,8 @@ class SpectrumPage:
 # dimension as a row, its FID Fourier transformed (magnitude, the stored conjugate as the          #
 # spectroscopy page takes it), the shift falling to the right; the indirect dimension as acquired, #
 # since its quadrature recombination (States, TPPI, echo-antiecho) is not done. Every header       #
-# value.                                                                                           #
+# value. Data with further dimensions (coils, dynamics) have one row per FID, named by the         #
+# dimensions the rows run over, and no 2-D tab.                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class RowsPage:
@@ -1041,9 +1042,30 @@ class RowsPage:
         data = np.asarray(self.d.data)[0, 0, 0]  # (t, increments, ...)
         return np.conj(data.reshape(data.shape[0], -1).T)
 
+    def dimensions(self) -> list[tuple[str, int]]:
+        """What the rows run over: (name, size) of every dimension beyond the points with more
+        than one entry, as stored (the rows are in this order, the last varying fastest)."""
+        names = []
+        for axis, size in enumerate(self.d.shape[4:]):
+            tag = self.d.dim_tags[axis] if axis < len(self.d.dim_tags) else None
+            name = (f"dimension {axis + 5}" if not tag else "increments"
+                    if str(tag) == "DIM_INDIRECT_0" else str(tag).removeprefix("DIM_").lower())
+            if size > 1:
+                names.append((name, int(size)))
+        return names
+
+    def mixed(self) -> str:
+        """The rows' dimensions in words when they are more than the increments, else ''."""
+        dimensions = self.dimensions()
+        if [name for name, _ in dimensions] in ([], ["increments"]):
+            return ""
+        return " × ".join(f"{size} {name}" for name, size in dimensions)
+
     def why_not(self) -> str | None:
         """Why the file gets no 2-D tab: the transform is checked against TopSpin's 2rr for
         uniformly sampled QF and echo-antiecho experiments whose second dimension is a time."""
+        if self.mixed():
+            return f"the rows are {self.mixed()}, not the increments of one experiment"
         vendor = self.d.meta.vendor if isinstance(self.d.meta.vendor, dict) else {}
         if self.d.provenance.format != Format.TOPSPIN or "acqu2s" not in vendor:
             return "the 2-D transform is checked for TopSpin files only"
@@ -1092,18 +1114,22 @@ class RowsPage:
                               float(d.meta.get("ReferencePPM", 0.0)))
         raster = Panel.grey(spectra[:, ::-1])  # high shift at the left
         xlim = (float(x.max()), float(x.min()))
-        why = self.why_not()
-        return (Panel.picture(raster, "every increment: magnitude spectrum of its FID, high "
+        why, mixed = self.why_not(), self.mixed()
+        each = f"every FID ({mixed})" if mixed else "every increment"
+        rows = (f"one row per FID, top to bottom: {mixed}, as stored, the last varying fastest; "
+                "nothing combined." if mixed else
+                "the indirect dimension as acquired, one row per increment, top to bottom.")
+        return (Panel.picture(raster, f"{each}: magnitude spectrum of its FID, high "
                               "shift left", f"{spectra.shape[0]} rows", self.RATIO)
                 + f'<svg viewBox="0 0 {WIDTH} 30" class="plot">{Plot.axis(xlim, "ppm", WIDTH, 4)}'
                 "</svg><div class=note>The direct dimension Fourier transformed row by row "
-                "(magnitude, nothing else); the indirect dimension as acquired, one row per "
-                "increment, top to bottom."
+                f"(magnitude, nothing else); {rows}"
                 + (f" No 2-D spectrum: {why}.</div>" if why else "</div>"))
 
     def facts(self) -> str:
         d = self.d
-        points = " × ".join(str(n) for n in d.shape[3:5]) + " points × increments"
+        points = (f"{d.shape[3]} points × {self.mixed()}" if self.mixed() else
+                  " × ".join(str(n) for n in d.shape[3:5]) + " points × increments")
         nuclei = d.meta.get("ResonantNucleus", d.nucleus or "")
         nuclei = " / ".join(nuclei) if isinstance(nuclei, (list, tuple)) else str(nuclei)
         return " · ".join(f for f in [points, nuclei, f"{d.spectrometer_frequency:.2f} MHz",

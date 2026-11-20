@@ -27,6 +27,7 @@ from nifti_mrs_plus import ops
 
 NOISE_FRACTION = 0.1  # FSL-MRS estimate_noise_cov: the last tenth of every FID is noise
 MIN_SAMPLES_PER_COIL = 10  # fewer noise samples per coil: no prewhitening (FSL-MRS)
+DEGENERATE = 100.0  # rounding steps a noise eigenvalue has to exceed to whiten with
 PROTON_REFERENCE = 4.65  # ppm at the spectrometer frequency (FSL-MRS default for 1H)
 
 
@@ -156,7 +157,11 @@ class Spectral:
 # weights do not depend on which L is used); the principal eigenvector v of L^-1 G L^-H, G the     #
 # Gram matrix X^H X of the reference (the water averaged over its transients, else each transient  #
 # itself); weights L^-H v, scaled by |L v| and with the phase of the first coil's amplitude        #
-# removed. Without enough noise samples (fewer than ten per coil) there is no whitening.           #
+# removed. Without enough noise samples (fewer than ten per coil) there is no whitening. Nor is    #
+# there when the estimate is degenerate: data without noise (simulated, or zero in the last tenth) #
+# give a covariance whose smallest eigenvalue is rounding error, and whitening with it would let   #
+# rounding decide the weights; the bound is DEGENERATE rounding steps of the largest eigenvalue    #
+# (a singular estimate) and of the mean power of the FIDs' first tenth (an estimate of nothing).   #
 #                                                                                                  #
 #**************************************************************************************************#
 class CoilCombination:
@@ -171,6 +176,24 @@ class CoilCombination:
         cov = ops.matmul(ops.transpose(centred, (0, 2, 1)), ops.conj(centred))
         return cov / max(v * d * tail - 1, 1), v * d * tail
 
+    @classmethod
+    def whitening(cls, x):
+        """x: (B, V, C, D, T) -> covariance (B, C, C), whether it can whiten (B,) and why not
+        (None when every one can)."""
+        b, v, c, d, n = ops.shape(x)
+        cov, samples = cls.noise_covariance(x)
+        values, _ = ops.eigh(cov)
+        values = ops.real(values)  # ascending
+        tail = n - int((1 - NOISE_FRACTION) * n)
+        head = ops.reshape(x[..., :tail], (b, v * c * d * tail))
+        power = ops.mean(ops.real(head * ops.conj(head)), axis=1)
+        eps = float(np.finfo(np.asarray(ops.to_numpy(values[:0])).dtype).eps)
+        usable = values[:, 0] > DEGENERATE * eps * (values[:, -1] + eps * power)
+        if samples < MIN_SAMPLES_PER_COIL * c:
+            return cov, usable != usable, "too few noise samples"
+        degenerate = not bool(np.all(np.asarray(ops.to_numpy(usable))))
+        return cov, usable, "the FIDs' last tenth holds no noise" if degenerate else None
+
     @staticmethod
     def gram(reference):
         """X^H X of reference FIDs laid out (..., T, C)."""
@@ -180,19 +203,17 @@ class CoilCombination:
 
     @staticmethod
     def weights(gram, cov, whiten):
-        """Weights (..., C) from Gram matrices (B, ..., C, C) and covariances (B, C, C)."""
+        """Weights (..., C) from Gram matrices (B, ..., C, C) and covariances (B, C, C), whitened
+        where *whiten* (B,) says so."""
         c = ops.shape(cov)[-1]
         lead = len(ops.shape(gram)) - 3
         if c == 1:
             return ops.cast_like(ops.full_like_shape(gram, ops.shape(gram)[:-1], 1.0), gram)
-        if whiten:
-            values, vectors = ops.eigh(cov)
-            values = ops.clip(ops.real(values), 1e-300, None)
-            root = ops.sqrt(values)
-        else:
-            vectors = ops.cast_like(Backend.const(cov, np.broadcast_to(np.eye(c), ops.shape(cov))),
-                                    cov)
-            root = ops.full_like_shape(cov, ops.shape(cov)[:-1], 1.0)
+        values, vectors = ops.eigh(cov)
+        root = ops.sqrt(ops.clip(ops.real(values), 1e-300, None))
+        eye = ops.cast_like(Backend.const(cov, np.broadcast_to(np.eye(c), ops.shape(cov))), cov)
+        vectors = ops.where(ops.reshape(whiten, (-1, 1, 1)), vectors, eye)
+        root = ops.where(ops.reshape(whiten, (-1, 1)), root, root * 0 + 1.0)
         # L = U diag(root): broadcast over the reference's leading axes
         shape = (ops.shape(cov)[0],) + (1,) * lead + (c, c)
         u = ops.reshape(vectors, shape)
@@ -211,18 +232,23 @@ class CoilCombination:
     def combine(cls, x, w):
         """x (B, V, C, D, T), water w like it or None -> both combined (C = 1), weights."""
         b, v, c, d, n = ops.shape(x)
-        cov, samples = cls.noise_covariance(x)
-        whiten = samples >= MIN_SAMPLES_PER_COIL * c
+        cov, whiten, _ = cls.whitening(x)
         if w is None:
-            gram = cls.gram(ops.transpose(x, (0, 1, 3, 4, 2)))            # (B, V, D, C, C)
+            moved = ops.transpose(x, (0, 1, 3, 4, 2))                      # (B, V, D, T, C)
+            gram = ops.stack([cls.gram(moved[:, :, k]) for k in range(d)], axis=2)  # one by one
             weights = cls.weights(gram, cov, whiten)                       # (B, V, D, C)
-            combined = ops.sum(x * ops.transpose(weights, (0, 1, 3, 2))[..., None], axis=2)
+            combined = cls.weighted(x, ops.transpose(weights, (0, 1, 3, 2))[..., None])
             return combined[:, :, None], None, weights
         gram = cls.gram(ops.transpose(ops.mean(w, axis=3), (0, 1, 3, 2)))  # (B, V, C, C)
         weights = cls.weights(gram, cov, whiten)                           # (B, V, C)
         scale = weights[:, :, :, None, None]
-        return (ops.sum(x * scale, axis=2)[:, :, None], ops.sum(w * scale, axis=2)[:, :, None],
-                weights)
+        return cls.weighted(x, scale)[:, :, None], cls.weighted(w, scale)[:, :, None], weights
+
+    @staticmethod
+    def weighted(x, weights):
+        """The sum over the coils of x (B, V, C, D, T) times weights (B, V, C, D or 1, 1), coil
+        by coil, so the product of all coils is never held at once."""
+        return sum(x[:, :, k] * weights[:, :, k] for k in range(ops.shape(x)[2]))
 
 
 #**************************************************************************************************#
@@ -652,7 +678,8 @@ class Result:
 # than 1H skip the ppm windows of 1H: alignment over the whole spectrum, no shift, phase on the    #
 # tallest peak. Without water, eddy currents are corrected with the data itself, as Augmentrum     #
 # does (ecc_without_water=False leaves the step out, as FSL-MRS does). A water scan on its own     #
-# takes the water path (run_water).                                                                #
+# takes the water path (run_water). A water reference with coils beside data without is combined   #
+# with its own weights first.                                                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class RawPipeline:
@@ -670,13 +697,20 @@ class RawPipeline:
         orientation, the conjugate of NIfTI-MRS as stored (what nifti_mrs hands out)."""
         steps = []
         b, v, c, d, n = ops.shape(x)
-        if w is not None and ops.shape(w)[2] != c:
+        if w is not None and c == 1 and ops.shape(w)[2] > 1:
+            steps.append(f"water reference: {ops.shape(w)[2]} coils combined with its own "
+                         "weights (wSVD)")
+            w, _, _ = CoilCombination.combine(w, w)
+        elif w is not None and ops.shape(w)[2] != c:
             steps.append("water has no coils to combine with: coils weighted from the data")
-            w = None if c > 1 else w
+            w = None
         weights = None
         if c > 1:
+            plain = CoilCombination.whitening(x)[2]
             x, w, weights = CoilCombination.combine(x, w)
             steps.append(f"{c} coils combined (wSVD{', water weights' if w is not None else ''})")
+            if plain:
+                steps.append(f"coils weighted without noise whitening ({plain})")
         phi = eps = keep = aligned = None
         combined = x
         dropped = 0
@@ -743,8 +777,11 @@ class RawPipeline:
         b, v, c, d, n = ops.shape(x)
         weights = phi = eps = aligned = None
         if c > 1:
+            plain = CoilCombination.whitening(x)[2]
             x, _, weights = CoilCombination.combine(x, x)
             steps.append(f"{c} coils combined (wSVD)")
+            if plain:
+                steps.append(f"coils weighted without noise whitening ({plain})")
         combined = x
         if d > 1:
             ppmlim = (0, 8) if self.proton else self.full()

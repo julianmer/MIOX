@@ -147,7 +147,8 @@ class SpectrumView:
 
         paths = self.d.provenance.paths
         try:
-            page = Page([self.d], self.d.name, Path(paths[0]) if paths else None)
+            page = Page([self.d], self.d.name, Path(paths[0]) if paths else None,
+                        every_voxel=True)
         except ValueError:
             return None
         return page if page.results else None

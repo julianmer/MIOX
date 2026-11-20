@@ -6,9 +6,9 @@
 #                                                                                                  #
 # Created: 12/10/26                                                                                #
 #                                                                                                  #
-# Purpose: One still picture of a spectroscopy file, as a quick look shows it: every MRS dataset   #
-#          of the file reduced to the spectra a reader expects (coils combined, averages aligned   #
-#          and averaged, edited subspectra and their difference), phased and labelled.             #
+# Purpose: One still picture of a spectroscopy file: the spectra of its Quick Look page            #
+#          (miox.quicklook, processed by miox.processing) drawn as a figure, with the steps that   #
+#          led to them named below.                                                                #
 #                                                                                                  #
 ####################################################################################################
 
@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import textwrap
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -27,272 +26,26 @@ from matplotlib.figure import Figure
 
 # own
 from miox.data import BasisSet, MRSData
-from miox.sniff import Format
+from miox.quicklook import METABOLITE_SCALE, BasisPage, Page, Plot
 
-PPM_SHIFT = {"1H": 4.65, "2H": 4.65}  # NIfTI-MRS default ppm at the spectrometer frequency
-METABOLITES_1H = (1.8, 3.4)  # NAA, creatine, choline: where a suppressed 1H spectrum is phased
-WATER_1H = (4.3, 5.1)
-DISPLAY_1H = (0.2, 4.3)  # the usual view of a water-suppressed 1H spectrum
-WATER_DOMINANT = 200.0  # water peak this many times the metabolite peak: a water spectrum
-WATER_BESIDE = 20.0  # from this ratio on, the full spectrum with its water is shown beside
-WATER_REMOVED = (4.4, 5.0)  # ppm of the components HLSVD removes from a 1H metabolite spectrum
-NAA_1H = (1.9, 2.1)  # lowered by a 1.9 ppm editing pulse: tells edit-on from edit-off
-HLSVD_POINTS = 1024  # first points of the FID modelled
-HLSVD_RANK = 24  # damped sinusoids modelled
-LINE_BROADENING = 2.0  # Hz of exponential apodisation for display
-SHIFTS = np.arange(-20.0, 20.01, 0.25)  # Hz searched when aligning averages
-NMR_FORMATS = {Format.TOPSPIN, Format.TOPSPIN_PROCESSED, Format.JCAMP_NMR, Format.NMRML,
-               Format.JEOL_JDF, Format.TECMAG_TNT, Format.NMRPIPE, Format.SPARKY, Format.SIMPSON,
-               Format.SPINSOLVE, Format.RS2D, Format.RNMRTK}
 COLOURS = ("#1f4e79", "#c0392b", "#2e7d32", "#6a1b9a")
-
-
-#**************************************************************************************************#
-#                                              Reduced                                             #
-#**************************************************************************************************#
-#                                                                                                  #
-# What is left of one dataset for display: labelled one-dimensional FIDs (one, or edited           #
-# subspectra and their difference) and the steps that led there.                                   #
-#                                                                                                  #
-#**************************************************************************************************#
-@dataclass
-class Reduced:
-    fids: dict[str, np.ndarray]
-    steps: list[str] = field(default_factory=list)
-
-
-#**************************************************************************************************#
-#                                             Reducer                                              #
-#**************************************************************************************************#
-#                                                                                                  #
-# Takes an MRSData of any shape to one FID per spectrum to show. Spatial dimensions: the voxel     #
-# with the strongest signal. Coils (DIM_COIL): weighted by their first points over their noise     #
-# variance (complex weights, so the phases line up). Averages (DIM_DYN, DIM_MEAS): each aligned    #
-# to their mean in frequency (within +-20 Hz) and zero-order phase by maximising the magnitude of  #
-# their inner product with the mean over the first 0.2 s, then averaged. DIM_EDIT of size two:     #
-# both subspectra and their difference. Indirect NMR dimensions: the first increment. Any other    #
-# dimension is summed.                                                                             #
-#                                                                                                  #
-#**************************************************************************************************#
-class Reducer:
-    AVERAGES = ("DIM_DYN", "DIM_MEAS")
-    FIRST = ("DIM_INDIRECT_0", "DIM_INDIRECT_1", "DIM_INDIRECT_2")
-
-    def __init__(self, d: MRSData):
-        self.d = d
-
-    def reduce(self) -> Reduced:
-        data = np.asarray(self.d.data)
-        steps: list[str] = []
-        data = self._voxel(data, steps)  # now (t, dims 5-7 ...)
-        tags = [str(t) for t in self.d.dim_tags[: data.ndim - 1]]
-        if "DIM_COIL" in tags:
-            data = self._combine(data, 1 + tags.index("DIM_COIL"), steps)
-            tags.remove("DIM_COIL")
-        for tag in list(tags):
-            axis = 1 + tags.index(tag)
-            if tag in self.FIRST:
-                data = data.take(0, axis=axis)
-                steps.append(f"first of {self.d.shape[4 + self.d.dim_tags.index(tag)]} "
-                             "increments")
-                tags.remove(tag)
-            elif tag in self.AVERAGES:
-                data = self._average(data, axis, steps)
-                tags.remove(tag)
-        if "DIM_EDIT" in tags and data.shape[1 + tags.index("DIM_EDIT")] == 2:
-            axis = 1 + tags.index("DIM_EDIT")
-            rest = tuple(a for a in range(1, data.ndim) if a != axis)
-            edit = np.moveaxis(data, axis, -1).sum(axis=tuple(a - (a > axis) for a in rest))
-            steps.append("edited: both subspectra and their difference")
-            return Reduced({"edit 1": edit[:, 0], "edit 2": edit[:, 1],
-                            "difference": edit[:, 0] - edit[:, 1]}, steps)
-        if data.ndim > 1:
-            steps.append(f"{', '.join(tags)} summed")
-            data = data.reshape(data.shape[0], -1).sum(axis=1)
-        return Reduced({"spectrum": data}, steps)
-
-    def _voxel(self, data: np.ndarray, steps: list[str]) -> np.ndarray:
-        spatial = data.shape[:3]
-        if np.prod(spatial) == 1:
-            return data[0, 0, 0]
-        head = np.abs(data[:, :, :, : min(16, data.shape[3])]).reshape(*spatial, -1).sum(axis=-1)
-        index = np.unravel_index(int(np.argmax(head)), spatial)
-        steps.append(f"voxel {tuple(int(i) for i in index)} of {' x '.join(map(str, spatial))} "
-                     "(strongest signal)")
-        return data[index]
-
-    def _combine(self, data: np.ndarray, axis: int, steps: list[str]) -> np.ndarray:
-        coils = np.moveaxis(data, axis, 1)  # (t, coils, ...)
-        n = coils.shape[0]
-        mean = coils.reshape(n, coils.shape[1], -1).mean(axis=2)
-        noise = np.var(mean[-max(n // 4, 1):], axis=0) + 1e-30
-        weights = np.conj(mean[: max(n // 64, 1)].mean(axis=0)) / noise
-        weights /= np.abs(weights).sum() or 1.0
-        combined = np.tensordot(weights, coils, axes=([0], [1]))
-        if coils.shape[1] > 1:
-            steps.append(f"{coils.shape[1]} coils combined (signal / noise weighted)")
-        return combined
-
-    def _average(self, data: np.ndarray, axis: int, steps: list[str]) -> np.ndarray:
-        count = data.shape[axis]
-        if count == 1:
-            return data.take(0, axis=axis)
-        moved = np.moveaxis(data, axis, 1)  # (t, averages, ...)
-        if self.d.dwelltime is None:
-            steps.append(f"{count} averages averaged")
-            return moved.mean(axis=1)
-        flat = moved.reshape(moved.shape[0], count, -1)
-        t = np.arange(flat.shape[0]) * self.d.dwelltime
-        window = t < 0.2
-        shifts = np.exp(-2j * np.pi * SHIFTS[:, None] * t[None, window])  # (shifts, t)
-        aligned = np.empty_like(flat)
-        for k in range(flat.shape[2]):
-            reference = flat[:, :, k].mean(axis=1)
-            products = shifts @ (np.conj(reference[window, None]) * flat[window, :, k])
-            best = np.argmax(np.abs(products), axis=0)  # (averages,)
-            phase = np.angle(products[best, np.arange(count)])
-            correction = np.exp(-2j * np.pi * SHIFTS[best][None, :] * t[:, None] - 1j * phase)
-            aligned[:, :, k] = flat[:, :, k] * correction
-        steps.append(f"{count} averages aligned and averaged")
-        return aligned.mean(axis=1).reshape(moved.shape[:1] + moved.shape[2:])
-
-
-def hlsvd_water(fid: np.ndarray, dwell: float, keep, rank: int = HLSVD_RANK) -> np.ndarray:
-    """The FID's components whose frequency (Hz) ``keep`` accepts, modelled by HLSVD: the
-    signal poles from the SVD of the Hankel matrix of the first points, the amplitudes by least
-    squares over the same points; returned over the whole FID."""
-    n = min(len(fid), HLSVD_POINTS)
-    rows = n // 2
-    hankel = np.lib.stride_tricks.sliding_window_view(fid[:n], n - rows + 1)
-    u = np.linalg.svd(hankel, full_matrices=False)[0][:, :rank]
-    poles = np.linalg.eigvals(np.linalg.lstsq(u[:-1], u[1:], rcond=None)[0])
-    poles = poles[np.abs(poles) < 1.0]  # decaying signals only
-    if not len(poles):
-        return np.zeros_like(fid)
-    basis = poles[None, :] ** np.arange(len(fid))[:, None]
-    amplitudes = np.linalg.lstsq(basis[:n], fid[:n], rcond=None)[0]
-    selected = keep(np.angle(poles) / (2 * np.pi * dwell))
-    return basis[:, selected] @ amplitudes[selected]
-
-
-#**************************************************************************************************#
-#                                            Spectrum                                              #
-#**************************************************************************************************#
-#                                                                                                  #
-# One FID as a displayed spectrum (NMR samples: the whole range, nothing removed; the rules below  #
-# are for in-vivo 1H): 2 Hz exponential line broadening, zero filling to at least 4096 points, the #
-# Fourier transform in the NIfTI-MRS convention (conjugated, ppm rising to the left), the axis     #
-# from ReferencePPM (else the nucleus default) and the spectrometer frequency. A 1H spectrum is a  #
-# water spectrum when it is a reference (role "water") or water exceeds 200 times the tallest of   #
-# NAA, creatine and choline; otherwise its residual water (4.4-5.0 ppm) is removed by HLSVD for    #
-# display and 0.2-4.3 ppm is shown. A zero-order phase makes the tallest peak real and positive    #
-# (the metabolites in a 1H metabolite spectrum), unless a phase is given; when the phased real     #
-# part still dips below -40 % of its maximum, the magnitude is shown instead (not for signed       #
-# spectra such as edited differences).                                                             #
-#                                                                                                  #
-#**************************************************************************************************#
-class Spectrum:
-    def __init__(self, d: MRSData, fid: np.ndarray, role: str = "auto",
-                 phase: float | None = None, signed: bool = False):
-        self.d = d
-        self.notes: list[str] = []
-        fid = np.asarray(fid, dtype=np.complex128)
-        size = max(4096, 2 * len(fid))
-        self.x, self.unit = self._axis(size)
-        nmr = d.provenance.format in NMR_FORMATS or "Solvent" in d.meta
-        proton = self.unit == "ppm" and d.nucleus == "1H" and not nmr
-        self.ratio = self._ratio(fid, size) if proton else 0.0
-        self.water = role == "water" or self.ratio > WATER_DOMINANT
-        if proton and not self.water and self._region(*WATER_REMOVED).any():
-            fid = fid - self._water(fid)
-            self.notes.append("residual water removed for display (HLSVD)")
-        self.values = self._transform(fid, size)
-        self.range = (float(self.x.min()), float(self.x.max()))
-        if proton:
-            shown = (max(self.x.min(), 0.0), min(self.x.max(), 9.0)) if self.water else DISPLAY_1H
-            if self._region(*shown).sum() > 0.1 * len(self.x):
-                self.range = shown
-        self.proton = proton
-        self.part = "real"
-        self.phase = self._phase() if phase is None else phase
-        self.values = self.values * np.exp(-1j * self.phase)
-        shown = self.values[self._region(*self.range)].real
-        if not signed and len(shown) and shown.min() < -0.4 * shown.max():
-            self.part = "magnitude"
-            self.notes.append("magnitude (zero-order phasing left negative peaks)")
-        elif phase is None:
-            self.notes.append("zero-order phase on the tallest peak")
-
-    def _transform(self, fid: np.ndarray, size: int) -> np.ndarray:
-        if self.d.dwelltime is not None:
-            fid = fid * np.exp(-np.pi * LINE_BROADENING * np.arange(len(fid)) * self.d.dwelltime)
-        return np.fft.fftshift(np.fft.fft(fid, size)).conj()
-
-    def _axis(self, size: int) -> tuple[np.ndarray, str]:
-        if self.d.dwelltime is None:
-            return np.arange(size, dtype=float), "point"
-        hz = -np.fft.fftshift(np.fft.fftfreq(size, self.d.dwelltime))
-        if self.d.spectrometer_frequency is None:
-            return hz, "Hz"
-        return self.reference + hz / self.d.spectrometer_frequency, "ppm"
-
-    @property
-    def reference(self) -> float:
-        if "ReferencePPM" in self.d.meta:
-            return float(self.d.meta["ReferencePPM"])
-        return PPM_SHIFT.get(self.d.nucleus, 0.0)
-
-    def _region(self, low: float, high: float) -> np.ndarray:
-        return (self.x >= low) & (self.x <= high)
-
-    def _ratio(self, fid: np.ndarray, size: int) -> float:
-        """Tallest water point over the tallest metabolite point."""
-        values = np.abs(self._transform(fid, size))
-        water, metabolites = self._region(*WATER_1H), self._region(*METABOLITES_1H)
-        if not water.any() or not metabolites.any():
-            return 0.0
-        return float(values[water].max() / (values[metabolites].max() or 1e-30))
-
-    def _water(self, fid: np.ndarray) -> np.ndarray:
-        """The FID's water components: in the NIfTI-MRS convention a component of frequency f
-        (Hz) appears at ReferencePPM - f / SpectrometerFrequency."""
-        frequency = self.d.spectrometer_frequency
-        low, high = WATER_REMOVED
-
-        def keep(hz: np.ndarray) -> np.ndarray:
-            ppm = self.reference - hz / frequency
-            return (ppm >= low) & (ppm <= high)
-        try:
-            return hlsvd_water(fid, self.d.dwelltime, keep)
-        except np.linalg.LinAlgError:
-            return np.zeros_like(fid)
-
-    def _phase(self) -> float:
-        region = (self._region(*METABOLITES_1H) if self.proton and not self.water
-                  else self._region(*self.range))
-        if not region.any():
-            region = np.ones_like(self.x, dtype=bool)
-        peak = np.flatnonzero(region)[np.argmax(np.abs(self.values[region]))]
-        return float(np.angle(self.values[peak]))
-
-    def height(self, low: float, high: float) -> float:
-        region = self._region(low, high)
-        return float(np.abs(self.values[region]).max()) if region.any() else 0.0
-
-    def shown(self) -> tuple[np.ndarray, np.ndarray]:
-        mask = self._region(*self.range)
-        values = np.abs(self.values) if self.part == "magnitude" else self.values.real
-        return self.x[mask], values[mask]
+TRANSFORM = "spectrum: first point halved, zero-filled twice, real part"
 
 
 #**************************************************************************************************#
 #                                             Preview                                              #
 #**************************************************************************************************#
 #                                                                                                  #
-# The picture of a file: a title with the file name, a line of acquisition facts, one panel per    #
-# MRS dataset (up to four; water references, named *_ref or water dominated, beside the metabolite #
-# spectrum), edited data as subspectra over their difference, basis sets as stacked metabolite     #
-# spectra, and a footer naming what was done to the data.                                          #
+# The picture of a file: a title with the file name, a line of acquisition facts, the lines of the #
+# page's Spectrum tab in the main panel (the dataset the page shows, its edit conditions stacked   #
+# on one scale, two with their difference), beside it the water reference the page uses and the    #
+# file's other datasets (up to four panels; each as the page of that dataset alone shows it), and  #
+# a footer naming everything that was done to the data. Nothing is processed here: every line is   #
+# the page's. 1H spectra other than water scans are drawn on the page's Metabolites scale (the     #
+# vertical range of 0.2-4.2 ppm, what leaves it is not drawn), the others on their full range.     #
+# Data the page does not process (no dwell time or frequency) are drawn as stored, as on the page. #
+# A basis set is drawn as stacked metabolite spectra, real part as stored, each scaled to its      #
+# peak.                                                                                            #
 #                                                                                                  #
 #**************************************************************************************************#
 class Preview:
@@ -300,119 +53,137 @@ class Preview:
     PANELS = 4
     BASIS_LINES = 24
 
-    def __init__(self, datasets: list, title: str = "", figure: Figure | None = None):
+    def __init__(self, datasets: list, title: str = "", figure: Figure | None = None,
+                 source: Path | None = None, notes: tuple[str, ...] = ()):
         self.datasets = [d for d in datasets if isinstance(d, MRSData)]
         if not self.datasets:
             raise ValueError("no spectroscopy data to preview")
         self.title = title or self.datasets[0].name
+        self.source, self.notes = source, notes
         self.figure = figure if figure is not None else Figure(figsize=self.SIZE)
         self.figure.set_facecolor("white")
         self.steps: list[str] = []
         self._draw()
 
     def _draw(self) -> None:
-        shown = self.datasets[: self.PANELS]
-        if isinstance(shown[0], BasisSet):
-            axes = [self.figure.add_axes((0.06, 0.12, 0.9, 0.72))]
-            self._basis(axes[0], shown[0])
+        basis = next((d for d in self.datasets if isinstance(d, BasisSet)), None)
+        if basis is not None:
+            self._basis(self.figure.add_axes((0.06, 0.12, 0.9, 0.72)), basis)
+            shown = basis
         else:
-            main = [d for d in shown if not d.name.lower().endswith("_ref")] or shown
-            others = [d for d in shown if d not in main[:1]]
-            reduced = Reducer(main[0]).reduce()
-            beside = None
-            if not others and len(reduced.fids) == 1:
-                probe = Spectrum(main[0], reduced.fids["spectrum"])
-                if probe.ratio > WATER_BESIDE and not probe.water:
-                    beside = probe.ratio
-            width = 0.62 if others or beside else 0.9
-            axes = [self.figure.add_axes((0.06, 0.12, width, 0.72))]
-            self._panel(axes[0], main[0], reduced=reduced)
-            if beside:
-                ax = self.figure.add_axes((0.73, 0.40, 0.24, 0.40))
-                full = Spectrum(main[0], reduced.fids["spectrum"], role="water")
-                self._style(ax, full, small=True)
-                ax.set_title(f"with its water ({beside:.0f} x the metabolites)", fontsize=8,
-                             loc="left")
-            for i, d in enumerate(others):
-                height = 0.72 / len(others)
+            page = Page(self.datasets, self.title, self.source, self.notes)
+            shown = page.main
+            water = page.results[0].water if page.results and page.water is not None else None
+            others = [d for d in self.datasets if d is not page.main and d is not page.water]
+            beside = ([("water", page)] if water is not None else []) + [
+                ("page", Page([d], d.name)) for d in others]
+            beside = beside[: self.PANELS - 1]
+            ax = self.figure.add_axes((0.06, 0.12, 0.62 if beside else 0.9, 0.72))
+            drawn = "also in the file, not shown"  # the page's note: here they are beside
+            self.steps += [step for step in self._panel(ax, page) if not step.startswith(drawn)]
+            if len(self.datasets) > 1:
+                ax.set_title(page.main.name, fontsize=10, loc="left")
+            for i, (kind, other) in enumerate(beside):
+                height = 0.72 / len(beside)
                 ax = self.figure.add_axes((0.73, 0.12 + i * height + 0.06, 0.24, height - 0.08))
-                self._panel(ax, d, small=True)
+                if kind == "water":
+                    self._water(ax, other)
+                else:
+                    steps = self._panel(ax, other, small=True)
+                    self.steps.append(f"{other.main.name}: {', '.join(steps)}")
+            if not (page.blank or page.kspace):  # something is drawn
+                self.steps.append(TRANSFORM)
         self.figure.text(0.06, 0.95, self.title, fontsize=15, weight="bold", va="top")
-        self.figure.text(0.06, 0.895, self._facts(shown[0]), fontsize=10, color="#444444",
+        self.figure.text(0.06, 0.895, self._facts(shown), fontsize=10, color="#444444",
                          va="top")
-        footer = "\n".join(textwrap.wrap("; ".join(dict.fromkeys(self.steps)), 150))
-        self.figure.text(0.06, 0.012, footer, fontsize=7.5, color="#777777", va="bottom")
+        footer = textwrap.wrap("; ".join(dict.fromkeys(self.steps)), 150)
+        room = 0.02 * max(0, len(footer) - 3)  # a long footer: the panels move up
+        for ax in self.figure.axes:
+            x0, y0, width, height = ax.get_position().bounds
+            scale = (0.72 - room) / 0.72
+            ax.set_position((x0, 0.84 - (0.84 - y0) * scale, width, height * scale))
+        self.figure.text(0.06, 0.012, "\n".join(footer), fontsize=7.5, color="#777777",
+                         va="bottom")
         self.figure.text(0.97, 0.95, "MIOX", fontsize=9, color="#999999", ha="right", va="top")
 
-    def _panel(self, ax, d: MRSData, small: bool = False, reduced: Reduced | None = None) -> None:
-        reduced = reduced or Reducer(d).reduce()
-        self.steps += reduced.steps
-        role = "water" if d.name.lower().endswith("_ref") else "auto"
-        if "difference" in reduced.fids:
-            spectra = self._edited(d, reduced.fids, role)
-        else:
-            spectra = {"": Spectrum(d, reduced.fids["spectrum"], role)}
+    def _panel(self, ax, page: Page, small: bool = False) -> list[str]:
+        """The page's Spectrum tab in one panel; returns what was done to the data."""
+        if small:
+            ax.set_title(page.main.name, fontsize=8, loc="left")
+        if not page.processable:
+            return self._unprocessed(ax, page, small)
+        curves = page.curves()
+        xlim = page.xlim(curves[0][1])
+        window = METABOLITE_SCALE if page.switch else xlim
         top = 0.0
-        for i, (label, spectrum) in enumerate(spectra.items()):
-            x, y = spectrum.shown()
-            offset = top - (y.min() if i else 0.0)
-            ax.plot(x, y + offset, lw=0.6 if small else 0.9, color=COLOURS[i % len(COLOURS)],
-                    label=label or None)
-            top = offset + y.max() + 0.15 * (np.ptp(y) or 1.0)
-            self.steps += spectrum.notes
-        self._style(ax, spectrum, small, plot=False)
-        if small or len(self.datasets) > 1:
-            ax.set_title(d.name, fontsize=8 if small else 10, loc="left")
-        if len(spectra) > 1:
-            ax.legend(frameon=False, fontsize=8, loc="upper left", reverse=True)
+        for i, (name, x, y) in enumerate(reversed(curves)):  # the page's first line on top
+            view = (x >= min(xlim)) & (x <= max(xlim))
+            low, high = Plot.ylim(x, [y], window, 0.06 if page.switch else 0.0)
+            y = np.where((y[view] < low) | (y[view] > high), np.nan, y[view])
+            offset = top - (low if i else 0.0)
+            ax.plot(x[view], y + offset, lw=0.6 if small else 0.9,
+                    color=COLOURS[i % len(COLOURS)], label=name if len(curves) > 1 else None)
+            top = offset + high + 0.15 * ((high - low) or 1.0)
+        self._style(ax, xlim, "ppm", small)
+        if len(curves) > 1:
+            ax.legend(frameon=False, fontsize=6 if small else 8, loc="upper left", reverse=True)
+        scale = ([f"vertical range of {max(window):g}-{min(window):g} ppm, what leaves it not "
+                  "drawn"] if page.switch else [])
+        return page.steps() + scale
 
+    def _unprocessed(self, ax, page: Page, small: bool) -> list[str]:
+        """Data the page does not process: as stored without dwell time or frequency, a line of
+        text for data that are all zero or k-space."""
+        if page.blank or page.kspace:
+            what = "all zero" if page.blank else "k-space"
+            ax.text(0.5, 0.5, f"The data are {what}: nothing to show.", ha="center",
+                    va="center", transform=ax.transAxes, color="#777777")
+            ax.set_axis_off()
+            return [f"data {what}: nothing drawn"]
+        x, spec, unit, note = page.unstated_spectrum()
+        ax.plot(x, spec, lw=0.6 if small else 0.9, color=COLOURS[0])
+        self._style(ax, (float(x.max()), float(x.min())), unit, small)
+        return [note.rstrip(".")]
+
+    def _water(self, ax, page: Page) -> None:
+        """The water reference as the pipeline leaves it (the page's Water tab), focus voxel."""
+        x, spec = page.spectrum(page.focus(page.results[0].water))
+        xlim = page.xlim(x)
+        view = (x >= min(xlim)) & (x <= max(xlim))
+        ax.plot(x[view], spec[0].real[view], lw=0.6, color="#777777")
+        ax.set_title(f"water reference ({page.water.name})", fontsize=8, loc="left")
+        self._style(ax, xlim, "ppm", small=True)
+        self.steps += page.water_notes
 
     @staticmethod
-    def _style(ax, spectrum: Spectrum, small: bool, plot: bool = True) -> None:
-        """Axis range, label and frame of a spectrum panel (and the spectrum, when ``plot``)."""
-        x, y = spectrum.shown()
-        if plot:
-            ax.plot(x, y, lw=0.6, color="#777777")
-        ax.set_xlim(x.max(), x.min())
-        ax.set_xlabel(spectrum.unit if spectrum.unit != "ppm" else "chemical shift (ppm)",
+    def _style(ax, xlim: tuple, unit: str, small: bool) -> None:
+        """Axis range, label and frame of a spectrum panel."""
+        ax.set_xlim(*xlim)
+        ax.set_xlabel("chemical shift (ppm)" if unit == "ppm" else unit,
                       fontsize=8 if small else 10)
         ax.set_yticks([])
         for side in ("top", "right", "left"):
             ax.spines[side].set_visible(False)
         ax.tick_params(labelsize=7 if small else 9)
 
-    def _edited(self, d: MRSData, fids: dict, role: str) -> dict[str, Spectrum]:
-        """Edit-off, edit-on and their difference, drawn bottom to top as difference, on, off;
-        all with the phase of the edit-off spectrum. In 1H data the subspectrum with the taller
-        NAA peak is taken as edit-off (a 1.9 ppm editing pulse lowers NAA)."""
-        first, second = Spectrum(d, fids["edit 1"], role), Spectrum(d, fids["edit 2"], role)
-        off_first = first.unit != "ppm" or first.height(*NAA_1H) >= second.height(*NAA_1H)
-        off, on = (("edit 1", "edit 2") if off_first else ("edit 2", "edit 1"))
-        phase = (first if off_first else second).phase
-        self.steps.append("edit-off = the subspectrum with the taller NAA peak")
-        return {"difference (on - off)": Spectrum(d, fids[on] - fids[off], role, phase, True),
-                f"edit on ({on})": Spectrum(d, fids[on], role, phase),
-                f"edit off ({off})": Spectrum(d, fids[off], role, phase)}
-
     def _basis(self, ax, d: BasisSet) -> None:
-        fids = np.asarray(d.data[0, 0, 0]).reshape(d.n_points, -1)  # (t, metabolites, ...)
-        total = d.shape[4] if d.data.ndim > 4 else 1
+        page = BasisPage(d, self.title)
+        total = len(d.metabolites)
         count = min(total, self.BASIS_LINES)
-        offset = 0.0
+        if page.spectra is None:
+            ax.text(0.5, 0.5, "The file states no dwell time or frequency.", ha="center",
+                    va="center", transform=ax.transAxes, color="#777777")
+            ax.set_axis_off()
+            return
+        x, xlim, spectra = page.spectra
         for m in range(count):
-            spectrum = Spectrum(d, fids[:, m])
-            x, y = spectrum.shown()
-            y = y / (np.abs(y).max() or 1.0)
-            ax.plot(x, y + offset, lw=0.7, color=COLOURS[m % len(COLOURS)])
-            name = d.metabolites[m] if m < len(d.metabolites) else str(m)
-            ax.text(x.min(), offset + 0.2, f" {name}", fontsize=7, va="bottom")
-            offset += 1.2
-        ax.set_xlim(x.max(), x.min())
-        ax.set_yticks([])
-        for side in ("top", "right", "left"):
-            ax.spines[side].set_visible(False)
-        ax.set_xlabel("chemical shift (ppm)" if spectrum.unit == "ppm" else spectrum.unit)
-        self.steps.append(f"basis set: {count} of {total} spectra, each scaled to its peak")
+            y = spectra[m][0] / (float(np.abs(spectra[m][0]).max()) or 1.0)
+            ax.plot(x, y + 1.2 * m, lw=0.7, color=COLOURS[m % len(COLOURS)])
+            ax.text(min(xlim), 1.2 * m + 0.2, f" {d.metabolites[m]}", fontsize=7, va="bottom")
+        self._style(ax, xlim, "ppm", small=False)
+        subs = f", the first of {page.subs} sub-spectra" if page.subs > 1 else ""
+        self.steps.append(f"basis set: {count} of {total} spectra{subs}, real part as stored "
+                          "(zero-filled twice), each scaled to its peak")
 
     @staticmethod
     def _facts(d: MRSData) -> str:
@@ -422,9 +193,9 @@ class Preview:
         if d.spectrometer_frequency:
             facts.append(f"{d.spectrometer_frequency:.2f} MHz")
         if "EchoTime" in meta:
-            facts.append(f"TE {float(meta['EchoTime']) * 1e3:g} ms")
+            facts.append(f"TE {Page.ms(meta['EchoTime'])} ms")
         if "RepetitionTime" in meta:
-            facts.append(f"TR {float(meta['RepetitionTime']) * 1e3:g} ms")
+            facts.append(f"TR {Page.ms(meta['RepetitionTime'])} ms")
         for key in ("SequenceName", "ProtocolName"):
             if key in meta and str(meta[key]).strip():
                 facts.append(str(meta[key]).strip())
@@ -443,10 +214,11 @@ def preview(path_or_datasets, save: str | Path | None = None, dpi: int = 100,
     """The quick-look picture of a spectroscopy file (or of loaded datasets); saved when
     ``save`` names a file (PNG, PDF, SVG by its suffix)."""
     if isinstance(path_or_datasets, (str, Path)):
-        from miox.readers.loader import load
+        from miox.quicklook import load
 
         path = Path(path_or_datasets)
-        shown = Preview(load(path), title or path.name, figure)
+        datasets, notes = load(path)
+        shown = Preview(datasets, title or path.name, figure, path, notes)
     else:
         shown = Preview(list(path_or_datasets), title, figure)
     if save is not None:
