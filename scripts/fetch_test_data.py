@@ -853,8 +853,11 @@ class DataFetcher:
     def mrd(self, dest: Path) -> None:
         """MRD files written by the MRD project's tools: conversions of fetched ISMRMRD files,
         a phantom (noise scans, trajectories) with its reconstruction, a Pulseq file, NDJSON
-        copies and a noise covariance; files already present are skipped."""
+        copies and a noise covariance; files already present are skipped. The tools write
+        groups in set order, which varies with Python's string hashing: a fixed hash seed makes
+        every run write the same file."""
         python = ["uv", "run", "--no-project", "--quiet", "--with", self.MRD_PYTHON, "python"]
+        env = dict(os.environ, PYTHONHASHSEED="0")
         jobs = [
             (name, ["-m", "mrd.tools.ismrmrd_to_mrd", "-d", str(self.dest / source), "-o"],
              self.dest / source)
@@ -886,7 +889,7 @@ class DataFetcher:
                 continue
             partial = target.with_name(name + ".part")
             print(f"writing mrd/{name}")
-            subprocess.run(python + args + [str(partial)], check=True)
+            subprocess.run(python + args + [str(partial)], check=True, env=env)
             partial.replace(target)
         print(f"MRD streams in {dest}")
 
