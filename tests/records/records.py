@@ -143,6 +143,12 @@ class ReadRecords:
         return self.differences(expected[key], got[key], f"{where}/{key}")
 
     @staticmethod
+    def norm(data: np.ndarray) -> float:
+        """The 2-norm summed in double precision: a float32 sum differs between BLAS libraries
+        (macOS Accelerate, Linux OpenBLAS) by more than RTOL."""
+        return float(np.linalg.norm(np.asarray(data, dtype=np.result_type(data, np.float64))))
+
+    @staticmethod
     def probe(data: np.ndarray) -> list[float]:
         """Where the values lie, as two numbers: the sum of the values times cos(k), k their
         position in the array, over the sum of their magnitudes (real and imaginary part). Unlike
@@ -296,7 +302,7 @@ class ReadRecords:
                 "trajectory": None if d.trajectory is None else list(d.trajectory.shape),
                 "waveforms": len(d.waveforms),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
-                "data_norm": float(np.linalg.norm(d.data)),
+                "data_norm": self.norm(d.data),
                 "data_probe": self.probe(d.data),
                 "first_readout": [[float(z.real), float(z.imag)] for z in d.data[0, 0, :3]],
                 "counters_head": {
@@ -346,7 +352,7 @@ class ReadRecords:
             "dwelltime": d.dwelltime,
             "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             "fid_head": [[float(z.real), float(z.imag)] for z in first_fid[:4]],
-            "data_norm": float(np.linalg.norm(d.data)),
+            "data_norm": self.norm(d.data),
             "data_probe": self.probe(d.data),
             "affine": np.round(d.affine, 6).tolist(),
         }
