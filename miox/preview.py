@@ -97,7 +97,8 @@ class Preview:
         self.figure.text(0.06, 0.895, self._facts(shown), fontsize=10, color="#444444",
                          va="top")
         footer = textwrap.wrap("; ".join(dict.fromkeys(self.steps)), 150)
-        room = 0.02 * max(0, len(footer) - 3)  # a long footer: the panels move up
+        # the footer's top plus the axis labels below a panel (0.075): the panels move up
+        room = max(0.0, 0.012 + 0.0185 * len(footer) + 0.075 - 0.12)
         for ax in self.figure.axes:
             x0, y0, width, height = ax.get_position().bounds
             scale = (0.72 - room) / 0.72
