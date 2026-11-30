@@ -64,6 +64,7 @@ class DataFetcher:
     SPEC2NII_URL = "https://git.fmrib.ox.ac.uk/wclarke/spec2nii_test_data.git"
     ZENODO_SMALL_LIMIT = 5_000_000  # bytes; larger files of a Zenodo record only with --all
     TIMEOUT = 120  # seconds without data before a download is retried
+    TCIA_TIMEOUT = 600  # seconds; TCIA builds a series' archive before it answers
     ZENODO = {  # folder: (record, files always fetched; None for every file up to the limit)
         "nifti_mrs_examples": ("5085449", None),
         "osi2one": ("21807140", ("OSIIONE_Reference_System_Data_v1.zip",)),
@@ -829,7 +830,12 @@ class DataFetcher:
         for url in (urls,) if isinstance(urls, str) else urls:
             partial = dest.with_name(dest.name + ".archive.part")
             print(f"downloading {url}")
-            urllib.request.urlretrieve(url, partial)
+            if "cancerimagingarchive.net" in url:
+                socket.setdefaulttimeout(self.TCIA_TIMEOUT)
+            try:
+                urllib.request.urlretrieve(url, partial)
+            finally:
+                socket.setdefaulttimeout(self.TIMEOUT)
             shutil.unpack_archive(partial, dest, "gztar" if ".tar.gz" in url else "zip")
             partial.unlink()
         print(f"{dest.name} unpacked")
