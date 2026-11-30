@@ -24,9 +24,10 @@ import h5py
 import numpy as np
 
 # own
-from miox.data import MRImage, RawData
+from miox.data import MRImage, MRSData, RawData
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
+from miox.readers.uih_ismrmrd_mrs import UihIsmrmrdMrs
 from miox.sniff import Format, Sniff
 
 
@@ -41,7 +42,8 @@ from miox.sniff import Format, Sniff
 # the schema types as text as written); the standard keys are read from it and from the first      #
 # acquisition header. Times of the header are in ms, frequencies in Hz, the sample time in µs.     #
 # Image headers give the image centre and the read, phase and slice directions in the DICOM        #
-# patient frame (LPS); the affine maps to RAS.                                                     #
+# patient frame (LPS); the affine maps to RAS. UIH spectroscopy (UihIsmrmrdMrs) becomes MRSData    #
+# instead of RawData, its nucleus assumed 1H (the header states only the 1H frequency).            #
 #                                                                                                  #
 #**************************************************************************************************#
 class IsmrmrdReader(Reader):
@@ -138,8 +140,8 @@ class IsmrmrdReader(Reader):
     }
     LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
 
-    def read(self, sniff: Sniff) -> list[RawData | MRImage]:
-        datasets: list[RawData | MRImage] = []
+    def read(self, sniff: Sniff) -> list[RawData | MRImage | MRSData]:
+        datasets: list[RawData | MRImage | MRSData] = []
         notes: list[str] = []
         with h5py.File(sniff.path, "r") as fh:
             for name, group in fh.items():
@@ -147,7 +149,12 @@ class IsmrmrdReader(Reader):
                     continue
                 header = self.header(group)
                 if "data" in group and "xml" in group:
-                    datasets.append(self._raw(sniff, group, header, name, notes))
+                    spectra = (self._spectroscopy(sniff, group, header, notes)
+                               if UihIsmrmrdMrs.kind(header) else None)
+                    if spectra:
+                        datasets += spectra
+                    else:
+                        datasets.append(self._raw(sniff, group, header, name, notes))
                 for sub, image in group.items():
                     if isinstance(image, h5py.Group) and "data" in image and "header" in image:
                         datasets.append(self._image(sniff, image, header, f"{name}/{sub}", notes))
@@ -337,6 +344,50 @@ class IsmrmrdReader(Reader):
             data, heads, meta, provenance, name, trajectory, samples, encoding, waveforms,
             self.ACQUISITION_FLAGS,
         )
+
+    def _spectroscopy(
+        self, sniff: Sniff, group: h5py.Group, header: dict, notes: list[str]
+    ) -> list[MRSData] | None:
+        """The datasets of UIH spectroscopy; None for a layout UihIsmrmrdMrs does not know."""
+        table = group["data"][()].reshape(-1)
+        heads = np.ascontiguousarray(table["head"])
+        keep = np.flatnonzero(heads["number_of_samples"] > 0)
+        rows = [np.asarray(table["data"][i], dtype=np.float32).view(np.complex64).reshape(
+                int(heads["active_channels"][i]), int(heads["number_of_samples"][i]))
+                for i in keep]
+        uih = UihIsmrmrdMrs(header, heads[keep], rows)
+        meta = self._meta(header, [])
+        spectra = (uih.spectra() if len(rows) > 1 and "H1ResonanceFrequency" in meta
+                   else None)
+        if spectra is None:
+            notes.append("UIH spectroscopy laid out as MIOX has not checked: kept as raw data")
+            return None
+        frequency_field = "experimentalConditions/H1resonanceFrequency_Hz"
+        frequency = [meta["H1ResonanceFrequency"]]
+        if uih.kind(header) == "svs":
+            dwell, dwell_source = uih.SVS_DWELL, "UIH single voxel: see the note"
+        else:
+            dwell = float(uih.heads[0]["sample_time_us"]) * 1e-6
+            dwell_source = "first data AcquisitionHeader: sample_time_us"
+        datasets = []
+        for s in spectra:
+            values = {"SpectrometerFrequency": (frequency, frequency_field),
+                      "ResonantNucleus": (["1H"], None),
+                      "OriginalFile": ([sniff.path.name], None),
+                      "kSpace": ([False, False, False], None)} | s.values
+            d = self.dataset(sniff, s.data, dwell, values, header, sniff.path.stem + s.suffix,
+                             notes + s.notes, self.SOURCE, s.affine, s.tags)
+            d.meta.set("SpectrometerFrequency", frequency, f"{self.SOURCE}: {frequency_field} "
+                       "(Hz to MHz)", frequency_field)
+            d.meta.set("ResonantNucleus", ["1H"], "assumed: 1H")
+            d.meta.set("DwellTime", dwell, dwell_source)
+            d.meta.set("OriginalFile", [sniff.path.name], "file name")
+            for key in meta:  # what the header states, also over what was derived
+                if key not in d.meta or d.meta.source[key].startswith("derived"):
+                    d.meta.set(key, meta[key], meta.source[key], meta.fields.get(key))
+            datasets.append(d)
+        notes.clear()
+        return datasets
 
     @staticmethod
     def _trajectory(

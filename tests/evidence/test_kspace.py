@@ -9,7 +9,7 @@
 # Purpose: Raw k-space against independent evidence: a twix imaging scan against its ISMRMRD       #
 #          conversion by siemens_to_ismrmrd (readouts and every header field), the ISMRMRD         #
 #          project's 2013 sample against the Gadgetron store's 2022 conversion of the same scan,   #
-#          the public ISMRMRD files of UIH, OSI2ONE and Gadgetron reconstructions, and GE: the     #
+#          the public ISMRMRD files of OSI2ONE and Gadgetron reconstructions, and GE: the          #
 #          P-files of ge_to_ismrmrd against the ScanArchives of the same scans frame for frame,    #
 #          their slice geometry against the image header, and a spectroscopy P-file read through   #
 #          the imaging frame layout against spec2nii, and the Philips raw export against the       #
@@ -213,23 +213,6 @@ def test_plain_reconstruction_equals_the_m4raw_stored_rss():
     assert cropped == "as stored" and ours.shape == theirs.shape
     scale = theirs.max() / ours.max()
     assert np.allclose(ours * scale, theirs, rtol=1e-4, atol=1e-4 * theirs.max())
-
-
-@pytest.mark.parametrize(
-    "relpath",
-    [
-        "spec2nii_test_data/UIH/mrs_data/UID_191716063826303_svs_press_te144.h5",
-        "spec2nii_test_data/UIH/mrs_3d/UID_191716063827984_csi_hise_3d_te144.h5",
-    ],
-)
-def test_uih_spectroscopy_raw(relpath):
-    path = PUBLIC_DATA / relpath
-    _need(path)
-    [raw] = load(path)
-    assert isinstance(raw, RawData)
-    assert raw.meta["Manufacturer"] == "UIH" and raw.meta["ProtocolName"] in relpath
-    assert raw.meta["DwellTime"] == pytest.approx(raw.headers["sample_time_us"][0] * 1e-6)
-    assert raw.meta.vendor["userParameters"]["userParameterDouble"][0]["name"] == "PosdTra"
 
 
 def test_osi2one_raw_with_trajectory():
