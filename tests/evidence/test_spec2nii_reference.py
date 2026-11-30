@@ -46,6 +46,7 @@ from miox.readers.philips_list_raw import PhilipsListRaw
 from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
 from miox.readers.siemens_twix import SiemensTwixReader, TwixCsi
+from miox.readers.uih_dicom_mrs import UihDicomMrs
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -825,7 +826,13 @@ def _compare_vendor_dicom(paths: list[Path], tmp_path: Path) -> None:
     assert [d.name for d in got] == list(names)
     for d, image in zip(got, expected, strict=True):
         np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
-        np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
+        affine = image.getAffine("voxel", "world")
+        if uih and d.data.shape[:3] == (1, 1, 1):  # SPEC2NII_FIXES 55: the slice axis rule
+            ds = pydicom.dcmread(paths[0], stop_before_pixels=True)
+            if float(ds[UihDicomMrs.SLICE_SIGN].value[2]) < 0.0:
+                affine[:3, 2] *= -1
+            affine[:3, 3] += affine[:3, :3] @ [0.0, 0.0, 0.5]
+        np.testing.assert_allclose(d.affine, affine, atol=1e-9)
         assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-15)
         tags = list(image.dim_tags)
         if d.data.ndim == 4:  # spec2nii tags a 5th dimension the data do not have

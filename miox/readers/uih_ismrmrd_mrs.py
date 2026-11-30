@@ -51,6 +51,7 @@ class UihSpectrum:
 # LAST_IN_ENCODE_STEP2), water reference; the two references become one dataset (_wref). Its       #
 # header states a sample time that does not fit the spectrum (15 µs; the scanner's DICOM of the    #
 # same scan has 500 µs, at which its water reference matches point for point): 500 µs is used.     #
+# No file states a ppm reference: 4.7 ppm, the ChemicalShiftReference of UIH's DICOM.              #
 # CSI: the readout with user[1] 0 is noise, the others k-space, placed by user[0],                 #
 # kspace_encode_step_1 and _2 (steps not acquired stay zero). A 2-D transverse grid is             #
 # reconstructed as the scanner does (checked against its DICOM of the same scan): Hamming filter,  #
@@ -63,6 +64,7 @@ class UihSpectrum:
 class UihIsmrmrdMrs:
     SEQUENCE = "squencename"  # sic, as UIH writes it
     SVS_DWELL = 500e-6  # s
+    REFERENCE_PPM = 4.7  # not in the file; UIH's DICOM of the same scans states it
     FIRST, LAST = np.uint64(1 << 2), np.uint64(1 << 3)  # FIRST_ / LAST_IN_ENCODE_STEP2
     LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
     RECONSTRUCTED = "MRSI reconstructed by MIOX: Hamming filter, spatial FFT, coils kept"

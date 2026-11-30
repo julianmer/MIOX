@@ -39,10 +39,10 @@ from miox.sniff import open_dicom
 # being their difference (_diff). A grid (more than one row or column) is (columns, rows, frames,  #
 # points) in the file, rows and columns swapped on reading. Geometry from ImageOrientationPatient, #
 # ImagePositionPatient, PixelSpacing and SpacingBetweenSlices (else SliceThickness), half a voxel  #
-# in from the position in-plane; grids also half a voxel along the slice axis, which points the    #
-# way the sign of (0065,FF06)'s third value says. Files of a series that give one dataset each of  #
-# one shape, geometry and dwell time are stacked along DIM_DYN; otherwise each dataset stands      #
-# alone (_000, ...), which is noted.                                                               #
+# in from the position along every axis, the slice axis pointing the way the sign of (0065,FF06)'s #
+# third value says (single voxels too: their raw data place the voxel there). Files of a series    #
+# that give one dataset each of one shape, geometry and dwell time are stacked along DIM_DYN;      #
+# otherwise each dataset stands alone (_000, ...), which is noted.                                 #
 #                                                                                                  #
 #**************************************************************************************************#
 class UihDicomMrs:
@@ -101,7 +101,7 @@ class UihDicomMrs:
         return floats[0::2] + 1j * floats[1::2]
 
     def _svs(self, ds: pydicom.Dataset, path: Path) -> tuple[list[Spectrum], list[str]]:
-        affine = self._affine(ds, 1)
+        affine = self._slice_axis(ds, self._affine(ds, 1))
         dwelltime = 1.0 / ds.SpectralWidth
         values = self.values(ds, path)
         main = Spectrum("", self._complex(ds, self.DATA), dwelltime, affine, values)
@@ -125,11 +125,15 @@ class UihDicomMrs:
         shape = (ds.Columns, ds.Rows, int(ds.NumberOfFrames),
                  ds.SpectroscopyAcquisitionDataColumns)
         data = np.swapaxes(self._complex(ds, self.DATA).reshape(shape), 0, 1)
-        affine = self._affine(ds, data.shape[2])
+        affine = self._slice_axis(ds, self._affine(ds, data.shape[2]))
+        return Spectrum("", data, 1.0 / ds.SpectralWidth, affine, self.values(ds, path))
+
+    def _slice_axis(self, ds: pydicom.Dataset, affine: np.ndarray) -> np.ndarray:
+        """The slice axis the way (0065,FF06) points it, the position half a voxel in along it."""
         if float(ds[self.SLICE_SIGN].value[2]) < 0.0:
             affine[:3, 2] *= -1
         affine[:3, 3] += affine[:3, :3] @ [0.0, 0.0, 0.5]
-        return Spectrum("", data, 1.0 / ds.SpectralWidth, affine, self.values(ds, path))
+        return affine
 
     @staticmethod
     def _affine(ds: pydicom.Dataset, slices: int) -> np.ndarray:

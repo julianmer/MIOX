@@ -8,8 +8,8 @@
 #                                                                                                  #
 # Purpose: UIH spectroscopy stored as ISMRMRD raw data against the scanner's DICOM of the same     #
 #          scans (spec2nii test data): the single voxel's water reference point for point at       #
-#          500 µs, the 2-D CSI reconstruction voxel for voxel with the same geometry, and the 3-D  #
-#          grid, not checked, given as the k-space stored.                                         #
+#          500 µs and its voxel in the same place, the 2-D CSI reconstruction voxel for voxel with #
+#          the same geometry, and the 3-D grid, not checked, given as the k-space stored.          #
 #                                                                                                  #
 ####################################################################################################
 
@@ -63,6 +63,9 @@ def test_single_voxel_water_reference_matches_the_scanner():
     x = combined(water, water)
     assert match(x, np.asarray(scanner["_wref"].data).ravel()) > 0.999
     assert ours[""].meta.source["ResonantNucleus"] == "assumed: 1H"
+    assert ours[""].meta["ReferencePPM"] == scanner[""].meta["ReferencePPM"] == 4.7
+    # the raw header's voxel centre; the DICOM's once its slice axis rule is applied
+    assert np.allclose(ours[""].affine, scanner[""].affine, atol=1e-6)
 
 
 def test_2d_csi_matches_the_scanner():

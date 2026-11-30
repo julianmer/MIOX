@@ -380,6 +380,8 @@ class IsmrmrdReader(Reader):
             d.meta.set("SpectrometerFrequency", frequency, f"{self.SOURCE}: {frequency_field} "
                        "(Hz to MHz)", frequency_field)
             d.meta.set("ResonantNucleus", ["1H"], "assumed: 1H")
+            d.meta.set("ReferencePPM", uih.REFERENCE_PPM,
+                       f"assumed: {uih.REFERENCE_PPM}, as UIH's DICOM states")
             d.meta.set("DwellTime", dwell, dwell_source)
             d.meta.set("OriginalFile", [sniff.path.name], "file name")
             for key in meta:  # what the header states, also over what was derived
