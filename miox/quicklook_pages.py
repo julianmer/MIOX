@@ -160,6 +160,10 @@ class RawPage:
     COLUMNS = 1024  # k-space pictures pool their samples down to at most this many columns
     NOISE = "IS_NOISE_MEASUREMENT"
     NOISE_COILS = 8  # coils drawn on the noise panes
+    WAVEFORMS = {  # the waveform ids ISMRMRD standardises
+        0: "ECG", 1: "pulse oximetry", 2: "respiratory", 3: "external waveform 1",
+        4: "external waveform 2",
+    }
 
     def __init__(self, raw: RawData, title: str, others: int = 0, image: MRImage | None = None):
         self.raw, self.title, self.others, self.image = raw, title, others, image
@@ -321,32 +325,67 @@ class RawPage:
                 + "<div class=note>|readout| summed over coils, six lines spread over the "
                 "acquisition, each on its own scale.</div>")
 
+    @staticmethod
+    def stamp(waveform: dict) -> float:
+        return float(waveform.get("time_stamp_ns", waveform["time_stamp"]))
+
+    @classmethod
+    def clock(cls, packets: list[dict]) -> float:
+        """Seconds per count of the packets' time stamps (packets in stamp order): the step at
+        which the packets follow each other, the median of packet length over stamp step. 0
+        when the stamps give no such step: one packet, equal stamps, or steps of which fewer
+        than half lie within a tenth of the median."""
+        stamps = np.array([cls.stamp(w) for w in packets])
+        lengths = np.array([np.asarray(w["data"]).shape[-1] * w["sample_time_us"] * 1e-6
+                            for w in packets])
+        steps = np.diff(stamps)
+        ratios = lengths[:-1][steps > 0] / steps[steps > 0]
+        if not ratios.size:
+            return 0.0
+        unit = float(np.median(ratios))
+        agree = np.abs(ratios - unit) <= 0.1 * unit
+        return unit if unit > 0 and agree.mean() >= 0.5 else 0.0
+
     def waveforms_pane(self) -> str:
-        """Every waveform name as one row (its first channel), on the scanner's clock from
-        the first acquisition packet; learning-phase packets left out."""
+        """Every waveform as one row (its first channel), named by the reader or by its
+        ISMRMRD waveform id, on the clock of its time stamps from the first packet (packets
+        whose stamps give no clock one after the other); learning-phase packets left out."""
         series = {}
         for w in self.timed:
             if str(w.get("phase", "")).lower() == "learning":
                 continue
-            series.setdefault(w["name"], []).append(w)
-        rows, end = [], 0.0
+            number = w.get("waveform_id")
+            name = w.get("name") or self.WAVEFORMS.get(number, f"waveform {number}")
+            series.setdefault(name, []).append(w)
+        rows, end, units, unclocked = [], 0.0, [], []
         for name, packets in series.items():
-            packets.sort(key=lambda w: w["time_stamp"])
-            t0 = packets[0]["time_stamp"] * 2.5e-3
-            ts, values = [], []
+            packets.sort(key=self.stamp)
+            unit = self.clock(packets)
+            (units if unit else unclocked).append(unit or name)
+            ts, values, after = [], [], 0.0
             for w in packets:
                 data = np.asarray(w["data"])
                 first = data[0] if data.ndim > 1 else data
-                start = w["time_stamp"] * 2.5e-3 - t0
+                start = (self.stamp(w) - self.stamp(packets[0])) * unit if unit else after
                 ts.append(start + np.arange(first.size) * w["sample_time_us"] * 1e-6)
                 values.append(first.astype(np.float64))
+                after = start + first.size * w["sample_time_us"] * 1e-6
             t, y = np.concatenate(ts), np.concatenate(values)
             rows.append((name, t, y, ""))
             end = max(end, float(t[-1]))
+        note = ("Physiological waveforms recorded between the readouts (first channel of each), "
+                "on the scanner's clock from the first packet")
+        if units:
+            steps = ", ".join(dict.fromkeys(
+                f"{Panel.number(u * 1e3)} ms" if u >= 1e-6 else f"{Panel.number(u * 1e9)} ns"
+                for u in units))
+            note += (f"; one count of the time stamps is {steps}, the step at which the packets "
+                     "follow each other")
+        if unclocked:
+            note += (f"; the time stamps of {', '.join(unclocked)} give no clock: the packets "
+                     "one after the other")
         return (Panel.rows(rows, "s", (0.0, end or 1.0))
-                + "<div class=note>Physiological waveforms recorded between the readouts (first "
-                "channel of each), on the scanner's clock from the first packet; learning-phase "
-                "packets left out.</div>")
+                + f"<div class=note>{html.escape(note)}; learning-phase packets left out.</div>")
 
     def dwell_us(self) -> float:
         """The sample time the headers state, 0 when they state none."""

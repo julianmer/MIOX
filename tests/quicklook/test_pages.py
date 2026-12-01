@@ -24,10 +24,11 @@ import numpy as np
 import pytest
 
 # own
-from miox import load
+from miox import RawData, load
 from miox.quicklook import Page, page
 from miox.quicklook_pages import Panel, RawPage, RelaxationPage, SequencePage
 from tests.conftest import PUBLIC_DATA
+from tests.readers import test_kspace, test_mrd
 
 SURF = "nitest_freesurfer/fsaverage/surf/"
 PULSEQ = "komamri/KomaMRIFiles/test/test_files/pulseq/basic_tests/"
@@ -288,4 +289,60 @@ def test_the_suppressed_scan_is_shown_with_the_water_reference_of_the_file():
     assert view.main.name.endswith("_hyper_short_te")
     assert view.water.name.endswith("_hyper_water_ref")
     assert any("not shown: raw_226_hyper_edited, raw_226_NOI" in note for note in view.notes)
+
+
+def _packets(count_s: float, missing: int = 5) -> list:
+    """Ten ECG packets of 40 samples at 2.5 ms (0.1 s each) that follow each other, one left
+    out, their stamps in counts of ``count_s`` seconds written as ns; and one packet of a
+    waveform id of the user's."""
+    def packet(k: int, stamp: int, waveform_id: int) -> tuple:
+        return ("waveformUint32", {
+            "flags": 0, "measurementUid": 7, "scanCounter": k, "timeStampNs": stamp,
+            "sampleTimeNs": 2_500_000, "waveformId": waveform_id,
+            "data": np.full((1, 40), k, np.uint32)})
+    start = 36_000.0  # s on the scanner's clock
+    return [packet(k, round((start + 0.1 * k) / count_s), 0)
+            for k in range(10) if k != missing] + [packet(0, 5, 1030)]
+
+
+# stamps in ns, and in the 2.5 ms ticks ismrmrd_to_mrd takes for ms
+@pytest.mark.parametrize("count_s", [1e-9, 2.5e-9])
+def test_waveform_packets_lie_where_they_follow_each_other(tmp_path, count_s):
+    items = [test_mrd._acquisition(line) for line in range(4)] + _packets(count_s)
+    path = tmp_path / "waveforms.mrd"
+    test_mrd.YardlWriter(test_mrd.MRD_SCHEMA).write(
+        path, {"header": test_mrd._header(), "data": items})
+    [raw] = load(path)
+    shown = RawPage(raw, path.name)
+    ecg = sorted((w for w in shown.timed if w["waveform_id"] == 0), key=shown.stamp)
+    assert shown.clock(ecg) == pytest.approx(count_s, rel=1e-6)
+    last = (shown.stamp(ecg[-1]) - shown.stamp(ecg[0])) * shown.clock(ecg)
+    assert last == pytest.approx(0.9, abs=1e-6)  # the packet left out stays a gap
+    assert shown.clock([w for w in shown.timed if w["waveform_id"] == 1030]) == 0.0
+    html = page(load(path), path.name, source=path)
+    assert tabs(html) == ["k-space", "Coils", "Readouts", "Waveforms", "Details"]
+    pane = shown.waveforms_pane()
+    assert re.findall(r'class="label">([^<]+)</text>', pane) == ["ECG", "waveform 1030"]
+    assert "time stamps of waveform 1030 give no clock" in pane
+
+
+def test_ismrmrd_waveform_is_named_by_its_id(tmp_path):
+    test_kspace.test_two_dimensional_table_and_waveforms(tmp_path)  # writes old.h5, waveform id 1
+    path = tmp_path / "old.h5"
+    assert "Waveforms" in tabs(page(load(path), path.name, source=path))
+    [raw] = load(path)
+    assert 'class="label">pulse oximetry</text>' in RawPage(raw, path.name).waveforms_pane()
+
+
+@pytest.mark.data
+def test_twix_waveform_stamps_count_2_5_ms():
+    """Siemens' clock: in every channel a packet's length over the step to the next packet's
+    stamp is 2.5 ms."""
+    [raw] = [d for d in load(PUBLIC_DATA / "gadgetron/T2W/meas_MID00057_T2w.dat")
+             if isinstance(d, RawData) and d.waveforms]
+    shown = RawPage(raw, "T2w")
+    for name in ("ECG", "PULS", "RESP", "EXT1", "EXT2"):
+        packets = sorted((w for w in shown.timed if w["name"] == name
+                          and w["phase"] != "learning"), key=shown.stamp)
+        assert len(packets) > 100 and shown.clock(packets) == pytest.approx(2.5e-3, rel=1e-9)
 
