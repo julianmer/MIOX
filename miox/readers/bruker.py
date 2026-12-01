@@ -98,7 +98,7 @@ class BrukerReader(Reader):
     SEX = {"MALE": "M", "FEMALE": "F", "UNKNOWN": "O"}  # DICOM PatientSex codes
     POSITIONS = {  # VisuSubjectPosition -> DICOM PatientPosition
         "Head_Supine": "HFS", "Head_Prone": "HFP", "Head_Left": "HFDL", "Head_Right": "HFDR",
-        "Feet_Supine": "FFS", "Feet_Prone": "FFP", "Feet_Left": "FFDL", "Feet_Right": "FFDR",
+        "Foot_Supine": "FFS", "Foot_Prone": "FFP", "Foot_Left": "FFDL", "Foot_Right": "FFDR",
     }
     SPOILING = {
         "GradientSpoiled": "GRADIENT", "RFSpoiled": "RF", "RFandGradientSpoiled": "COMBINED"
@@ -430,7 +430,7 @@ class BrukerReader(Reader):
         reorder = [1, 2, 0]
         affine = np.eye(4)
         affine[:3, :3] = orientation[reorder, :].T * size[reorder]
-        affine[:3, 3] = position[reorder]
+        affine[:3, 3] = position
         return affine
 
     # --- files -----------------------------------------------------------------------------------

@@ -13,7 +13,8 @@
 #          reconstruct, with zero-filling to the recon matrix, to the vendor's image of every      #
 #          slice up to the in-plane orientation. The fid and rawdata of CSI scans say they are     #
 #          k-space and point to the scanner's reconstruction, which their folder and Quick Look    #
-#          show.                                                                                   #
+#          show. The method file's axes against the images' (slice pack offsets), and the CSI      #
+#          grid and the voxel centre against where the excited box lies in the data.               #
 #                                                                                                  #
 ####################################################################################################
 
@@ -28,6 +29,7 @@ import pytest
 
 # own
 from miox import MRImage, MRSData, RawData, load
+from miox.readers.bruker import BrukerReader
 from tests.conftest import PUBLIC_DATA
 from tests.evidence.test_dicom_images import grid_mapping, on_reference_grid, same
 
@@ -251,4 +253,42 @@ def test_quick_look_plain_reconstruction_equals_the_2dseq_image(scan, raw_file):
     theirs = slices[chosen.get("slice", (0, 1))[0]]
     assert ours.shape == theirs.shape
     assert np.corrcoef(ours.T.ravel(), theirs.ravel())[0, 1] > 0.9999  # 2dseq: readout first
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("scan", ["PV-6.0.1/4", "PV-6.0.1/8"])
+def test_method_offsets_run_along_right_anterior_head(scan):
+    """The method file's axes are right, anterior, head: the slice pack's read, phase and slice
+    offsets along the method's own directions give the centre of the image the vendor's DICOM
+    export confirms (voxel n / 2 in the plane, the middle of the slices)."""
+    image = _magnitude(scan)
+    method = BrukerReader()._header(BRUKER / scan / "pdata/1/2dseq")["method"]
+    directions = np.asarray(method["PVM_SPackArrGradOrient"], float).reshape(3, 3)
+    offsets = [float(np.ravel(method[f"PVM_SPackArr{name}Offset"])[0])
+               for name in ("Read", "Phase1", "Slice")]
+    nx, ny, nz = image.shape[:3]
+    centre = image.affine @ [nx / 2, ny / 2, (nz - 1) / 2, 1]
+    np.testing.assert_allclose(centre[:3], directions.T @ offsets, atol=2e-3)
+    assert not np.allclose(directions, np.eye(3), atol=0.05)  # an oblique scan: every axis counts
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("scan", ["PV-6.0.1/5", "PV-6.0.1/6"])
+def test_csi_signal_lies_in_the_box_the_method_states(scan):
+    """A CSI reconstruction lies on the grid visu_pars states (that of the vendor's magnitude
+    image: 40 mm over 16 voxels), and on that grid the phantom's signal sits at the centre of
+    the excited box the method file states (10 mm wide; scan 6 oblique and off centre)."""
+    [d] = load(BRUKER / scan / "pdata/2/2dseq")
+    np.testing.assert_allclose(d.affine, _magnitude(scan).affine, atol=1e-9)
+    assert np.allclose(np.linalg.norm(d.affine[:3, :3], axis=0), [2.5, 2.5, 2.0])
+    signal = np.abs(np.fft.fft(d.data[:, :, 0], axis=-1)).sum(axis=-1)
+    signal = np.clip(signal - np.median(signal), 0, None)
+    signal[signal < 0.25 * signal.max()] = 0
+    i, j = (signal * np.arange(16)[:, None]).sum(), (signal * np.arange(16)[None, :]).sum()
+    centroid = d.affine @ [i / signal.sum(), j / signal.sum(), 0, 1]
+    method = BrukerReader()._header(BRUKER / scan / "pdata/2/2dseq")["method"]
+    box = np.asarray(method["PVM_VoxArrPosition"], float).ravel()[:3]
+    assert np.linalg.norm(centroid[:3] - box) < 1.5  # mm; the phantom does not fill the box
+    [fid] = load(BRUKER / scan / "fid")
+    np.testing.assert_allclose(fid.affine[:3, 3], box, atol=1e-9)  # the box centre, as stated
 

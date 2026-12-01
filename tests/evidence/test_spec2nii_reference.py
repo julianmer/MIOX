@@ -892,8 +892,11 @@ def test_private_siemens_dicom_equals_spec2nii(private_roots, tmp_path):
 # the scan folder on (spec2nii: the path as given); rawdata transients of averages x repetitions   #
 # DIM_DYN (spec2nii: DIM_USER_0); complex 2dseq spectra as FIDs (test_bruker checks them against   #
 # the scan's fid), a single voxel's reconstruction in the method's voxel (spec2nii: identity) and  #
-# its echo time from the method where visu_pars states 0. Magnitude reconstructions (MRImage) and  #
-# files neither can read are passed over.                                                          #
+# its echo time from the method where visu_pars states 0; the voxel centre as the method file      #
+# states it (spec2nii: its three values in the order of the box axes), and a CSI reconstruction    #
+# on the grid of visu_pars (spec2nii: the excited box divided over the matrix, at the box centre;  #
+# test_bruker checks both against the data). Magnitude reconstructions (MRImage) and files         #
+# neither can read are passed over.                                                                #
 #                                                                                                  #
 #**************************************************************************************************#
 BRUKER_KEYS = ("EchoTime", "RepetitionTime", "SpectrometerFrequency", "ResonantNucleus",
@@ -956,8 +959,10 @@ def _compare_bruker(path: Path, tmp_path: Path) -> None:
         assert list(d.dim_tags) == tags, (d.name, d.dim_tags, tags)
         if not reconstruction:
             np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
-        if not (reconstruction and d.data.shape[:3] == (1, 1, 1)):
-            np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
+        if not reconstruction:  # the voxel: spec2nii's, with the centre it permutes as stated
+            reference = image.getAffine("voxel", "world")
+            reference[:3, 3] = reference[[2, 0, 1], 3]
+            np.testing.assert_allclose(d.affine, reference, atol=1e-9)
         assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-15)
         header_ext = image.hdr_ext.to_dict()
         assert d.meta["OriginalFile"] == [str(path.relative_to(

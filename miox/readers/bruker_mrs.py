@@ -46,10 +46,12 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # imaginary frames are paired along the FG_COMPLEX frame group wherever it sits in                 #
 # VisuFGOrderDesc, and the other frame groups stay dimensions in their order: FG_CYCLE (the        #
 # repetitions) DIM_DYN, any other DIM_USER_n with the group's name as its description. Single      #
-# voxels sit in the method's voxel (PVM_VoxArr*, the axes taken as 1, 2, 0); CSI reconstructions   #
-# on the visu_pars grid turned by the subject position. Keys and layouts as ParaVision states      #
-# them, with the dwell time from SW_h (else the job's sample rate) or, for a 2dseq,                #
-# VisuAcqPixelBandwidth.                                                                           #
+# voxels sit in the method's voxel (PVM_VoxArr*: the box axes taken as 1, 2, 0, its centre as      #
+# stated, the method file's axes being right, anterior, head for a subject lying Head_Supine);     #
+# CSI reconstructions on the grid visu_pars states, as the images of the scan (orientation,        #
+# extent over the matrix, frame thickness, first voxel's position; left, posterior, head). Keys    #
+# and layouts as ParaVision states them, with the dwell time from SW_h (else the job's sample      #
+# rate) or, for a 2dseq, VisuAcqPixelBandwidth.                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -59,9 +61,7 @@ class BrukerMrs:
     TAGS = {"repetition": "DIM_DYN", "channel": "DIM_COIL"}
     COMPLEX = "FG_COMPLEX"  # the frame group of the real and the imaginary part
     GROUP_TAGS = {"FG_CYCLE": "DIM_DYN"}  # frame groups with a NIfTI-MRS tag
-    POSITIONS = {  # VisuSubjectPosition: rotation of the visu_pars frame (BrkRaw's recipe)
-        "Head_Supine": np.pi, "Head_Prone": 0.0, "Head_Left": np.pi / 2, "Head_Right": -np.pi / 2,
-    }
+    LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])  # visu_pars axes to NIfTI's
 
     def __init__(self, path: Path, header: dict):
         self.path = path
@@ -237,7 +237,7 @@ class BrukerMrs:
         if fid.ndim == 1 + groups:
             data, affine = fid.reshape((1, 1, 1) + fid.shape), self.voxel()
         else:  # (y, x, points) -> (x, y, 1, points)
-            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], self._grid()
+            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], self._grid(dataset)
         self.notes.append("complex 2dseq spectrum turned into a FID by inverse FFT, without the "
                           f"digital filter's {shift} points")
         visu = self.visu
@@ -310,39 +310,26 @@ class BrukerMrs:
                               "three dimensions can be kept")
         return spectrum, tuple(tags)
 
-    def _grid(self) -> np.ndarray:
-        """Affine of a CSI reconstruction: visu_pars orientation turned by the subject position,
-        voxels of the method's voxel extent over the grid (ParaVision 5.1: the extent is one
-        voxel's, the slice VisuCoreFrameThickness), at the method's voxel position."""
-        visu, extent = self.visu, np.asarray(self.method["PVM_VoxArrSize"], float).reshape(-1, 3)
-        sizes = visu["VisuCoreSize"]
-        creator = str(visu.get("VisuCreatorVersion"))
-        if creator == "<5.1>":
-            resolution = np.array([extent[0, 0], extent[0, 1], visu["VisuCoreFrameThickness"]])
-        else:
-            resolution = np.array([extent[0, 0] / sizes[1], extent[0, 1] / sizes[2],
-                                   extent[0, 2]])
-            if creator != "<6.0.1>":
-                self.notes.append(f"CSI grid of ParaVision {creator} laid out as checked for "
-                                  "6.0.1")
-        angle = self.POSITIONS.get(str(visu.get("VisuSubjectPosition")))
-        if angle is None:
-            raise ReaderError(f"{self.path}: subject position {visu.get('VisuSubjectPosition')} "
-                              "has no grid orientation here")
-        turn = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0],
-                         [0, 0, 1]])
-        orientation = np.reshape(np.asarray(visu["VisuCoreOrientation"], float).ravel()[:9],
-                                 (3, 3))
-        affine = np.eye(4)
-        affine[:3, :3] = turn @ orientation.T.dot(np.diag(resolution))
-        affine[:3, 3] = np.asarray(self.method["PVM_VoxArrPosition"], float).reshape(-1, 3)[0]
-        return affine
+    def _grid(self, dataset: Bruker2dseq) -> np.ndarray:
+        """Affine of a CSI reconstruction, as visu_pars states the grid: the read and phase
+        directions times the extent over the matrix, the slice normal times the frame thickness
+        (the third extent of a 3-D grid), at the position of the first voxel."""
+        orientation = dataset.orientation(0)
+        dims = zip(dataset.spacing(), dataset.dim_desc, strict=True)
+        spacing = [s for s, d in dims if d == "spatial"]
+        lps = np.eye(4)
+        lps[:3, 0] = orientation[0] * spacing[0]
+        lps[:3, 1] = orientation[1] * spacing[1]
+        lps[:3, 2] = orientation[2] * (spacing[2] if len(spacing) > 2 else dataset.thickness())
+        lps[:3, 3] = dataset.position(0)
+        return self.LPS_TO_RAS @ lps
 
     # --- geometry, keys --------------------------------------------------------------------------
 
     def voxel(self) -> np.ndarray | None:
-        """The method's voxel: PVM_VoxArrGradOrient, Position and Size, axes taken as 1, 2, 0;
-        None for a method without localisation, which states no voxel."""
+        """The method's voxel: the box axes of PVM_VoxArrGradOrient and Size taken as 1, 2, 0, the
+        centre PVM_VoxArrPosition as stated; None for a method without localisation, which states
+        no voxel."""
         fields = ("PVM_VoxArrGradOrient", "PVM_VoxArrPosition", "PVM_VoxArrSize")
         if any(self.method.get(field) is None for field in fields):
             self.notes.append("no voxel in the method file (PVM_VoxArr*): no geometry")
@@ -354,7 +341,11 @@ class BrukerMrs:
         affine = np.zeros((4, 4))
         affine[3, 3] = 1
         affine[:3, :3] = orientation[reorder, :].T * size[reorder]
-        affine[:3, 3] = position[reorder]
+        affine[:3, 3] = position
+        lying = str(self.acqp.get("ACQ_patient_pos", self.visu.get("VisuSubjectPosition", "")))
+        if lying and lying != "Head_Supine":
+            self.notes.append(f"subject position {lying}: the voxel is placed by the method file's "
+                              "axes as checked for Head_Supine")
         return affine
 
     def points_before_echo(self) -> int:

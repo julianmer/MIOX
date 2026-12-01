@@ -36,6 +36,7 @@ SPEC2NII = "spec2nii_test_data"
 XA_SVS = f"{SPEC2NII}/Siemens/XAData/XA30/meas_MID00479_FID106847_svs_se_135sws.dcm"
 UIH_CSI = f"{SPEC2NII}/UIH/mrs_data/dicom/csi_hise_te144_CSI_1201/00000000.dcm"
 BRUKER_SVS = f"{SPEC2NII}/bruker/PV-6.0.1/10"
+BRUKER_CSI = f"{SPEC2NII}/bruker/PV-6.0.1/6"
 DATA = (0x5600, 0x0020)
 
 
@@ -188,6 +189,52 @@ def test_bruker_complex_frames_paired_within_their_frame_groups(public_data, tmp
             np.testing.assert_allclose(d.data[..., c, s], single.data * (1 + c + 10 * s),
                                        rtol=1e-9, atol=1e-9)
     assert np.array_equal(d.affine, single.affine) and d.dwelltime == single.dwelltime
+
+
+def _lying(public_data: Path, tmp_path: Path, sample: str, position: str) -> Path:
+    """A copy of a Head_Supine scan (headers, fid and the complex reconstruction) that states
+    another subject position."""
+    source = _sample(public_data, sample)
+    scan = tmp_path / position / source.name
+    (scan / "pdata" / "2").mkdir(parents=True)
+    for name in ("acqp", "method", "fid", "pdata/2/visu_pars", "pdata/2/2dseq"):
+        if name == "fid" or name.endswith("2dseq"):
+            shutil.copy(source / name, scan / name)
+        else:
+            text = (source / name).read_text()
+            (scan / name).write_text(text.replace("Head_Supine", position))
+    return scan
+
+
+@pytest.mark.parametrize("position", ["Head_Prone", "Foot_Supine", "Tail_Left"])
+def test_bruker_grid_of_any_subject_position_is_the_one_visu_pars_states(
+        public_data, tmp_path, position):
+    [supine] = _load(_sample(public_data, BRUKER_CSI) / "pdata/2/2dseq")
+    [d] = _load(_lying(public_data, tmp_path, BRUKER_CSI, position) / "pdata/2/2dseq")
+    assert d.shape[:3] == (16, 16, 1)
+    np.testing.assert_array_equal(d.affine, supine.affine)
+    assert np.allclose(np.linalg.norm(d.affine[:3, :3], axis=0), [2.5, 2.5, 2.0])
+
+
+def test_bruker_voxel_of_another_subject_position_is_noted(public_data, tmp_path):
+    [supine] = _load(_sample(public_data, BRUKER_SVS) / "fid")
+    assert not any("subject position" in note for note in supine.provenance.notes)
+    [d] = _load(_lying(public_data, tmp_path, BRUKER_SVS, "Foot_Prone") / "fid")
+    np.testing.assert_array_equal(d.affine, supine.affine)
+    assert any("subject position Foot_Prone" in note for note in d.provenance.notes)
+
+
+def test_bruker_feet_first_position_as_the_dicom_code(public_data, tmp_path):
+    source = _sample(public_data, f"{SPEC2NII}/bruker/PV-6.0.1/1")
+    processed = tmp_path / "1" / "pdata" / "1"
+    processed.mkdir(parents=True)
+    for name in ("acqp", "method"):
+        shutil.copy(source / name, tmp_path / "1" / name)
+    shutil.copy(source / "pdata/1/2dseq", processed / "2dseq")
+    text = (source / "pdata/1/visu_pars").read_text()
+    (processed / "visu_pars").write_text(text.replace("Head_Supine", "Foot_Supine"))
+    assert _load(source / "pdata/1/2dseq")[0].meta["PatientPosition"] == "HFS"
+    assert _load(processed / "2dseq")[0].meta["PatientPosition"] == "FFS"
 
 
 #**************************************************************************************************#
