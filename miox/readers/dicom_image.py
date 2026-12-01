@@ -220,15 +220,17 @@ class DicomImageReader(Reader):
         if "PixelRepresentation" not in ds:
             ds.PixelRepresentation = 0
             notes.append("pixel representation missing: unsigned")
-        if "PerFrameFunctionalGroupsSequence" not in ds:
-            defaults = (("ImageOrientationPatient", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], "identity"),
-                        ("ImagePositionPatient", [0.0, 0.0, 0.0], "the origin"),
-                        ("PixelSpacing", [1.0, 1.0], "1 mm"))
-            for keyword, value, said in defaults:
-                if ds.get(keyword) in (None, ""):
-                    setattr(ds, keyword, value)
-                    notes.append(f"{keyword} missing: {said}; the position in the patient is "
-                                 "not known")
+        frames = (range(int(ds.NumberOfFrames)) if "PerFrameFunctionalGroupsSequence" in ds
+                  else (None,))  # an enhanced file states its geometry frame by frame
+        defaults = (("ImageOrientationPatient", [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], "identity"),
+                    ("ImagePositionPatient", [0.0, 0.0, 0.0], "the origin"),
+                    ("PixelSpacing", [1.0, 1.0], "1 mm"))
+        for keyword, value, said in defaults:
+            if any(DicomImageReader._value(ds, keyword, index) in (None, "")
+                   for index in frames):
+                setattr(ds, keyword, value)  # where the frames' groups state none
+                notes.append(f"{keyword} missing: {said}; the position in the patient is "
+                             "not known")
         if ds.get("BitsAllocated") == 12:
             packed = np.frombuffer(ds.PixelData, np.uint8)
             triples = packed[:len(packed) // 3 * 3].reshape(-1, 3).astype(np.uint16)
@@ -249,10 +251,7 @@ class DicomImageReader(Reader):
     def _frame(self, ds: pydicom.Dataset, path: Path, index: int | None) -> Frame:
         orientation = np.asarray(self._value(ds, "ImageOrientationPatient", index), float)
         position = np.asarray(self._value(ds, "ImagePositionPatient", index), float)
-        spacing = self._value(ds, "PixelSpacing", index)
-        if spacing is None:
-            raise ReaderError(f"{path.name}: no PixelSpacing")
-        spacing = tuple(float(v) for v in spacing)
+        spacing = tuple(float(v) for v in self._value(ds, "PixelSpacing", index))
         thickness = float(self._value(ds, "SliceThickness", index) or 0)
         echo = self._value(ds, "EffectiveEchoTime", index)
         echo = self._value(ds, "EchoTime", index) if echo is None else echo

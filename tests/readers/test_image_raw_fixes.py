@@ -31,7 +31,6 @@ from pydicom.uid import EnhancedMRImageStorage, ExplicitVRLittleEndian, generate
 
 # own
 import miox
-from miox.readers.base import ReaderError
 from tests.conftest import PUBLIC_DATA
 from tests.readers.test_dicom_images import _series
 
@@ -302,10 +301,41 @@ def test_philips_enhanced_scale_slope_outside_the_frames(tmp_path, place):
     assert np.allclose(im.data[:, :, 1], pixels[1].T / 4.0)  # (v * 2) / (2 * 4)
 
 
-def test_enhanced_without_pixel_spacing_is_a_reader_error(tmp_path):
-    enhanced(tmp_path / "enhanced.dcm", pixel_measures=False)
-    with pytest.raises(ReaderError, match=r"enhanced\.dcm.*PixelSpacing"):
-        miox.load(tmp_path / "enhanced.dcm")
+@pytest.mark.parametrize("missing, groups", [
+    (["PixelSpacing"], ["PixelMeasuresSequence"]),
+    (["ImageOrientationPatient"], ["PlaneOrientationSequence"]),
+    (["ImagePositionPatient"], ["PlanePositionSequence"]),
+    (["ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing"],
+     ["PlaneOrientationSequence", "PlanePositionSequence", "PixelMeasuresSequence"]),
+])
+def test_enhanced_without_its_geometry_is_read_as_a_classic_file_without(tmp_path, missing, groups):
+    """What the functional groups do not state is taken as for classic files (identity, the
+    origin, 1 mm) and noted; the pixels and what is stated stay."""
+    path = tmp_path / "enhanced.dcm"
+    pixels = enhanced(path)
+    [whole] = miox.load(path)
+    ds = pydicom.dcmread(path)
+    for item in [ds.SharedFunctionalGroupsSequence[0], *ds.PerFrameFunctionalGroupsSequence]:
+        for group in groups:
+            if group in item:
+                del item[group]
+    ds.save_as(path)
+    [im] = miox.load(path)
+    assert np.isfinite(im.affine).all() and abs(np.linalg.det(im.affine)) > 0
+    notes = [n for n in im.provenance.notes if "the position in the patient is not known" in n]
+    assert [n.split(" missing")[0] for n in notes] == sorted(
+        missing, key=["ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing"].index)
+    assert not any("missing" in n for n in whole.provenance.notes)
+    first = im.data.reshape(3, 2, 2)[:, :, 0]  # the first frame: a slice, or a volume (below)
+    assert np.allclose(first, pixels[0].T * 2.0)  # the stored values, rescaled
+    if missing == ["ImageOrientationPatient"]:  # position and spacing as stated
+        assert np.allclose(im.affine, whole.affine)  # the sample states the identity itself
+    if missing == ["PixelSpacing"]:
+        assert np.allclose(np.linalg.norm(im.affine[:3, :2], axis=0), [1.0, 1.0])
+        assert np.allclose(im.affine[:3, 3], whole.affine[:3, 3])
+    if missing == ["ImagePositionPatient"]:
+        assert np.allclose(im.affine[:3, 3], 0.0)
+        assert im.shape[2:] == (1, 2)  # frames at one position: volumes of one slice
 
 
 # --- GE Signa -------------------------------------------------------------------------------------
