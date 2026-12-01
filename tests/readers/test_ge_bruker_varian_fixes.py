@@ -101,6 +101,7 @@ def test_pfile_raw_without_a_stated_frame_count(tmp_path):
     path = tmp_path / "P00001.7"
     raw = bytearray(200000)
     struct.pack_into("<f", raw, 0, 20.006)
+    raw[34:44] = b"GE_MED_NMR"  # rhr_rh_logo
     path.write_bytes(bytes(raw))
     assert miox.sniff(path).format == miox.Format.GE_PFILE
     with pytest.raises(ReaderError, match="frame count"):

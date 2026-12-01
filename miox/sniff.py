@@ -331,6 +331,8 @@ class Sniffer:
     PFILE_REVISIONS = (7, 8, 9, 10, 11, 12, 14, 15, 16, 20, 24, 26, 27, 28, 30)
     PFILE_NAME = re.compile(r"^P\d{5}\.7$", re.I)
     PFILE_MIN_SIZE = 39984  # header bytes of revision 7, the smallest P-file header
+    PFILE_LOGOS = (b"GE_MED_NMR", b"INVALIDNMR")  # rhr_rh_logo: at byte 34, from revision 26 at 110
+    ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")  # local file header; end of an empty archive
     ZARR_MARKERS = (".zarray", ".zgroup", "zarr.json")  # metadata files of a zarr store
     ZARR_DEPTH = 6  # parent folders searched for them
     BRUKER_PARAM_FILES = ("acqp", "method", "visu_pars", "reco", "subject")
@@ -468,6 +470,9 @@ class Sniffer:
             self.extension_only,
             self.dicom_no_preamble,
         )
+        # a zip is its container, whatever its first member starts with (stored members stand
+        # in the archive's first bytes as they are): only the rules of zipped formats see it
+        self.zip_rules = (self.tractograms, self.archive)
 
     def sniff(self, path: str | Path) -> Sniff:
         """Identify the format of ``path`` (a file or a directory)."""
@@ -480,7 +485,7 @@ class Sniffer:
             return Sniff(path, Format.UNKNOWN, evidence=(f"inside the zarr store {store.name}",))
         head = self._head(path)
         failed = []
-        for rule in self.rules:
+        for rule in self.zip_rules if head.startswith(self.ZIP_MAGIC) else self.rules:
             try:
                 result = rule(path, head)
             except Exception as e:  # noqa: BLE001  a damaged file trips the library a rule calls
@@ -849,6 +854,8 @@ class Sniffer:
         exact = abs(revision - round(revision, 3)) < 1e-5  # revisions are like 20.006
         if not exact or not (known or (named and 5.0 <= revision <= 40.0)):
             return None
+        if head[34:44] not in self.PFILE_LOGOS and head[110:120] not in self.PFILE_LOGOS:
+            return None  # any file of float32 values may start with such a number
         return Sniff(
             path,
             Format.GE_PFILE,
@@ -1870,7 +1877,7 @@ class Sniffer:
         """Zip archives (local file header or, when empty, end-of-directory record first) that
         no format rule claimed: their members are sniffed when the archive is loaded. Office
         documents (Office Open XML, OpenDocument) are zips too and are passed over."""
-        if not head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+        if not head.startswith(self.ZIP_MAGIC):
             return None
         try:
             with zipfile.ZipFile(path) as archive:

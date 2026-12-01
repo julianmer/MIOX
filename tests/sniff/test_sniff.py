@@ -84,19 +84,24 @@ def test_twix_vd(tmp_path):
     assert s.detail["n_measurements"] == 1
 
 
+def _pfile_start(revision: float) -> bytes:
+    """Revision and logo as a P-file states them, zeros for the rest of the header."""
+    return struct.pack("<f", revision) + b"\x00" * 30 + b"GE_MED_NMR" + b"\x00" * 40000
+
+
 def test_pfile(tmp_path):
     f = tmp_path / "P12345.7"
-    f.write_bytes(struct.pack("<f", 24.0) + b"\x00" * 40000)
+    f.write_bytes(_pfile_start(24.0))
     s = sniff(f)
     assert s.format == Format.GE_PFILE and s.detail["pfile_revision"] == 24.0 and s.kind == Kind.RAW
 
 
 def test_pfile_unknown_revision_needs_name(tmp_path):
     f = tmp_path / "blob.bin"
-    f.write_bytes(struct.pack("<f", 13.0) + b"\x00" * 40000)
+    f.write_bytes(_pfile_start(13.0))
     assert sniff(f).format == Format.UNKNOWN
     g = tmp_path / "P00001.7"
-    g.write_bytes(struct.pack("<f", 13.0) + b"\x00" * 40000)
+    g.write_bytes(_pfile_start(13.0))
     assert sniff(g).confidence == 1.0
 
 

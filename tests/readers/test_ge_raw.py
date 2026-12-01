@@ -217,6 +217,21 @@ def test_pfile_imaging(tmp_path):
     assert image.encoding["views"] == VIEWS and baseline.encoding["baseline_frames"] == 1
 
 
+@pytest.mark.parametrize("name", ["values.f32", "P00001.7"])
+def test_float_values_that_start_with_a_revision_number_are_no_pfile(tmp_path, name):
+    """A P-file states its logo beside the revision; a file of float32 values that starts with
+    20.0 states none, whatever it is called."""
+    path = tmp_path / name
+    values = np.linspace(20.0, 21.0, 20000, dtype="<f4")
+    values[10:40] = 1e-3  # no text where the logo would be
+    path.write_bytes(values.tobytes())
+    assert miox.sniff(path).format == miox.Format.UNKNOWN
+    pfile = tmp_path / "pfile" / name
+    pfile.parent.mkdir()
+    _pfile(pfile)
+    assert miox.sniff(pfile).format == miox.Format.GE_PFILE
+
+
 def test_pfile_without_slice_table(tmp_path):
     path = tmp_path / "P00001.7"
     _pfile(path, slice_table=False)

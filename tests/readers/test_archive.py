@@ -87,6 +87,26 @@ def test_datasets_inside_a_zip(tmp_path):
     assert all(any("zip archive" in note for note in d.provenance.notes) for d in datasets)
 
 
+RAW = (" $SEQPAR\n hzpppm=1.2320e+02\n echot=30.0\n seq='PRESS'\n $END\n"
+       " $NMID\n id='phantom', fmtdat='(2E15.6)'\n volume=1.0\n tramp=1.0\n $END\n"
+       + "".join(f"{float(i):15.6E}{float(-i):15.6E}\n" for i in range(1, 9)))
+
+
+def test_a_zip_is_an_archive_whatever_its_first_member_starts_with(tmp_path):
+    """Members stored without compression stand in the archive's first bytes as they are: the
+    zip is still the container, and its member is what is read."""
+    alone = tmp_path / "made.RAW"
+    alone.write_text(RAW)
+    assert miox.sniff(alone).format == miox.Format.LCMODEL_RAW
+    [single] = miox.load(alone)
+    path = archive(tmp_path / "stored.zip", {"made.RAW": RAW.encode()})  # stored, the default
+    assert RAW.encode()[:40] in path.read_bytes()[:200]
+    assert miox.sniff(path).format == miox.Format.ZIP_ARCHIVE
+    [d] = miox.load(path)
+    assert d.provenance.format == miox.Format.LCMODEL_RAW
+    assert np.array_equal(d.data, single.data)
+
+
 def test_member_outside_the_folder_is_refused(tmp_path):
     path = archive(tmp_path / "evil.zip", {"../escape.jdx": FID.encode()})
     with pytest.raises(miox.ReaderError, match="outside"):
