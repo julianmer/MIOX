@@ -58,7 +58,8 @@ class TwixSpectrum:
 # fGSLCalcPRS): a normal is sagittal, coronal or transverse by its largest component, ties going   #
 # to transverse before coronal before sagittal; the phase direction is perpendicular to the normal #
 # and to one patient axis (x for transverse slices, z for coronal and sagittal ones), turned about #
-# the normal by the in-plane rotation, and read = normal x phase.                                  #
+# the normal by the in-plane rotation, and read = normal x phase. Adapted from spec2nii (William   #
+# Clarke, BSD; licence reproduced in THIRD_PARTY_LICENSES).                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensGsl:

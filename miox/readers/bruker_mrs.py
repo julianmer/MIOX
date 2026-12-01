@@ -349,6 +349,7 @@ class BrukerMrs:
             return None
         orientation, position, size = (np.squeeze(np.asarray(self.method[field], float))
                                        for field in fields)
+        # adapted from spec2nii (BSD; licence reproduced in THIRD_PARTY_LICENSES)
         reorder = [1, 2, 0]
         affine = np.zeros((4, 4))
         affine[3, 3] = 1

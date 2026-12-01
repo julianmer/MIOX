@@ -11,6 +11,10 @@
 #                                                                                                  #
 ####################################################################################################
 
+# The voxel geometry and the data layouts are adapted from spec2nii (William Clarke, BSD), which
+# has them from the VESPA project (Duke University, BSD); both licences are reproduced in
+# THIRD_PARTY_LICENSES.
+
 
 #*************#
 #   imports   #

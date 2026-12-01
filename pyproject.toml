@@ -9,7 +9,7 @@ dynamic = ["version"]
 description = "Open any MR file from any vendor into one object: data, geometry, all metadata."
 readme = "README.md"
 license = "BSD-3-Clause"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES"]
 requires-python = ">=3.11"
 authors = [
     { name = "J. P. Merkofer", email = "j.p.merkofer@tue.nl" },

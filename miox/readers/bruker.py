@@ -426,6 +426,7 @@ class BrukerReader(Reader):
             size = np.asarray(method["PVM_VoxArrSize"], float).ravel()[:3]
         except (KeyError, ValueError):
             return self.NO_GEOMETRY
+        # adapted from spec2nii (BSD; licence reproduced in THIRD_PARTY_LICENSES)
         reorder = [1, 2, 0]
         affine = np.eye(4)
         affine[:3, :3] = orientation[reorder, :].T * size[reorder]

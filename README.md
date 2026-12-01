@@ -52,3 +52,12 @@ uv sync --extra dev
 | **Tractograms** | TrackVis .trk; MRtrix .tck and .tsf; TRX; VTK polydata; DSI Studio .tt |
 | **Transforms** | FreeSurfer LTA; ITK/ANTs .tfm and .h5; AFNI affine matrices; FSL FLIRT; BrainVoyager TRF |
 | **Surfaces** | FreeSurfer surfaces, per-vertex values, annotations and labels; GIFTI; BrainVoyager SRF, SMP, MTC, SSM and POI; MZ3 |
+
+## Acknowledgements
+
+The spectroscopy readers for Siemens, Philips, GE, UIH, Bruker, Varian and jMRUI data were written
+with [spec2nii](https://github.com/wtclarke/spec2nii) by Will Clarke as their reference and are
+tested against it. Parts of the GE, Siemens twix and Bruker readers are adapted from it, and with
+it from [VESPA](https://github.com/vespa-mrs/vespa) and
+[pfile-tools](https://github.com/njvack/pfile-tools); their licences are in
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
