@@ -44,11 +44,12 @@ from miox.yardl import YardlError, YardlFile
 # names of the ISMRMRD header in camel case, so the keys are read as for ISMRMRD files, with the   #
 # same units (times in ms, frequencies in Hz). The acquisition headers are mapped into the         #
 # ISMRMRD layout as the MRD converters map them: absent optional values become 0, time stamps in   #
-# ns become ns // 10^6 (the converters take the ISMRMRD stamps as ms), sample times in ns µs; the  #
-# exact ns values, phase arrays, channel orders and user values beyond eight are kept in the       #
-# vendor header. Trajectories are (basis, samples) per readout; a trajectory stored (samples,      #
-# basis), as ismrmrd_to_mrd writes it, is recognised by its sample count and transposed. A file of #
-# the protocol "MrdNoiseCovariance" becomes one NoiseCovariance.                                   #
+# ns become ns // 10^6 (the converters take the ISMRMRD stamps as ms; the low 32 bits where the    #
+# layout cannot hold the value, noted), sample times in ns µs; the exact ns values, phase arrays,  #
+# channel orders and user values beyond eight are kept in the vendor header. Trajectories are      #
+# (basis, samples) per readout; a trajectory stored (samples, basis), as ismrmrd_to_mrd writes it, #
+# is recognised by its sample count and transposed. A file of the protocol "MrdNoiseCovariance"    #
+# becomes one NoiseCovariance.                                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 class MrdReader(IsmrmrdReader):
@@ -239,7 +240,7 @@ class MrdReader(IsmrmrdReader):
         heads["version"] = 1
         heads["number_of_samples"] = samples
         heads["available_channels"] = heads["active_channels"] = coils
-        trajectories, swapped = [], 0
+        trajectories, swapped, beyond = [], 0, 0
         columns: dict[str, list] = {name: [] for name in (
             "flags", "measurement_uid", "acquisition_time_stamp", "sample_time_us", "position",
             "read_dir", "phase_dir", "slice_dir", "patient_table_position",
@@ -256,7 +257,8 @@ class MrdReader(IsmrmrdReader):
             columns["measurement_uid"].append(head["measurementUid"])
             stamp = head["acquisitionTimeStampNs"]
             extra["acquisition_time_stamp_ns"].append(stamp)
-            columns["acquisition_time_stamp"].append(0 if stamp is None else stamp // 10**6)
+            stamp_ms = 0 if stamp is None else stamp // 10**6
+            columns["acquisition_time_stamp"].append(stamp_ms % 2**32)
             dwell = head["sampleTimeNs"]
             extra["sample_time_ns"].append(dwell)
             columns["sample_time_us"].append(0.0 if dwell is None else dwell / 1000)
@@ -271,8 +273,9 @@ class MrdReader(IsmrmrdReader):
                 absent[f"idx.{name}"] += head["idx"][name] is None
             physiology = head["physiologyTimeStampNs"]
             extra["physiology_time_stamp_ns"].append(physiology)
+            beyond += stamp_ms >= 2**32 or any(p // 10**6 >= 2**32 for p in physiology[:3])
             heads["physiology_time_stamp"][i, : min(len(physiology), 3)] = [
-                p // 10**6 for p in physiology[:3]]
+                p // 10**6 % 2**32 for p in physiology[:3]]
             extra["channel_order"].append(head["channelOrder"])
             for name, field, target in (("user_int", "userInt", heads["user_int"]),
                                         ("user_float", "userFloat", heads["user_float"]),
@@ -301,6 +304,11 @@ class MrdReader(IsmrmrdReader):
             notes.append(f"readouts of {len(set(samples.tolist()))} lengths, zero-padded")
         if (coils != coils[0]).any():
             notes.append("readouts with differing channel counts, zero-padded")
+        if beyond:
+            notes.append(f"time stamps of {beyond} readouts exceed the 32 bits of the ISMRMRD "
+                         "layout in milliseconds: their low 32 bits are kept there, as the MRD "
+                         "converters write them, the whole values in the vendor header "
+                         "(acquisition_time_stamp_ns, physiology_time_stamp_ns)")
         unset = [f"{field} ({count})" for field, count in absent.items() if count]
         if unset:
             notes.append("absent in the stream, 0 in the ISMRMRD layout: " + ", ".join(unset))

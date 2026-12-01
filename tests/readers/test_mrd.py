@@ -523,6 +523,25 @@ def test_mrd_acquisitions_waveforms_and_keys(tmp_path):
     assert meta.vendor["measurementInformation"]["seriesTime"] == "09:10:00"
 
 
+def test_mrd_time_stamps_beyond_32_bits_of_milliseconds(tmp_path):
+    epoch = 1_700_000_000_000_000_000  # ns since 1970: 1.7e12 ms, more than a uint32 holds
+    items = [_acquisition(line) for line in range(3)]
+    for line, (_, acquisition) in enumerate(items):
+        acquisition["head"]["acquisitionTimeStampNs"] = epoch + 4_000_000 * line
+        acquisition["head"]["physiologyTimeStampNs"] = [epoch + 1_000_000 * line]
+    path = tmp_path / "epoch.mrd"
+    YardlWriter(MRD_SCHEMA).write(path, {"header": _header(), "data": items})
+    [raw] = miox.load(path)
+    stamps = raw.headers["acquisition_time_stamp"].astype(np.int64)
+    assert stamps.tolist() == [(epoch // 10**6 + 4 * line) % 2**32 for line in range(3)]
+    assert np.diff(stamps).tolist() == [4, 4]  # the steps between readouts stay
+    assert raw.headers["physiology_time_stamp"][2, 0] == (epoch // 10**6 + 2) % 2**32
+    vendor = raw.meta.vendor["acquisitions"]
+    assert vendor["acquisition_time_stamp_ns"] == [epoch + 4_000_000 * line for line in range(3)]
+    assert vendor["physiology_time_stamp_ns"][1] == [epoch + 1_000_000]
+    assert any("time stamps of 3 readouts exceed the 32 bits" in n for n in raw.provenance.notes)
+
+
 def test_mrd_images_grouped_by_series_and_set(tmp_path):
     complex_values = (np.arange(12) * (1 + 1j)).astype(np.complex64).reshape(1, 1, 3, 4)
     items = [
