@@ -95,8 +95,9 @@ class TarquinOutputReader(Reader):
             signals = by_voxel.get("Basis shifts and dampings", {}).get(voxel, [])
             basis = {s["name"]: {k: v for k, v in s.items() if k != "name"} for s in signals}
             rows = []
-            for signal, value in amplitude.items():
-                sd = sds.get(signal)
+            for signal, value in amplitude.items():  # a cell that is no number has no value
+                value = value if isinstance(value, float) else None
+                sd = sds.get(signal) if isinstance(sds.get(signal), float) else None
                 rows.append({"metabolite": signal, "concentration": value, "sd": sd,
                              "sd_percent": 100 * sd / value if sd is not None and value else None,
                              **basis.get(signal, {})})

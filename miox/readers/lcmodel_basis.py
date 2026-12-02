@@ -63,21 +63,28 @@ class LcmodelBasisReader(Reader):
                     metabolites.append({})
                 metabolites[-1]["basis"] = values
                 end = groups[i + 1].start() if i + 1 < len(groups) else len(text)
-                spectra.append(self._numbers(text[group.end() : end], header))
+                spectra.append(self._numbers(text[group.end() : end], header, sniff.path.name))
         header["metabolites"] = metabolites
         basis1, seqpar = header.get("basis1", {}), header.get("seqpar", {})
         if float(basis1.get("badelt", 0)) < 0:
             raise ReaderError(f"{sniff.path.name} is an encrypted LCModel basis (negative BADELT)")
-        names = [str(m["basis"].get("metabo") or m["basis"].get("id")).strip() for m in metabolites]
+        blocks = [m for m in metabolites if "basis" in m]
+        names = [str(m["basis"].get("metabo") or m["basis"].get("id")).strip() for m in blocks]
+        points = basis1.get("ndatab")
+        for name, spectrum in zip(names, spectra, strict=True):
+            if isinstance(points, int) and len(spectrum) != points:
+                raise ReaderError(
+                    f"{sniff.path.name}: {name} has {len(spectrum)} points, NDATAB states {points}"
+                )
         fids = [
             np.fft.ifft(np.roll(spectrum, -int(m["basis"].get("ishift", 0) or 0)))
-            for spectrum, m in zip(spectra, metabolites, strict=True)
+            for spectrum, m in zip(spectra, blocks, strict=True)
         ]
         fids = np.stack(fids, axis=-1)
-        keys = {
-            "SpectrometerFrequency": ([float(seqpar["hzpppm"])], "seqpar/hzpppm"),
-            "ResonantNucleus": ([self.NUCLEUS], None),
-        }
+        keys = {}
+        if seqpar.get("hzpppm") is not None:
+            keys["SpectrometerFrequency"] = ([float(seqpar["hzpppm"])], "seqpar/hzpppm")
+        keys["ResonantNucleus"] = ([self.NUCLEUS], None)
         echo = seqpar.get("echot")
         if isinstance(echo, (int, float)) and echo > 0:
             keys["EchoTime"] = (echo * 1e-3, "seqpar/echot")
@@ -85,6 +92,8 @@ class LcmodelBasisReader(Reader):
             f"nucleus not stored in LCModel basis files; {self.NUCLEUS} assumed",
             f"FIDs are the stored zero-filled length, {fids.shape[0]} points",
         ]
+        if len(blocks) < len(metabolites):
+            notes.append("$NMUSED namelists without a $BASIS namelist left out")
         dwelltime = float(basis1["badelt"])
         d = self.basis_set(
             sniff, fids, names, dwelltime, keys, header, sniff.path.stem, notes, self.SOURCE
@@ -98,7 +107,7 @@ class LcmodelBasisReader(Reader):
         parsed = f90nml.reads(f"${name}{body}$END").todict()
         return dict(next(iter(parsed.values()), {}))
 
-    def _numbers(self, text: str, header: dict) -> np.ndarray:
+    def _numbers(self, text: str, header: dict, name: str) -> np.ndarray:
         """The real/imaginary pairs after a $BASIS namelist, read in FMTBAS fields."""
         match = self.FIELD.search(str(header.get("basis1", {}).get("fmtbas", "")))
         values = []
@@ -112,5 +121,8 @@ class LcmodelBasisReader(Reader):
             else:
                 fields = line.split()
             values.extend(float(f.strip().replace("D", "E")) for f in fields if f.strip())
+        if len(values) % 2:
+            raise ReaderError(f"{name}: odd number of values ({len(values)}) after a $BASIS "
+                              "namelist, not real/imaginary pairs")
         values = np.asarray(values)
         return values[0::2] + 1j * values[1::2]

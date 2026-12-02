@@ -56,15 +56,16 @@ class MrsSimBasisReader(Reader):
         frequency = float(header["carrier_frequency"])
         notes = ["stored as the conjugate; conjugated"]
         nucleus = self._nucleus(frequency, header.get("B0"))
+        keys = {"SpectrometerFrequency": ([frequency], "header/carrier_frequency")}
         if nucleus is None:
-            raise ReaderError(f"{sniff.path.name}: nucleus not stored and not derivable")
-        notes.append(f"nucleus not stored; {nucleus} from carrier_frequency / B0")
-        keys = {
-            "SpectrometerFrequency": ([frequency], "header/carrier_frequency"),
-            "ResonantNucleus": ([nucleus], None),
-            "ReferencePPM": (float(header["centerFreq"]), "header/centerFreq"),
-            "EchoTime": (float(header["TE"]) / 1e3, "header/TE"),
-        }
+            notes.append("nucleus not stored and not derivable from carrier_frequency / B0")
+        else:
+            notes.append(f"nucleus not stored; {nucleus} from carrier_frequency / B0")
+            keys["ResonantNucleus"] = ([nucleus], None)
+        if "centerFreq" in header:
+            keys["ReferencePPM"] = (float(header["centerFreq"]), "header/centerFreq")
+        if "TE" in header:
+            keys["EchoTime"] = (float(header["TE"]) / 1e3, "header/TE")
         vendor = {
             "header": {k: self.plain(v) for k, v in header.items() if k not in ("ppm", "t")},
             "ranges": {n: {k: self.plain(v) for k, v in metabolites[n].items() if k != "fid"}
@@ -74,7 +75,8 @@ class MrsSimBasisReader(Reader):
         dwelltime = float(header["dwelltime"])
         d = self.basis_set(sniff, fids, names, dwelltime, keys, vendor, sniff.path.stem, notes,
                            self.SOURCE)
-        d.meta.set("ResonantNucleus", [nucleus], "derived: carrier_frequency / B0")
+        if nucleus is not None:
+            d.meta.set("ResonantNucleus", [nucleus], "derived: carrier_frequency / B0")
         d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: header/dwelltime", "header/dwelltime")
         return [d]
 

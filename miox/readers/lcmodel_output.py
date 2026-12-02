@@ -135,6 +135,8 @@ class LcmodelOutputReader(Reader):
                 points = int(match[1]) if match[1] else points
                 name = "ppm" if match[1] else self.CURVES.get(match[2], match[3])
                 values, i = self._numbers(lines, i + 1, points)
+                if len(values) < points:
+                    notes.append(f"{name} curve holds {len(values)} of {points} values")
                 curves[name] = values
                 continue
             if not tables and line.strip():
@@ -178,7 +180,7 @@ class LcmodelOutputReader(Reader):
 
     def _numbers(self, lines: list[str], start: int, count: int) -> tuple[np.ndarray, int]:
         values, i = [], start
-        while len(values) < count and i < len(lines):
+        while len(values) < count and i < len(lines) and not self._starts(lines[i]):
             values += [float(v.replace("D", "E")) for v in self.NUMBER.findall(lines[i])]
             i += 1
         return np.asarray(values[:count]), i
@@ -241,28 +243,63 @@ class LcmodelOutputReader(Reader):
         return values
 
     def _csv(self, sniff: Sniff) -> list[FitResult]:
+        """Per voxel the metabolites in column order: concentration, its %SD and ratio columns up
+        to the next metabolite. LCModel cuts names to 13 characters; names cut to the same text
+        are numbered in column order."""
         with open(sniff.path, newline="", errors="replace") as fh:
             table = [[cell.strip() for cell in row] for row in csv.reader(fh) if row]
         header = table[0]
         sds = {c[: -len(" %SD")] for c in header if c.endswith(" %SD")}
-        metabolites = [c for c in header if c in sds]
+        starts = [j for j, c in enumerate(header) if c in sds]
+        names = [header[j] for j in starts]
+        notes = []
+        cut = sorted({name for name in names if names.count(name) > 1})
+        if cut:
+            notes.append(f"metabolite names cut to the same text, numbered in column order: "
+                         f"{', '.join(cut)}")
+            numbers = {name: 0 for name in cut}
+            for k, name in enumerate(names):
+                if name in cut:
+                    numbers[name] += 1
+                    names[k] = f"{name} ({numbers[name]})"
+        plan = []  # per metabolite: name, [(column index, row key)]
+        for k, j in enumerate(starts):
+            base, columns = header[j], [(j, "concentration")]
+            for c in range(j + 1, (starts[k + 1 :] or [len(header)])[0]):
+                if header[c] == f"{base} %SD":
+                    columns.append((c, "sd_percent"))
+                elif header[c].startswith(base + "/"):
+                    columns.append((c, header[c][len(base) :]))
+            plan.append((names[k], columns))
+        owned = {c for _, columns in plan for c, _ in columns}
         results = []
         for cells in table[1:]:
             record = dict(zip(header, cells, strict=False))
-            rows = []
-            for name in metabolites:
-                row = {"metabolite": name, "concentration": float(record[name]),
-                       "sd_percent": float(record[f"{name} %SD"])}
-                for column in header:
-                    if column.startswith(name + "/") and column[len(name):] not in row:
-                        row[column[len(name):]] = float(record[column])
-                rows.append(row)
-            used = {"Row", "Col"} | {c for c in header for n in metabolites
-                                     if c == n or c == f"{n} %SD" or c.startswith(n + "/")}
-            diagnostics = {c: record[c] for c in header if c and c not in used}
+            unread = []
+            rows = [
+                {"metabolite": name, **{key: self._cell(cells, c, header, unread)
+                                        for c, key in columns}}
+                for name, columns in plan
+            ]
+            diagnostics = {c: cells[j] for j, c in enumerate(header[: len(cells)])
+                           if c and j not in owned and c not in ("Row", "Col")}
             voxel = (int(record["Row"]), int(record["Col"]))
             name = f"{sniff.path.stem}_{voxel[0]}_{voxel[1]}" if len(table) > 2 else sniff.path.stem
+            voxel_notes = list(notes)
+            if unread:
+                voxel_notes.append(f"cells that are no number (overflow, empty, missing) left "
+                                   f"without value: {', '.join(unread)}")
             results.append(self.fit_result(
-                sniff, rows, diagnostics, {}, {}, {"columns": header}, name, [], self.SOURCE, voxel
+                sniff, rows, diagnostics, {}, {}, {"columns": header}, name, voxel_notes,
+                self.SOURCE, voxel
             ))
         return results
+
+    @staticmethod
+    def _cell(cells: list[str], j: int, header: list[str], unread: list[str]) -> float | None:
+        text = cells[j] if j < len(cells) else ""
+        try:
+            return float(text)
+        except ValueError:
+            unread.append(f"{header[j]} ({text})")
+            return None

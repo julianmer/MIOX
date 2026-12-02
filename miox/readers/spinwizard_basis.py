@@ -46,7 +46,7 @@ class SpinwizardBasisReader(Reader):
     NUCLEUS = "1H"
 
     def read(self, sniff: Sniff) -> list[MRSData]:
-        files = {p.name: p for p in sniff.companions}
+        files = {p.name: p for p in sniff.companions if not p.name.startswith(".")}  # AppleDouble
         if self.PARAMETERS not in files:
             raise ReaderError(f"{sniff.path.name}: no {self.PARAMETERS}")
         vendor = {name: self._lines(p) for name, p in files.items() if p.suffix.lower() == ".txt"}
@@ -58,9 +58,9 @@ class SpinwizardBasisReader(Reader):
         if len(lengths) > 1:
             raise ReaderError(f"{sniff.path.name}: metabolite files differ in length {lengths}")
         fids = np.stack([np.conj(c[:, 0] + 1j * c[:, 1]) for c in columns], axis=-1)
-        parameters = vendor[self.PARAMETERS]
+        (line, frequency), (dwell_line, width) = list(vendor[self.PARAMETERS].items())[:2]
         keys = {
-            "SpectrometerFrequency": ([float(parameters["1"])], f"{self.PARAMETERS}/1"),
+            "SpectrometerFrequency": ([float(frequency)], f"{self.PARAMETERS}/{line}"),
             "ResonantNucleus": ([self.NUCLEUS], None),
         }
         offset = vendor.get("BasisRFOffset.txt", {}).get("1")
@@ -70,12 +70,12 @@ class SpinwizardBasisReader(Reader):
             f"nucleus not stored in SpinWizard basis sets; {self.NUCLEUS} assumed",
             "stored as the conjugate; conjugated",
         ]
-        dwelltime = 1 / (float(parameters["2"]) * 1e3)
+        dwelltime = 1 / (float(width) * 1e3)
         names = [p.name for p in members]
         d = self.basis_set(
             sniff, fids, names, dwelltime, keys, vendor, sniff.path.name, notes, self.SOURCE
         )
-        field = f"{self.PARAMETERS}/2"
+        field = f"{self.PARAMETERS}/{dwell_line}"
         d.meta.set("ResonantNucleus", [self.NUCLEUS], f"assumed: {self.NUCLEUS}")
         d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: 1 / spectral width (kHz)", field)
         return [d]

@@ -323,8 +323,9 @@ class SpantRdsReader(Reader):
         data = data.reshape([data.shape[a] for a in keep])
         resolution = item["resolution"].value
         values = {"SpectrometerFrequency": ([float(item["ft"].value[0]) / 1e6], "ft"),
-                  "ResonantNucleus": ([str(item["nuc"].value[0])], "nuc"),
                   "ReferencePPM": (float(item["ref"].value[0]), "ref")}
+        if "nuc" in item and item["nuc"] is not None:
+            values["ResonantNucleus"] = ([str(item["nuc"].value[0])], "nuc")
         header = {k: plain(v) for k, v in zip(item.names, item.value, strict=True)
                   if k != "data"}
         keys = KeyTable()

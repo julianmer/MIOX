@@ -52,13 +52,19 @@ class OspreyBasisReader(Reader):
             raise ReaderError(f"{sniff.path.name}: BASIS is not an Osprey basis struct")
         names = [basis["name"]] if isinstance(basis["name"], str) else list(basis["name"])
         fids = np.conj(np.asarray(basis["fids"]))
-        fids = fids.reshape(fids.shape[0], len(names), -1)
+        if len(names) == 1 and fids.ndim == 2:  # one metabolite's sub-spectra, squeezed on loading
+            fids = fids[:, None, :]
+        fids = fids.reshape(fids.shape[0], fids.shape[1] if fids.ndim > 1 else 1, -1)
+        if fids.shape[1] != len(names):
+            raise ReaderError(
+                f"{sniff.path.name}: {len(names)} names for {fids.shape[1]} FID columns"
+            )
         tags = (self.SUB_SPECTRA,) if fids.shape[2] > 1 else ()
         fids = fids if tags else fids[:, :, 0]
-        keys = {
-            "SpectrometerFrequency": ([float(basis["Bo"]) * self.GAMMA], "BASIS/Bo"),
-            "ResonantNucleus": ([self.NUCLEUS], None),
-        }
+        keys = {}
+        if "Bo" in basis:
+            keys["SpectrometerFrequency"] = ([float(basis["Bo"]) * self.GAMMA], "BASIS/Bo")
+        keys["ResonantNucleus"] = ([self.NUCLEUS], None)
         if float(basis.get("te", 0) or 0) > 0:
             keys["EchoTime"] = (float(basis["te"]) * 1e-3, "BASIS/te")
         if "centerFreq" in basis:
@@ -72,8 +78,10 @@ class OspreyBasisReader(Reader):
         d = self.basis_set(
             sniff, fids, names, dwelltime, keys, vendor, sniff.path.stem, notes, self.SOURCE, tags
         )
-        source = f"derived: BASIS/Bo x {self.GAMMA} MHz/T"
-        d.meta.set("SpectrometerFrequency", keys["SpectrometerFrequency"][0], source, "BASIS/Bo")
+        if "SpectrometerFrequency" in keys:
+            source = f"derived: BASIS/Bo x {self.GAMMA} MHz/T"
+            frequency = keys["SpectrometerFrequency"][0]
+            d.meta.set("SpectrometerFrequency", frequency, source, "BASIS/Bo")
         d.meta.set("ResonantNucleus", [self.NUCLEUS], f"assumed: {self.NUCLEUS}")
         d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: BASIS/dwelltime", "BASIS/dwelltime")
         return [d]

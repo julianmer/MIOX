@@ -33,23 +33,24 @@ from miox.sniff import Format, Sniff
 #**************************************************************************************************#
 #                                                                                                  #
 # A control file gives LCModel its inputs as Fortran namelists: $LCMODL (or &LCMODL) up to $END    #
-# (or a "/" line), the MakeBasis input $SEQPAR, $NMALL and $NMEACH, repeated once per metabolite.  #
-# Every namelist goes to the vendor header (repeated groups as a list), the file's name is the     #
-# protocol name; HZPPPM (MHz), DELTAT (s), ECHOT (ms) and NUNFIL give the standard keys.           #
+# (or a "/" ending a line), the MakeBasis input $SEQPAR, $NMALL and $NMEACH, repeated once per     #
+# metabolite. Every namelist goes to the vendor header (repeated groups as a list), the file's     #
+# name is the protocol name; HZPPPM (MHz), DELTAT (s), ECHOT (ms) and NUNFIL give the standard     #
+# keys.                                                                                            #
 #                                                                                                  #
 #**************************************************************************************************#
 class LcmodelControlReader(Reader):
     FORMATS = (Format.LCMODEL_CONTROL,)
     PACKAGES = ("miox", "f90nml")
     SOURCE = "LCModel control namelist"
-    GROUP = re.compile(r"[$&](\w+)\b(.*?)(?:[$&]END\b|^\s*/\s*$)", re.S | re.I | re.M)
+    GROUP = re.compile(r"[$&](\w+)\b(.*?)(?:[$&]END\b|/\s*$)", re.S | re.I | re.M)
     REPEATED = re.compile(r"_grp_(\w+)_\d+")  # f90nml's names of repeated groups
     KEYS = {  # standard key: ((group, field), ...), conversion
-        "SpectrometerFrequency": ((("lcmodl", "hzpppm"), ("seqpar", "hzpppm")),
-                                  lambda v: [float(v)]),
-        "DwellTime": ((("lcmodl", "deltat"),), float),
+        "SpectrometerFrequency": ((("lcmodl", "hzpppm"), ("seqpar", "hzpppm"),
+                                   ("nmall", "hzpppm")), lambda v: [float(v)]),
+        "DwellTime": ((("lcmodl", "deltat"), ("nmall", "deltat")), float),
         "EchoTime": ((("lcmodl", "echot"), ("seqpar", "echot")), lambda v: v * 1e-3),
-        "NumberOfPoints": ((("lcmodl", "nunfil"),), int),
+        "NumberOfPoints": ((("lcmodl", "nunfil"), ("nmall", "nunfil")), int),
     }
 
     def read(self, sniff: Sniff) -> list[Protocol]:

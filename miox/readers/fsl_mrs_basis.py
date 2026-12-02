@@ -34,8 +34,8 @@ from miox.sniff import Format, Sniff
 #                                                                                                  #
 # FSL-MRS stores the FID in its own convention, the conjugate of NIfTI-MRS: checked against the    #
 # LCModel basis the same spectra were converted from. One file is a BasisSet of one metabolite; a  #
-# folder of them is read by the basis-folder reader. The format stores no nucleus, so 1H is        #
-# assumed and noted.                                                                               #
+# folder of them is read by the basis-folder reader. The nucleus is basis_nucleus, else the        #
+# simulated sequence's Nucleus; a file stating neither is taken as 1H, noted.                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class FslMrsBasisReader(Reader):
@@ -53,18 +53,24 @@ class FslMrsBasisReader(Reader):
         vendor = {key: value for key, value in content.items() if key != "basis"}
         vendor["basis"] = {key: value for key, value in basis.items() if key not in self.ARRAYS}
         name = str(basis.get("basis_name") or sniff.path.stem)
+        seq = content.get("seq") if isinstance(content.get("seq"), dict) else {}
+        nucleus, field = basis.get("basis_nucleus"), "basis/basis_nucleus"
+        if not nucleus:
+            nucleus, field = seq.get("Nucleus"), "seq/Nucleus"
+        notes = []
+        if not nucleus:
+            nucleus, field = self.NUCLEUS, None
+            notes.append(f"nucleus not stated in the file; {self.NUCLEUS} assumed")
         keys = {
             "SpectrometerFrequency": ([float(basis["basis_centre"])], "basis/basis_centre"),
-            "ResonantNucleus": ([self.NUCLEUS], None),
+            "ResonantNucleus": ([str(nucleus)], field),
         }
-        notes = [
-            f"nucleus not stored in FSL-MRS basis files; {self.NUCLEUS} assumed",
-            "stored as the conjugate (FSL-MRS convention); conjugated",
-        ]
+        notes.append("stored as the conjugate (FSL-MRS convention); conjugated")
         dwelltime = float(basis["basis_dwell"])
         d = self.basis_set(
             sniff, fid[:, None], [name], dwelltime, keys, vendor, name, notes, self.SOURCE
         )
-        d.meta.set("ResonantNucleus", [self.NUCLEUS], f"assumed: {self.NUCLEUS}")
+        if field is None:
+            d.meta.set("ResonantNucleus", [self.NUCLEUS], f"assumed: {self.NUCLEUS}")
         d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: basis/basis_dwell", "basis/basis_dwell")
         return [d]

@@ -64,13 +64,12 @@ class VespaViffReader(Reader):
         if raw is None:
             raise ReaderError(f"{sniff.path.name}: dataset without a raw block")
         data = self.array(raw.find("data"))
-        data = data.reshape(data.shape[:3][::-1] + data.shape[3:]).transpose(2, 1, 0, 3)
+        data = data.transpose(2, 1, 0, 3)  # (z, y, x, points) to (x, y, z, points)
         text = {child.tag: (child.text or "").strip() for child in raw}
         field = f"dataset/{self.RAW}/"
-        values = {
-            "SpectrometerFrequency": ([float(text["frequency"])], field + "frequency"),
-            "ResonantNucleus": ([text["nucleus"]], field + "nucleus"),
-        }
+        values = {"SpectrometerFrequency": ([float(text["frequency"])], field + "frequency")}
+        if text.get("nucleus"):
+            values["ResonantNucleus"] = ([text["nucleus"]], field + "nucleus")
         if text.get("resppm"):
             values["ReferencePPM"] = (float(text["resppm"]), field + "resppm")
         if text.get("seqte"):

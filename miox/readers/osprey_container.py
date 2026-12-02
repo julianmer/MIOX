@@ -51,10 +51,21 @@ class OspreyContainerReader(Reader):
         fida = FidaReader()
         datasets = []
         for path, structs in self._struct_lists(container):
+            read = []
             for i, out in enumerate(structs):
+                if out is None:
+                    continue
                 var = f"MRSCont/{path}/{i}"
                 name = f"{path.replace('/', '_')}_{i + 1}"
-                datasets.append(fida.from_struct(sniff, var, out, vendor, name))
+                read.append(fida.from_struct(sniff, var, out, vendor, name))
+            missing = [i + 1 for i, out in enumerate(structs) if out is None]
+            if missing:
+                note = f"MRSCont/{path}: no FID-A struct for dataset {', '.join(map(str, missing))}"
+                for d in read:
+                    d.provenance = dataclasses.replace(
+                        d.provenance, notes=d.provenance.notes + (note,)
+                    )
+            datasets += read
         if not datasets:
             raise ReaderError(f"{sniff.path.name}: MRSCont holds no FID-A structs")
         results = [key for key in self.RESULTS if key in container]
@@ -66,16 +77,16 @@ class OspreyContainerReader(Reader):
 
     @staticmethod
     def _struct_lists(container: dict, prefix: str = "") -> list[tuple[str, list[dict]]]:
-        """(path, structs) for every list of FID-A structs, at the top level and in processed."""
+        """(path, structs) for every list holding FID-A structs, at the top level and in
+        processed; an entry that is no struct (a dataset without one) is None."""
         found = []
         for key, value in container.items():
             path = f"{prefix}{key}"
             if isinstance(value, dict) and "fids" in value:
                 value = [value]
-            if isinstance(value, list) and value and all(
-                isinstance(v, dict) and "fids" in v for v in value
-            ):
-                found.append((path, value))
+            if isinstance(value, list) and any(isinstance(v, dict) and "fids" in v for v in value):
+                found.append((path, [v if isinstance(v, dict) and "fids" in v else None
+                                     for v in value]))
             elif key == "processed" and isinstance(value, dict):
                 found += OspreyContainerReader._struct_lists(value, f"{path}/")
         return found

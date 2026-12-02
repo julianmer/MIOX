@@ -36,10 +36,12 @@ from miox.sniff import Format, Sniff
 #                                         LcmodelRawReader                                         #
 #**************************************************************************************************#
 #                                                                                                  #
-# Reads one .RAW file into one MRSData (several FIDs in one file, as LCModel writes for MRSI, go   #
-# along DIM_USER_0 when the header states the number of points). The format stores no nucleus and  #
-# no voxel, so 1H is assumed and the geometry is a 10 m voxel, both noted. LCModel's sign          #
-# convention is NIfTI-MRS's, so the data stay as written unless the file says BRUKER=T.            #
+# Reads one .RAW file into one MRSData. Several FIDs in one file, as LCModel writes for MRSI, are  #
+# split when the header (NumberOfPoints) or the control file (NUNFIL) states the number of points: #
+# onto the control file's NDCOLS x NDROWS x NDSLIC grid when it holds them all, else along         #
+# DIM_USER_0. The format stores no nucleus and no voxel, so 1H is assumed and the geometry is a    #
+# 10 m voxel, both noted. LCModel's sign convention is NIfTI-MRS's, so the data stay as written    #
+# unless the file says BRUKER=T.                                                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class LcmodelRawReader(Reader):
@@ -47,14 +49,17 @@ class LcmodelRawReader(Reader):
     PACKAGES = Reader.PACKAGES + ("f90nml",)
     SOURCE = "LCModel namelist"
     NUCLEUS = "1H"
-    NO_GEOMETRY = np.diag([1e4, 1e4, 1e4, 1.0])  # no voxel stored (as spec2nii writes it)
     FIELD = re.compile(r"\(\s*(\d*)\s*[EFGD](\d+)", re.I)  # FMTDAT repeat count and field width
     NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][-+]?\d+)?")
-    DWELL = (("dwelltime", 1.0), ("deltat", 1.0), ("badelt", 1.0))  # header keys, factor to s
+    DWELL = ("dwelltime", "deltat", "badelt")  # header keys stating the dwell time in s
+    GRID = ("ndcols", "ndrows", "ndslic")  # MRSI grid of the control file, columns fastest
     SIDE_LIMIT = 50_000_000  # bytes; control, MakeBasis and basis files
-    SIDE_MARKERS = ("$LCMODL", "&LCMODL", "$SEQPAR", "&SEQPAR")  # namelists stating HZPPPM
-    HZPPPM_GROUPS = ("LCMODL", "SEQPAR")
-    GROUP = re.compile(r"\$(\w+)(.*?)\$END", re.S | re.I)  # one namelist, data lines skipped
+    SIDE_HEAD = 65_536  # bytes searched for SIDE_MARKERS
+    SIDE_MARKERS = ("$LCMODL", "&LCMODL", "$SEQPAR", "&SEQPAR", "$NMALL", "&NMALL")
+    HZPPPM_GROUPS = ("LCMODL", "SEQPAR", "NMALL")  # namelists stating HZPPPM and DELTAT
+    END = re.compile(r"[$&]END\b", re.I)
+    # one namelist, up to $END, &END or a "/" ending a line; data lines skipped
+    GROUP = re.compile(r"[$&](\w+)\b(.*?)(?:[$&]END\b|/\s*$)", re.S | re.I | re.M)
     FILRAW = re.compile(r"\bFILE?RAW\s*=\s*'([^']*)'", re.I)  # the .RAW files a side file names
 
 
@@ -63,14 +68,15 @@ class LcmodelRawReader(Reader):
     def read(self, sniff: Sniff) -> list[MRSData]:
         notes = [f"nucleus not stored in LCModel .RAW files; {self.NUCLEUS} assumed"]
         text = sniff.path.read_text(errors="replace")
-        end = text.upper().rfind("$END")
-        if end < 0:
+        ends = list(self.END.finditer(text))
+        if not ends:
             raise ReaderError(f"no namelist ($NMID ... $END) in {sniff.path.name}")
+        end = ends[-1].end()
         header = {
             "text": [line for line in text[: text.find("$")].splitlines() if line.strip()],
-            "namelists": self._namelists(text[: end + 4]),
+            "namelists": self._namelists(text[:end]),
         }
-        side = self._side_file(sniff.path)
+        side = self._side_file(sniff.path, header["namelists"])
         if side is not None:
             header["side_file"] = side.name
             header["side_namelists"] = self._side_namelists(side)
@@ -82,21 +88,23 @@ class LcmodelRawReader(Reader):
                 name for name, v in (("HZPPPM", frequency), ("dwell time", dwell)) if v is None
             )
             notes.append(
-                f"no {missing} in the file or a control file ($LCMODL or $SEQPAR namelist) next "
-                "to it"
+                f"no {missing} in the file or a control file ($LCMODL, $SEQPAR or $NMALL "
+                "namelist) next to it"
             )
         nmid = header["namelists"].get("nmid", {})
-        fid = self._fid(text[end + 4 :], nmid.get("fmtdat"))
+        fid = self._fid(text[end:], nmid.get("fmtdat"), sniff.path.name)
         if nmid.get("bruker", False):  # Bruker sign convention: LCModel conjugates these
             fid = fid.conj()
         points = header["namelists"].get("seqpar", {}).get("numberofpoints")
-        data = self._shape(fid, points, notes)
-        values = {
-            "ResonantNucleus": ([self.NUCLEUS], None),
-            "OriginalFile": ([sniff.path.name], None),
-        }
+        if points is None:
+            points = self._find(header, "nunfil")[0]
+        grid = [self._find(header, key)[0] for key in self.GRID]
+        data = self._shape(fid, int(points) if points else None, grid, notes)
+        values = {"ResonantNucleus": ([self.NUCLEUS], None)}
         if frequency is not None:
             values["SpectrometerFrequency"] = ([float(frequency)], frequency_field)
+        if dwell is not None:
+            values["DwellTime"] = (dwell, dwell_field)
         echo, echo_field = self._find(header, "echot")
         if echo is not None:
             values["EchoTime"] = (float(echo) * 1e-3, echo_field)
@@ -114,71 +122,78 @@ class LcmodelRawReader(Reader):
             self.SOURCE,
             dim_tags=dim_tags,
         )
-        if frequency is not None:
-            d.meta.set("SpectrometerFrequency", [float(frequency)], self.SOURCE, frequency_field)
         d.meta.set("ResonantNucleus", [self.NUCLEUS], f"assumed: {self.NUCLEUS}")
         d.meta.set("OriginalFile", [sniff.path.name], "file name")
-        if dwell is not None:
-            d.meta.set("DwellTime", dwell, self.SOURCE, dwell_field)
-        if echo is not None:
-            d.meta.set("EchoTime", float(echo) * 1e-3, f"{self.SOURCE} (ms to s)", echo_field)
         return [d]
 
     def _namelists(self, text: str) -> dict:
         return {group: dict(values) for group, values in f90nml.reads(text).todict().items()}
 
-    def _side_file(self, path: Path) -> Path | None:
-        if self._find({"namelists": self._raw(path)}, "hzpppm")[0] is not None:
+    def _side_file(self, path: Path, namelists: dict) -> Path | None:
+        """The best-ranked sibling (see _rank) stating HZPPPM or DELTAT, of equal rank the one
+        stating both, when the .RAW lacks the frequency or the dwell time."""
+        raw = {"namelists": namelists}
+        if self._find(raw, "hzpppm")[0] is not None and self._dwell(raw)[0] is not None:
             return None
+        best = None
         for candidate in sorted(path.parent.iterdir()):
             if candidate == path or not candidate.is_file():
                 continue
             if candidate.stat().st_size > self.SIDE_LIMIT:
                 continue
+            with candidate.open("rb") as file:
+                head = file.read(self.SIDE_HEAD).decode(errors="replace").upper()
+            if not any(marker in head for marker in self.SIDE_MARKERS):
+                continue
             text = candidate.read_text(errors="replace")
-            if not any(marker in text.upper() for marker in self.SIDE_MARKERS):
+            rank = self._rank(candidate, text, path)
+            if rank is None or (best is not None and rank > best[0][0]):
                 continue
-            if not self._belongs(candidate, text, path):
-                continue
-            namelists = {}
+            stated = {}
             for group in self.GROUP.finditer(text):
                 if group[1].upper() not in self.HZPPPM_GROUPS:
                     continue
                 try:
-                    namelists.update(self._namelists(group[0]))
+                    stated.update(self._namelists(f"${group[1]}{group[2]}$END"))
                 except Exception:  # not a namelist after all
                     continue
-            if self._find({"namelists": namelists}, "hzpppm")[0] is not None:
-                return candidate
-        return None
+            unstated = sum(self._find({"namelists": stated}, key)[0] is None
+                           for key in ("hzpppm", "deltat"))
+            if unstated < 2 and (best is None or (rank, unstated) < best[0]):
+                best = ((rank, unstated), candidate)
+                if best[0] == (0, 0):
+                    break
+        return best[1] if best else None
 
-    def _belongs(self, candidate: Path, text: str, path: Path) -> bool:
-        """Whether a sibling is this .RAW's side file: it has the same stem, or the stem with an
-        addition (X.RAW with X.control, X_nohdr.RAW with X.RAW), or it names the file in a FILRAW
-        (control and MakeBasis files) or FILERAW (basis files, by stem) entry, or it names
-        several other files of the folder (the basis set made of the folder's .RAW files, whose
-        field and sampling are the set's)."""
+    def _rank(self, candidate: Path, text: str, path: Path) -> int | None:
+        """How well a sibling fits as this .RAW's side file, 0 best, None for not at all: 0 the
+        same stem, 1 it names the file in a FILRAW (control and MakeBasis files) or FILERAW
+        (basis files, by stem) entry, 2 the stem with an addition (X.RAW with X.control,
+        X_nohdr.RAW with X.RAW), 3 it names several other files of the folder (the basis set
+        made of the folder's .RAW files, whose field and sampling are the set's). Another file
+        naming other .RAW files only belongs to those."""
         ours, theirs = path.stem.lower(), candidate.stem.lower()
+        if ours == theirs:
+            return 0
+        named = {Path(name.strip()).name.lower() for name in self.FILRAW.findall(text)}
+        if named and path.name.lower() not in named and ours not in named:
+            siblings = {sibling.name.lower() for sibling in path.parent.iterdir()}
+            return 3 if len(named & siblings) > 1 else None
+        if named:
+            return 1
         short, long = sorted((ours, theirs), key=len)
         if long.startswith(short) and not long[len(short):len(short) + 1].isalnum():
-            return True
-        named = {Path(name.strip()).name.lower() for name in self.FILRAW.findall(text)}
-        if path.name.lower() in named or ours in named:
-            return True
-        return len(named & {sibling.name.lower() for sibling in path.parent.iterdir()}) > 1
+            return 2
+        return None
 
     def _side_namelists(self, path: Path) -> dict:
         """Every namelist of a side file, parsed once per file version (data lines skipped)."""
         key = (path, path.stat().st_mtime_ns)
         if key not in self._side_cache:
             text = path.read_text(errors="replace")
-            groups = "\n".join(group[0] for group in self.GROUP.finditer(text))
+            groups = "\n".join(f"${g[1]}{g[2]}$END" for g in self.GROUP.finditer(text))
             self._side_cache[key] = self._namelists(groups)
         return self._side_cache[key]
-
-    def _raw(self, path: Path) -> dict:
-        text = path.read_text(errors="replace")
-        return self._namelists(text[: text.upper().rfind("$END") + 4])
 
     @staticmethod
     def _find(header: dict, key: str) -> tuple:
@@ -190,13 +205,13 @@ class LcmodelRawReader(Reader):
         return None, None
 
     def _dwell(self, header: dict) -> tuple:
-        for key, factor in self.DWELL:
+        for key in self.DWELL:
             value, field = self._find(header, key)
             if value is not None:
-                return abs(float(value)) * factor, field
+                return abs(float(value)), field
         return None, None
 
-    def _fid(self, text: str, fmtdat: str | None) -> np.ndarray:
+    def _fid(self, text: str, fmtdat: str | None, name: str) -> np.ndarray:
         match = self.FIELD.search(fmtdat or "")
         values = []
         for line in text.splitlines():
@@ -209,11 +224,26 @@ class LcmodelRawReader(Reader):
             else:
                 fields = self.NUMBER.findall(line)
             values.extend(float(f.strip().replace("D", "E").replace("d", "e")) for f in fields)
+        if len(values) % 2:
+            raise ReaderError(f"{name}: odd number of values ({len(values)}), not real/imaginary "
+                              "pairs")
         values = np.asarray(values)
         return values[0::2] + 1j * values[1::2]
 
-    def _shape(self, fid: np.ndarray, points: int | None, notes: list[str]) -> np.ndarray:
-        if points and len(fid) > points and len(fid) % points == 0:
-            notes.append(f"{len(fid) // points} FIDs of {points} points in one file")
-            return fid.reshape(-1, points).T.reshape(1, 1, 1, points, -1)
-        return fid.reshape(1, 1, 1, -1)
+    def _shape(
+        self, fid: np.ndarray, points: int | None, grid: list, notes: list[str]
+    ) -> np.ndarray:
+        """FIDs of ``points`` points on the NDCOLS x NDROWS x NDSLIC grid when it is stated and
+        holds them all, else along the fifth dimension."""
+        if not points or len(fid) <= points or len(fid) % points:
+            return fid.reshape(1, 1, 1, -1)
+        count = len(fid) // points
+        cols, rows, slices = (int(n) if n else 1 for n in grid)
+        notes.append(f"{count} FIDs of {points} points in one file")
+        if any(grid) and cols * rows * slices == count:
+            notes.append(f"laid out on the NDCOLS x NDROWS x NDSLIC grid {cols} x {rows} x "
+                         f"{slices}")
+            return fid.reshape(slices, rows, cols, points).transpose(2, 1, 0, 3)
+        if any(grid):
+            notes.append(f"NDCOLS x NDROWS x NDSLIC {cols} x {rows} x {slices} does not hold them")
+        return fid.reshape(-1, points).T.reshape(1, 1, 1, points, -1)

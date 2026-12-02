@@ -59,7 +59,12 @@ class KomaPhantomReader(Reader):
                 self.NAMES.get(k, k): np.asarray(contrast[k][()]).ravel()
                 for k in contrast if k not in "xyz" and isinstance(contrast[k], h5py.Dataset)
             }
-            motion = [self._motion(fh["motion"][k]) for k in fh["motion"]] if "motion" in fh else []
+            group = fh["motion"] if "motion" in fh else {}
+            if any(isinstance(group[k], h5py.Dataset) for k in group):
+                model = self._plain(group.attrs.get("model", "of unnamed model"))
+                raise ReaderError(f"{sniff.path.name}: motion {model} stored as datasets directly "
+                                  "in the motion group; this layout is not read")
+            motion = [self._motion(group[k]) for k in group]
         if any(len(v) != len(positions) for v in properties.values()):
             raise ReaderError(f"{sniff.path.name}: properties of unequal length")
         units = {k: self.UNITS[k] for k in properties if k in self.UNITS}

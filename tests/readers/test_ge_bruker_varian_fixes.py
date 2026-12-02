@@ -233,17 +233,17 @@ def test_lcmodel_raw_side_file_belongs_to_the_raw(tmp_path):
     raw = _raw(tmp_path / "scan.RAW")
     (tmp_path / "another.control").write_text(control.format(63.9, 1e-3, "another.RAW"))
     reader = LcmodelRawReader()
-    assert reader._side_file(raw) is None
+    assert reader._side_file(raw, {}) is None
     [d] = miox.load(raw)
     assert d.shape == (1, 1, 1, 4) and "SpectrometerFrequency" not in d.meta
     assert d.dwelltime is None
     # the control file that names the .RAW, whatever its own name
     (tmp_path / "run7.control").write_text(control.format(123.2, 5e-4, "/data/scan.RAW"))
-    assert reader._side_file(raw) == tmp_path / "run7.control"
+    assert reader._side_file(raw, {}) == tmp_path / "run7.control"
     # a file of the same stem comes with the .RAW; a stem that only starts alike does not
     (tmp_path / "scan2.control").write_text(control.format(400.0, 1e-4, "elsewhere.RAW"))
     (tmp_path / "run7.control").unlink()
-    assert reader._side_file(raw) is None
+    assert reader._side_file(raw, {}) is None
     (tmp_path / "SCAN.CONTROL").write_text(control.format(297.2, 2.5e-4, "elsewhere.RAW"))
     [d] = miox.load(raw)
     assert d.meta["SpectrometerFrequency"] == [297.2] and d.dwelltime == 2.5e-4
@@ -259,4 +259,4 @@ def test_lcmodel_raw_side_file_of_a_basis_folder(tmp_path):
         " $NMUSED\n FILRAW = 'Cr.RAW',\n $END\n $NMUSED\n FILRAW = 'NAA.RAW',\n $END\n")
     reader = LcmodelRawReader()
     for name in ("Cr", "NAA", "Ace"):
-        assert reader._side_file(tmp_path / f"{name}.RAW") == tmp_path / "set.BASIS"
+        assert reader._side_file(tmp_path / f"{name}.RAW", {}) == tmp_path / "set.BASIS"

@@ -52,8 +52,12 @@ class ProfitBasisReader(Reader):
         if points.size == 2 and points[0] > 1:
             raise ReaderError(f"{sniff.path.name}: J-resolved basis ({points[0]} indirect points)")
         names = [basis["met"]] if isinstance(basis["met"], str) else list(basis["met"])
-        fids = [basis["fid"]] if len(names) == 1 else basis["fid"]
-        fids = np.stack([np.conj(np.ravel(fid)) for fid in fids], axis=-1)
+        fid = basis["fid"]
+        if isinstance(fid, np.ndarray) and fid.ndim == 2:  # one matrix, a FID per name
+            fids = np.conj(fid if fid.shape[1] == len(names) else fid.T)
+        else:
+            fids = [fid] if len(names) == 1 else fid
+            fids = np.stack([np.conj(np.ravel(f)) for f in fids], axis=-1)
         keys = {
             "SpectrometerFrequency": ([float(basis["f0"]) / 1e6], "basis/f0"),
             "ResonantNucleus": ([self.NUCLEUS], None),

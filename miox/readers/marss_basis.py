@@ -49,10 +49,10 @@ class MarssBasisReader(Reader):
         if not isinstance(expt, dict) or "fid" not in expt:
             raise ReaderError(f"{sniff.path.name}: exptDat holds no fid")
         fid = np.conj(np.ravel(expt["fid"]))
-        keys = {
-            "SpectrometerFrequency": ([float(expt["sf"])], "exptDat/sf"),
-            "ResonantNucleus": ([self.NUCLEUS], None),
-        }
+        keys = {}
+        if "sf" in expt:
+            keys["SpectrometerFrequency"] = ([float(expt["sf"])], "exptDat/sf")
+        keys["ResonantNucleus"] = ([self.NUCLEUS], None)
         if "ppmCalib" in expt:
             keys["ReferencePPM"] = (float(expt["ppmCalib"]), "exptDat/ppmCalib")
         notes = [
