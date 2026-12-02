@@ -44,8 +44,8 @@ class YardlError(ValueError):
 # type parameters by their arguments and aliases by what they name, so that every decoder sees     #
 # primitives, records, enums, unions, vectors, arrays, maps and streams only. The schema does not  #
 # say whether a type is an enum or a flags type; a type with an explicit base whose values are all #
-# single bits is taken as flags (kept as its integer value), every other one as an enum (decoded   #
-# to its symbol, an unknown value kept as integer).                                                #
+# single bits or 0 is taken as flags (kept as its integer value in both encodings, NDJSON symbols  #
+# summed), every other one as an enum (decoded to its symbol, an unknown value kept as integer).   #
 #                                                                                                  #
 #**************************************************************************************************#
 class YardlSchema:
@@ -118,7 +118,7 @@ class YardlSchema:
         if "values" in entry:
             values = {v["value"]: v["symbol"] for v in entry["values"]}
             base = entry.get("base", "int32")
-            flags = "base" in entry and all(v > 0 and v & (v - 1) == 0 for v in values)
+            flags = "base" in entry and all(v >= 0 and v & (v - 1) == 0 for v in values)
             return {"enum": entry["name"], "base": base, "values": values, "flags": flags}
         if "type" in entry:
             return self.concrete(entry["type"], bindings)
@@ -197,7 +197,12 @@ class YardlBinary:
         if not self.raw.startswith(YardlFile.MAGIC) or len(self.raw) < 9:
             raise YardlError("no yardl binary header")
         version = struct.unpack_from("<I", self.raw, 5)[0]
-        size, pos = self.uvarint(9)
+        try:
+            size, pos = self.uvarint(9)
+        except IndexError as error:
+            raise YardlError("schema size: the stream ends early") from error
+        if pos + size > len(self.raw):
+            raise YardlError("schema: the stream ends early")
         try:
             schema = YardlSchema(json.loads(self.raw[pos : pos + size]))
         except json.JSONDecodeError as error:
@@ -209,7 +214,9 @@ class YardlBinary:
             try:
                 steps[name], pos = decode(pos)
             except (IndexError, struct.error) as error:
-                raise YardlError(f"step {name} ends past the end of the file") from error
+                raise YardlError(
+                    f"step {name} reads past the end of the file: the stream ends early"
+                ) from error
         if pos != len(self.raw):
             raise YardlError(f"{len(self.raw) - pos} bytes after the last protocol step")
         return version, schema, steps
@@ -241,7 +248,7 @@ class YardlBinary:
         window = np.frombuffer(self.raw, np.uint8, min(len(self.raw) - pos, 10 * count), pos)
         ends = np.flatnonzero(window < 0x80)[:count]
         if len(ends) < count:
-            raise YardlError("array of varints ends past the end of the file")
+            raise YardlError("array of varints: the stream ends early")
         stop = int(ends[-1]) + 1
         starts = np.concatenate(([0], ends[:-1] + 1))
         group = np.repeat(np.arange(count), ends - starts + 1)
@@ -295,6 +302,8 @@ class YardlBinary:
         if name == "string":
             def string(pos: int) -> tuple[str, int]:
                 size, pos = self.uvarint(pos)
+                if pos + size > len(raw):
+                    raise YardlError("string: the stream ends early")
                 return raw[pos : pos + size].decode("utf-8"), pos + size
             return string
         if name == "date":
@@ -352,6 +361,8 @@ class YardlBinary:
             return None
         if items in self.FIXED:
             dtype = self.FIXED[items]
+            if pos + count * dtype.itemsize > len(self.raw):
+                raise YardlError("array: the stream ends early")
             values = np.frombuffer(self.raw, dtype, count, pos).copy()
             return values, pos + count * dtype.itemsize
         if items in self.UNSIGNED:
@@ -500,9 +511,9 @@ class YardlNdjson:
             value = value or {}
             return {name: self.value(t, value.get(name)) for name, t in node["fields"]}
         if "enum" in node:
-            if node["flags"] and isinstance(value, list):
+            if node["flags"] and isinstance(value, (list, str)):
                 symbols = {s: v for v, s in node["values"].items()}
-                return sum(symbols[s] for s in value)
+                return symbols[value] if isinstance(value, str) else sum(symbols[s] for s in value)
             return value
         if "vector" in node:
             return [self.value(node["vector"]["items"], v) for v in value]

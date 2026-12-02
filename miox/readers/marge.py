@@ -232,9 +232,13 @@ class MargeReader(Reader):
             put("ScanDuration", self._number(values, "Scan Time (s)"), "Scan Time (s)",
                 "Scan Time (s)")
         if values.get("name_string"):
-            when = datetime.strptime(str(values["name_string"]), "%Y.%m.%d.%H.%M.%S.%f")
-            put("AcquisitionDateTime", when.isoformat(timespec="milliseconds"), "name_string",
-                "name_string")
+            try:
+                when = datetime.strptime(str(values["name_string"]), "%Y.%m.%d.%H.%M.%S.%f")
+            except ValueError:  # not a time stamp: the text stays in the vendor header only
+                pass
+            else:
+                put("AcquisitionDateTime", when.isoformat(timespec="milliseconds"),
+                    "name_string", "name_string")
         return meta
 
     @staticmethod

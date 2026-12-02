@@ -148,7 +148,11 @@ class IsmrmrdReader(Reader):
                 if not isinstance(group, h5py.Group):
                     continue
                 header = self.header(group)
-                if "data" in group and "xml" in group:
+                table = group.get("data")
+                readouts = isinstance(table, h5py.Dataset) and "head" in (table.dtype.names or ())
+                if "data" in group and ("xml" in group or readouts):
+                    if "xml" not in group:
+                        notes.append(f"{name}: no xml header; the acquisitions read without one")
                     spectra = (self._spectroscopy(sniff, group, header, notes)
                                if UihIsmrmrdMrs.kind(header) else None)
                     if spectra:

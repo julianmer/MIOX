@@ -46,10 +46,11 @@ from miox.yardl import YardlError, YardlFile
 # ISMRMRD layout as the MRD converters map them: absent optional values become 0, time stamps in   #
 # ns become ns // 10^6 (the converters take the ISMRMRD stamps as ms; the low 32 bits where the    #
 # layout cannot hold the value, noted), sample times in ns µs; the exact ns values, phase arrays,  #
-# channel orders and user values beyond eight are kept in the vendor header. Trajectories are      #
-# (basis, samples) per readout; a trajectory stored (samples, basis), as ismrmrd_to_mrd writes it, #
-# is recognised by its sample count and transposed. A file of the protocol "MrdNoiseCovariance"    #
-# becomes one NoiseCovariance.                                                                     #
+# channel orders, centre frequencies and user values beyond eight are kept in the vendor header;   #
+# other values the fields of the layout cannot hold refuse the file. Trajectories are (basis,      #
+# samples) per readout; a trajectory stored (samples, basis), as ismrmrd_to_mrd writes it, is      #
+# recognised by its sample count and transposed, one of another sample count left out (noted). A   #
+# file of the protocol "MrdNoiseCovariance" becomes one NoiseCovariance.                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class MrdReader(IsmrmrdReader):
@@ -235,12 +236,15 @@ class MrdReader(IsmrmrdReader):
         n = len(acquisitions)
         coils = np.array([a["data"].shape[0] for a in acquisitions], dtype=int)
         samples = np.array([a["data"].shape[1] for a in acquisitions], dtype=int)
-        data = np.zeros((n, coils.max(initial=0), samples.max(initial=0)), dtype=np.complex64)
         heads = np.zeros(n, dtype=RawData.HEADER)
+        file_name = sniff.path.name
+        self._fit(file_name, "number_of_samples", samples, heads["number_of_samples"].dtype)
+        self._fit(file_name, "active_channels", coils, heads["active_channels"].dtype)
+        data = np.zeros((n, coils.max(initial=0), samples.max(initial=0)), dtype=np.complex64)
         heads["version"] = 1
         heads["number_of_samples"] = samples
         heads["available_channels"] = heads["active_channels"] = coils
-        trajectories, swapped, beyond = [], 0, 0
+        trajectories, swapped, beyond, unmatched = [], 0, 0, 0
         columns: dict[str, list] = {name: [] for name in (
             "flags", "measurement_uid", "acquisition_time_stamp", "sample_time_us", "position",
             "read_dir", "phase_dir", "slice_dir", "patient_table_position",
@@ -249,7 +253,8 @@ class MrdReader(IsmrmrdReader):
         absent: Counter = Counter()
         extra: dict[str, list] = {"acquisition_time_stamp_ns": [], "sample_time_ns": [],
                                   "physiology_time_stamp_ns": [], "channel_order": [],
-                                  "phase": [], "user_int": [], "user_float": [], "idx_user": []}
+                                  "phase": [], "user_int": [], "user_float": [], "idx_user": [],
+                                  "acquisition_center_frequency": []}
         for i, acquisition in enumerate(acquisitions):
             head = acquisition["head"]
             data[i, : coils[i], : samples[i]] = acquisition["data"]
@@ -265,6 +270,7 @@ class MrdReader(IsmrmrdReader):
             for name in ("position", "read_dir", "phase_dir", "slice_dir"):
                 columns[name].append(head[self._camel(name)])
             columns["patient_table_position"].append(head["patientTablePosition"])
+            extra["acquisition_center_frequency"].append(head["acquisitionCenterFrequency"])
             for name, field in self.OPTIONAL.items():
                 columns[name].append(head[field] or 0)
                 absent[field] += head[field] is None
@@ -282,15 +288,21 @@ class MrdReader(IsmrmrdReader):
                                         ("idx_user", None, heads["idx"]["user"])):
                 values = head["idx"]["user"] if field is None else head[field]
                 extra[name].append(values)
+                self._fit(file_name, name.replace("idx_", "idx."), values[:8], target.dtype)
                 target[i, : min(len(values), 8)] = values[:8]
             extra["phase"].append(acquisition["phase"])
             trajectory, flipped = self._trajectory_of(acquisition["trajectory"], samples[i])
+            if trajectory.size and trajectory.shape[1] != samples[i]:
+                trajectory, flipped, unmatched = np.zeros((0, 0), np.float32), False, unmatched + 1
             trajectories.append(trajectory)
             swapped += flipped
         for name, values in columns.items():
+            self._fit(file_name, name, values, heads[name].dtype)
             heads[name] = values
         for name, values in counters.items():
-            heads["idx"][self.COUNTERS[name]] = values
+            field = self.COUNTERS[name]
+            self._fit(file_name, f"idx.{field}", values, heads["idx"][field].dtype)
+            heads["idx"][field] = values
         dims = np.array([t.shape[0] for t in trajectories], dtype=int)
         heads["trajectory_dimensions"] = dims
         trajectory = None
@@ -300,6 +312,9 @@ class MrdReader(IsmrmrdReader):
                 trajectory[i, : t.shape[1], : t.shape[0]] = t.T
         if swapped:
             notes.append(f"{swapped} trajectories stored (samples, basis), transposed")
+        if unmatched:
+            notes.append(f"{unmatched} trajectories of another sample count than their readout's "
+                         "left out")
         if (samples != samples[0]).any():
             notes.append(f"readouts of {len(set(samples.tolist()))} lengths, zero-padded")
         if (coils != coils[0]).any():
@@ -334,6 +349,18 @@ class MrdReader(IsmrmrdReader):
             return trajectory.T, True
         return trajectory, False
 
+    @staticmethod
+    def _fit(file_name: str, field: str, values: Any, dtype: np.dtype) -> None:
+        """Refuse integers the ISMRMRD layout field cannot hold rather than wrap them."""
+        if dtype.kind not in "iu" or len(values) == 0:
+            return
+        values = np.asarray(values)
+        limits = np.iinfo(dtype)
+        outside = values[(values < limits.min) | (values > limits.max)]
+        if outside.size:
+            raise ReaderError(f"{file_name}: {field} {outside.flat[0]} does not fit the "
+                              f"{dtype.name} of the ISMRMRD layout")
+
     def _acquisition_keys(
         self, meta: Meta, heads: np.ndarray, samples: np.ndarray, sample_time_ns: list,
     ) -> None:
@@ -361,6 +388,8 @@ class MrdReader(IsmrmrdReader):
             kept["channel_order"] = extra["channel_order"]
         if any(p is not None for p in extra["phase"]):
             kept["phase"] = extra["phase"]
+        if any(f is not None for f in extra["acquisition_center_frequency"]):
+            kept["acquisition_center_frequency"] = extra["acquisition_center_frequency"]
         for name in ("user_int", "user_float", "idx_user"):
             if any(len(v) > 8 for v in extra[name]):
                 kept[name] = extra[name]

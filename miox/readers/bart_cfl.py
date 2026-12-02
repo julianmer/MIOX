@@ -109,5 +109,7 @@ class BartReader(Reader):
                 raise ReaderError(f"{path.name}: big-endian rawarray not supported")
             dims = [int(v) for v in struct.unpack(f"<{ndims}Q", fh.read(8 * ndims))]
             data = np.fromfile(fh, dtype="<c8", count=data_size // 8)
+        if data.size != int(np.prod(dims)):
+            raise ReaderError(f"{path.name}: {data.size} values, {int(np.prod(dims))} expected")
         header = {"flags": flags, "element_type": element_type, "data_bytes": data_size}
         return dims, data, header

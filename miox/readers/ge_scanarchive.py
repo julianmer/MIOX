@@ -88,15 +88,18 @@ class GeScanArchiveReader(Reader):
         point_size = header.values.get("rhr_rh_point_size") or 2
         if not frames:
             raise ReaderError(f"{sniff.path.name}: no data frames in the acquisition blocks")
+        value_size = 2 if point_size == 2 else 4  # as _readouts reads the values
+        for i, frame in enumerate(frames):
+            channels, length = struct.unpack_from("<2I", frame, 32)
+            if len(frame) < self.FRAME_HEADER + channels * length * 2 * value_size:
+                raise ReaderError(
+                    f"{sniff.path.name}: frame {i} of {len(frame)} bytes cannot hold the "
+                    f"{channels} channels x {length} samples its header states"
+                )
         assignment = self._assign(packets, len(frames), notes)
         geometry = header.geometry()
         if geometry is None:
             notes.append("no slice geometry: the header does not locate the data acquisition table")
-        vendor = self._vendor(header, files, packets, frames, updates)
-        meta = header.meta()
-        meta.vendor = vendor
-        meta.fields = {key: "rdb/" + field for key, field in meta.fields.items()}
-        self._archive_keys(meta, vendor.get("header", {}))
         views = header.values.get("rhr_rh_nframes")
         if views is None:  # not every revision's field table holds it; the packets lay out
             notes.append(  # the frames, so only the flag of a slice's last view depends on it
@@ -118,6 +121,10 @@ class GeScanArchiveReader(Reader):
                 "frame_size": int(data.shape[2]), "point_size": point_size,
                 "control_packets": len(packets),
             }
+            meta = header.meta()
+            meta.vendor = self._vendor(header, files, packets, frames, updates)
+            meta.fields = {key: "rdb/" + field for key, field in meta.fields.items()}
+            self._archive_keys(meta, meta.vendor.get("header", {}))
             provenance = self.provenance(sniff, tuple(notes))
             datasets.append(
                 RawData(data, headers, meta, provenance, name, None, None, encoding, [], self.FLAGS)
