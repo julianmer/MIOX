@@ -163,14 +163,14 @@ def _compare_all(pairs: list[Path], compare=_compare) -> int:
 #**************************************************************************************************#
 #                                                                                                  #
 # Differences named: HYPER short-TE block at 35 ms (spec2nii: the SPAR's 80 ms); WaterSuppressed   #
-# on the HYPER metabolite blocks (spec2nii: none); HERCULES conditions B and C (spec2nii's         #
-# data/list swaps their pulses); HYPER water references with their echo time per index (spec2nii:  #
-# one, 80 ms); echo and repetition time of a classic DICOM in s (spec2nii: ms). Edited (MEGA)      #
-# scans: spec2nii keeps extr1 x extr2, MIOX pairs the transients; checked transient by transient,  #
-# ON being the transients the .list puts at extr2 1. The order of the datasets: MIOX gives the     #
-# scan first and the noise after, spec2nii the noise first; they are compared by name. A folder    #
-# with several SPARs that may be the scan's is passed over: MIOX keeps what they state alike,      #
-# spec2nii takes the one it is given.                                                              #
+# on the HYPER metabolite blocks and water references (spec2nii: none, or the DICOM's); HERCULES   #
+# conditions B and C (spec2nii's data/list swaps their pulses); HYPER water references with their  #
+# echo time per index (spec2nii: one, 80 ms); echo and repetition time of a classic DICOM in s     #
+# (spec2nii: ms). Edited (MEGA) scans: spec2nii keeps extr1 x extr2, MIOX pairs the transients;    #
+# checked transient by transient, ON being the transients the .list puts at extr2 1. The order of  #
+# the datasets: MIOX gives the scan first and the noise after, spec2nii the noise first; they are  #
+# compared by name. A folder with several SPARs that may be the scan's is passed over: MIOX keeps  #
+# what they state alike, spec2nii takes the one it is given.                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 def _data_lists(root: Path) -> list[Path]:
@@ -244,6 +244,8 @@ def _compare_data_list(data: Path) -> None:
                 reference = reference * 1e-3
             elif key == "WaterSuppressed" and name in ("hyper_short_te", "hyper_edited"):
                 reference = True
+            elif key == "WaterSuppressed" and name == "hyper_water_ref":
+                reference = False
             elif key == "EditPulse" and name == "hyper_edited":
                 reference = PhilipsSparSdatReader.HERCULES_EDIT_PULSES
             if isinstance(reference, float):

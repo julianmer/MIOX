@@ -100,7 +100,6 @@ class PhilipsSparSdatReader(Reader):
                 return self._hyper_ref(data, values, name, *args)
             return self._hyper(data, values, name, *args)
         tags = ("DIM_DYN",) if data.ndim == 5 else ()
-        data, tags = self.without_zero_indices(data, tags, notes)
         data, tags = self._edit_conditions(data, tags, header, sdat, notes)
         return [self._dataset(data, values, name, tags, *args)]
 
@@ -186,7 +185,7 @@ class PhilipsSparSdatReader(Reader):
     def voxel(cls, header: dict) -> np.ndarray:
         """Affine of the single voxel, or of a 10 m voxel where the SPAR selects none."""
         if header.get("volume_selection_enable") != "yes":
-            return cls.NO_VOXEL
+            return cls.NO_VOXEL.copy()
         angles = [-header["lr_angulation"], -header["ap_angulation"], header["cc_angulation"]]
         sizes = [header["lr_size"], header["ap_size"], header["cc_size"]]
         centre = [-header["lr_off_center"], -header["ap_off_center"], header["cc_off_center"]]
@@ -290,7 +289,8 @@ class PhilipsSparSdatReader(Reader):
         """The interleaved transients of an edited 1H scan (scan_id or file name with mega, gaba
         or edit; an even number of rows) as pairs (DIM_DYN) by edit condition (DIM_EDIT, ON
         first). ON is the mean of the even or of the odd rows with the lower NAA per creatine
-        peak; where the two are within EDIT_RATIO of each other the rows stay as they are."""
+        peak; where the two are within EDIT_RATIO of each other the rows stay as they are. A pair
+        with an all-zero row is left out."""
         if (tags != ("DIM_DYN",) or data.shape[-1] % 2 or header.get("nucleus") != "1H"
                 or not self.EDITED.search(f"{header.get('scan_id')} {sdat.stem}")):
             return data, tags
@@ -310,6 +310,11 @@ class PhilipsSparSdatReader(Reader):
                      f"{('even', 'odd')[on]} rows (lower NAA, which the editing pulse co-edits), "
                      f"OFF the {('odd', 'even')[on]} rows")
         pairs = np.stack((data[..., on::2], data[..., 1 - on::2]), axis=-1)
+        empty = np.all(pairs == 0, axis=(0, 1, 2, 3)).any(axis=-1)
+        if empty.any() and not empty.all():
+            notes.append(f"pairs {', '.join(map(str, np.flatnonzero(empty)))} (rows // 2) left "
+                         "out: a row of each is all zero")
+            pairs = pairs[..., ~empty, :]
         edit = ("DIM_EDIT", "edit condition (NAA per creatine of the rows)",
                 {"EditCondition": ["ON", "OFF"]})
         return pairs, (("DIM_DYN", "transient pairs (rows // 2)", None), edit)

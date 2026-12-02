@@ -68,7 +68,7 @@ class UihDicomMrs:
             spectra += found
             suffixes += found_suffixes
             if index == 0:
-                name = str(ds.SeriesDescription)
+                name = str(ds.get("SeriesDescription") or path.stem)
 
         def same(items: list) -> bool:
             return items[:-1] == items[1:]
@@ -104,11 +104,13 @@ class UihDicomMrs:
         affine = self._slice_axis(ds, self._affine(ds, 1))
         dwelltime = 1.0 / ds.SpectralWidth
         values = self.values(ds, path)
-        main = Spectrum("", self._complex(ds, self.DATA), dwelltime, affine, values)
-        water = Spectrum("", self._complex(ds, self.WATER), dwelltime, affine,
-                         values | {"WaterSuppressed": (False, None)})
-        spectra, suffixes = [main, water], ["", "_wref"]
-        if ds[self.SEQUENCE].value == "svs_mega":
+        spectra = [Spectrum("", self._complex(ds, self.DATA), dwelltime, affine, values)]
+        suffixes = [""]
+        if self.WATER in ds:
+            spectra.append(Spectrum("", self._complex(ds, self.WATER), dwelltime, affine,
+                                    values | {"WaterSuppressed": (False, None)}))
+            suffixes.append("_wref")
+        if ds.get(self.SEQUENCE) is not None and ds[self.SEQUENCE].value == "svs_mega":
             suffixes[0] = "_diff"
             off_on = np.stack([self._complex(ds, self.MEGA_OFF), self._complex(ds, self.MEGA_ON)],
                               axis=-1)
@@ -129,8 +131,11 @@ class UihDicomMrs:
         return Spectrum("", data, 1.0 / ds.SpectralWidth, affine, self.values(ds, path))
 
     def _slice_axis(self, ds: pydicom.Dataset, affine: np.ndarray) -> np.ndarray:
-        """The slice axis the way (0065,FF06) points it, the position half a voxel in along it."""
-        if float(ds[self.SLICE_SIGN].value[2]) < 0.0:
+        """The slice axis the way (0065,FF06) points it, the position half a voxel in along it;
+        without (0065,FF06) the slice axis as the orientation gives it, which is noted."""
+        if self.SLICE_SIGN not in ds:
+            self.notes.append("no (0065,FF06): the slice axis as ImageOrientationPatient gives it")
+        elif float(ds[self.SLICE_SIGN].value[2]) < 0.0:
             affine[:3, 2] *= -1
         affine[:3, 3] += affine[:3, :3] @ [0.0, 0.0, 0.5]
         return affine
@@ -147,24 +152,30 @@ class UihDicomMrs:
                                             ds.ImagePositionPatient, sizes, slices, True)
 
     def values(self, ds: pydicom.Dataset, path: Path) -> dict:
-        """Standard keys: (value, element)."""
+        """Standard keys: (value, element); the elements the file does not hold left out."""
         values = {
             "SpectrometerFrequency": ([float(ds.TransmitterFrequency)],
                                       "dicom/TransmitterFrequency"),
             "ResonantNucleus": ([str(ds.ResonantNucleus)], "dicom/ResonantNucleus"),
-            "EchoTime": (float(ds.EchoTime) * 1e-3, "dicom/EchoTime"),
-            "RepetitionTime": (float(ds.RepetitionTime) / 1e3, "dicom/RepetitionTime"),
-            "ExcitationFlipAngle": (float(ds.FlipAngle), "dicom/FlipAngle"),
-            "Manufacturer": (str(ds.Manufacturer), "dicom/Manufacturer"),
-            "ManufacturersModelName": (str(ds.ManufacturerModelName),
-                                       "dicom/ManufacturerModelName"),
-            "DeviceSerialNumber": (str(ds.DeviceSerialNumber), "dicom/DeviceSerialNumber"),
-            "SoftwareVersions": (str(ds.SoftwareVersions), "dicom/SoftwareVersions"),
-            "InstitutionName": (str(ds.InstitutionName), "dicom/InstitutionName"),
-            "InstitutionAddress": (str(ds.InstitutionAddress), "dicom/InstitutionAddress"),
-            "SequenceName": (str(ds.SequenceName), "dicom/SequenceName"),
-            "ProtocolName": (str(ds.ProtocolName), "dicom/ProtocolName"),
-            "PatientPosition": (str(ds.PatientPosition), "dicom/PatientPosition"),
+        }
+        if ds.get("EchoTime") not in (None, ""):
+            values["EchoTime"] = (float(ds.EchoTime) * 1e-3, "dicom/EchoTime")
+        if ds.get("RepetitionTime") not in (None, ""):
+            values["RepetitionTime"] = (float(ds.RepetitionTime) / 1e3, "dicom/RepetitionTime")
+        if ds.get("FlipAngle") not in (None, ""):
+            values["ExcitationFlipAngle"] = (float(ds.FlipAngle), "dicom/FlipAngle")
+        for key, keyword in (("Manufacturer", "Manufacturer"),
+                             ("ManufacturersModelName", "ManufacturerModelName"),
+                             ("DeviceSerialNumber", "DeviceSerialNumber"),
+                             ("SoftwareVersions", "SoftwareVersions"),
+                             ("InstitutionName", "InstitutionName"),
+                             ("InstitutionAddress", "InstitutionAddress"),
+                             ("SequenceName", "SequenceName"),
+                             ("ProtocolName", "ProtocolName"),
+                             ("PatientPosition", "PatientPosition")):
+            if keyword in ds:
+                values[key] = (str(ds.data_element(keyword).value), f"dicom/{keyword}")
+        values |= {
             "ConversionMethod": (f"miox {__version__}", None),
             "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
             "OriginalFile": ([path.name], None),

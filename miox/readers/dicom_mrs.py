@@ -96,8 +96,8 @@ class DicomMrsReader(Reader):
         return datasets
 
     def _one_series(self, sniff: Sniff) -> list[MRSData]:
-        """One series, read by its vendor's reader."""
-        files = self._files(sniff)
+        """One series, read by its vendor's reader, its files in the scanner's order."""
+        files = sorted(self._files(sniff), key=self._order)
         header = self.header(files[0])
         notes: list[str] = []
         vendor = self.VENDORS[sniff.vendor]()
@@ -135,19 +135,38 @@ class DicomMrsReader(Reader):
         for path in self._files(sniff):
             with open_dicom(path) as fh:
                 tags = ["SeriesInstanceUID"]
-                ds = pydicom.dcmread(fh, stop_before_pixels=True, specific_tags=tags)
+                ds = pydicom.dcmread(fh, stop_before_pixels=True, specific_tags=tags, force=True)
             series.setdefault(str(ds.get("SeriesInstanceUID", "")), []).append(path)
         return series
 
     def _files(self, sniff: Sniff) -> list[Path]:
         if not sniff.path.is_dir():
             return [sniff.path]
-        files = []
-        for path in sniff.companions:
-            with open(path, "rb") as fh:
-                if fh.read(132)[128:] == b"DICM":
-                    files.append(path)
-        return sorted(files)
+        return sorted(path for path in sniff.companions if self._dicom_file(path))
+
+    @staticmethod
+    def _dicom_file(path: Path) -> bool:
+        """DICM after the preamble, in a plain or gzipped file, or a file without the preamble
+        that pydicom reads with a SOP class."""
+        with open_dicom(path) as fh:
+            if fh.read(132)[128:] == b"DICM":
+                return True
+            fh.seek(0)
+            try:
+                ds = pydicom.dcmread(fh, stop_before_pixels=True, specific_tags=["SOPClassUID"],
+                                     force=True)
+            except Exception:  # noqa: BLE001  whatever pydicom trips over in a file of no DICOM
+                return False
+        return "SOPClassUID" in ds
+
+    @staticmethod
+    def _order(path: Path) -> tuple:
+        """(SeriesNumber, InstanceNumber, path), a missing number after every stated one."""
+        with open_dicom(path) as fh:
+            ds = pydicom.dcmread(fh, stop_before_pixels=True, force=True,
+                                 specific_tags=["SeriesNumber", "InstanceNumber"])
+        numbers = [ds.get(keyword) for keyword in ("SeriesNumber", "InstanceNumber")]
+        return tuple((0, int(n)) if n not in (None, "") else (1, 0) for n in numbers) + (path,)
 
     def header(self, path: Path) -> dict:
         """Complete header of one DICOM file: elements, CSA headers and Siemens protocol (from

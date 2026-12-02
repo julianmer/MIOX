@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -72,6 +73,7 @@ class PhilipsDataListReader(Reader):
     EXPORT = re.compile(r"_(\d+)_\d+_raw_act$", re.IGNORECASE)  # <name>_<scan>_<n>_raw_act.SPAR
     HEADER = re.compile(r"^#\s+([^:=]+?)\s*:\s*(.*)$")  # comment header line
     COUNTERS = ("chan", "aver", "dyn", "card", "echo", "loca", "extr1", "extr2")
+    OTHER_COLUMNS = ("ky", "kz", "na", "sign", "rf", "grad", "enc", "rtop", "rr")  # no counters
     TAGS = {"chan": "DIM_COIL", "aver": "DIM_DYN", "dyn": "DIM_DYN", "echo": "DIM_INDIRECT_0"}
     DICOM_SOURCE = "DICOM"
     SOURCE = "data/list"
@@ -101,7 +103,7 @@ class PhilipsDataListReader(Reader):
         aux, others = self._auxiliary(data.parent, data.stem, notes)
         if aux is None:
             values, vendor = self._alone(parsed["list_header"]), {}
-            dwelltime, affine = None, self.spar.NO_VOXEL
+            dwelltime, affine = None, self.spar.NO_VOXEL.copy()
             source = self.SOURCE
         elif aux.suffix.lower() == ".spar":
             stated = self.spar.read_spar(aux)
@@ -112,7 +114,7 @@ class PhilipsDataListReader(Reader):
             dwelltime = 1.0 / float(header["sample_frequency"])
             values["DwellTime"] = (dwelltime, "sample_frequency")
             voxel = all(field in header for field in self.VOXEL)
-            affine = self.spar.voxel(header) if voxel else self.spar.NO_VOXEL
+            affine = self.spar.voxel(header) if voxel else self.spar.NO_VOXEL.copy()
             source = self.spar.SOURCE
             vendor = {key: self.plain(value) for key, value in header.items()}
             if others:
@@ -130,6 +132,10 @@ class PhilipsDataListReader(Reader):
             vendor["auxiliary_file"] = aux.name if not others else auxiliaries
         values["OriginalFile"] = ([data.name, list_file.name] + auxiliaries, None)
         hyper = "hyper" in str(values.get("ProtocolName", ("",))[0]).lower()
+        size = data.stat().st_size
+        end = max((row["offset"] + row["size"] for row in rows), default=0)
+        if end > size:
+            raise ReaderError(f"{data.name} holds {size} bytes, the .list addresses {end}")
         blob = np.fromfile(data, dtype="<c8")
         datasets = []
         for name, array, counters in self._arrays(blob, rows):
@@ -148,7 +154,8 @@ class PhilipsDataListReader(Reader):
     def _arrays(self, blob: np.ndarray, rows: list[dict]) -> list[tuple[str, np.ndarray, dict]]:
         """One array per vector type and mix, (1, 1, 1, points, counters...) conjugated, with the
         counters kept and the values each takes; the scan's (STD) first, then the other types in
-        file order."""
+        file order. Vectors that share every counter are told apart by the first other column
+        that does, else refused."""
         groups: dict[str, dict[int, list[dict]]] = {}
         for row in rows:
             groups.setdefault(row["typ"], {}).setdefault(row["mix"], []).append(row)
@@ -157,35 +164,52 @@ class PhilipsDataListReader(Reader):
             mixes = groups[typ]
             for mix in sorted(mixes):
                 vectors = mixes[mix]
-                taken = [sorted({row[c] for row in vectors}) for c in self.COUNTERS]
+                name = typ if typ == "NOI" else f"{typ}_{mix}"
+                counters = self._counters(name, vectors)
+                taken = [sorted({row[c] for row in vectors}) for c in counters]
                 position = [{value: n for n, value in enumerate(v)} for v in taken]
                 array = np.zeros((max(row["size"] for row in vectors) // 8,)
                                  + tuple(len(v) for v in taken), np.complex64)
                 for row in vectors:
                     start, size = row["offset"] // 8, row["size"] // 8
-                    index = tuple(p[row[c]] for p, c in zip(position, self.COUNTERS, strict=True))
+                    index = tuple(p[row[c]] for p, c in zip(position, counters, strict=True))
                     array[(slice(0, size),) + index] = blob[start:start + size]
-                kept = {c: v for c, v in zip(self.COUNTERS, taken, strict=True) if len(v) > 1}
+                kept = {c: v for c, v in zip(counters, taken, strict=True) if len(v) > 1}
                 if len(kept) > 3:
                     raise ReaderError(f"{typ}_{mix}: more than three counters vary ({list(kept)}); "
                                       "NIfTI-MRS has three dimensions for them")
                 shape = (1, 1, 1, array.shape[0]) + tuple(len(v) for v in taken if len(v) > 1)
-                name = typ if typ == "NOI" else f"{typ}_{mix}"
                 arrays.append((name, array.reshape(shape).conj(), kept))
         return arrays
+
+    def _counters(self, name: str, vectors: list[dict]) -> tuple[str, ...]:
+        """COUNTERS, with the first other column that tells apart vectors sharing them all."""
+        keys = Counter(tuple(row[c] for c in self.COUNTERS) for row in vectors)
+        shared = next((key for key, n in keys.items() if n > 1), None)
+        if shared is None:
+            return self.COUNTERS
+        for column in self.OTHER_COLUMNS:
+            counters = self.COUNTERS + (column,)
+            if len({tuple(row[c] for c in counters) for row in vectors}) == len(vectors):
+                return counters
+        values = ", ".join(f"{c} {v}" for c, v in zip(self.COUNTERS, shared, strict=True))
+        raise ReaderError(f"{name}: {keys[shared]} vectors share every counter ({values}) and no "
+                          "other column tells them apart")
 
     def _parts(self, name: str, array: np.ndarray, counters: dict, values: dict,
                hyper: bool) -> list[tuple[str, np.ndarray, dict, tuple, list]]:
         """The datasets of one array: (name suffix, data, values, dimension tags, notes)."""
+        lead = ("DIM_COIL",) if "chan" in counters else ()  # a single coil is no dimension
         if hyper and name == "STD_0":
-            blocks, notes = self.spar.hyper_blocks(array, values, ("DIM_COIL",))
+            blocks, notes = self.spar.hyper_blocks(array, values, lead)
             return [(suffix.removeprefix("_"), data, block_values, tags, notes)
                     for suffix, data, block_values, tags in blocks]
         if hyper and name == "STD_1":
             n = array.shape[-1]
             times = [(self.spar.HYPER_EDITED_TE, self.spar.HYPER_SHORT_TE)[i % 2] for i in range(n)]
-            tags = ("DIM_COIL", ("DIM_USER_0", self.WATER_REFERENCES, {"EchoTime": times}))
-            references = {k: v for k, v in values.items() if k != "EchoTime"}
+            tags = lead + (("DIM_USER_0", self.WATER_REFERENCES, {"EchoTime": times}),)
+            references = dict({k: v for k, v in values.items() if k != "EchoTime"},
+                              WaterSuppressed=(False, None))
             return [("hyper_water_ref", array, references, tags, [])]
         tags, users = [], 0
         for counter in counters:
@@ -237,7 +261,7 @@ class PhilipsDataListReader(Reader):
         """Keys (value, field), dwell time, voxel and vendor header of a Philips DICOM."""
         philips = PhilipsDicomMrs()
         ds = philips.dataset(path)
-        affine, voxel_notes = philips.voxel(ds)
+        affine, voxel_notes = philips.voxel(ds, path)
         notes += voxel_notes
         values = philips.values(ds, [path.name])
         return values, philips.dwelltime(ds), affine, self.dicom.header(path)
@@ -278,13 +302,26 @@ class PhilipsDataListReader(Reader):
         """The scan's SPAR or DICOM, and the other SPARs that may as well be the scan's; none
         where the folder holds none, SPARs that disagree on frequency or dwell time, or DICOMs
         of several series. Without a SPAR in the folder, the SPARs of the scan number in the
-        folders beside it are the candidates."""
+        folders beside it are the candidates. SPARs whose frequency or dwell time cannot be read
+        are passed over."""
         spars = sorted(p for p in folder.iterdir() if self._spar(p))
         scan = self.SCAN.match(stem)
         if not spars and scan:
             spars = [p for sub in sorted(folder.parent.iterdir()) if sub.is_dir() and sub != folder
                      for p in self._entries(sub) if self._spar(p)
                      and (m := self.EXPORT.search(p.stem)) and int(m[1]) == int(scan[1])]
+        if scan:  # the scan's own SPARs, where the folder holds any, and no other
+            spars = [p for p in spars if (m := self.EXPORT.search(p.stem))
+                     and int(m[1]) == int(scan[1])] or spars
+        settings = {}
+        for p in spars:
+            try:
+                settings[p] = self._settings(p)
+            except (OSError, KeyError, TypeError, ValueError):
+                continue
+        if unread := [p.name for p in spars if p not in settings]:
+            notes.append(f"no frequency or dwell time read from {', '.join(unread)}: not taken")
+            spars = [p for p in spars if p in settings]
         spars.sort(key=lambda p: not p.stem.lower().endswith("_act"))
         dicoms = [
             p
@@ -299,8 +336,7 @@ class PhilipsDataListReader(Reader):
                          "neither frequency, dwell time, voxel nor scan parameters: the data as "
                          "acquired (pass the missing keys in given)")
             return None, []
-        settings = {self._settings(p) for p in spars}
-        if len(settings) > 1:
+        if len(set(settings.values())) > 1:
             notes.append("the SPAR files next to the data/list disagree on frequency or dwell "
                          "time, none is taken as the scan's: the data as acquired (pass the "
                          "missing keys in given)")
@@ -317,9 +353,6 @@ class PhilipsDataListReader(Reader):
                 return None, []
             return dicoms[0], []
         kind = [p for p in spars if p.stem.lower().endswith("_act")] or spars
-        if scan:
-            kind = [p for p in kind if (m := self.EXPORT.search(p.stem))
-                    and int(m[1]) == int(scan[1])] or kind
         return kind[0], kind[1:]
 
     def _alike(self, header: dict, others: list[Path]) -> dict:

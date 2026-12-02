@@ -50,6 +50,7 @@ class NiftiSidecarMrsReader(Reader):
     PACKAGES = Reader.PACKAGES + ("nibabel",)
     SOURCE = "BIDS sidecar"
     DIMS = ("dim_5", "dim_6", "dim_7")
+    DEFAULT_TAGS = ("DIM_COIL", "DIM_DYN", "DIM_INDIRECT_0")
 
     def read(self, sniff: Sniff) -> list[MRSData]:
         img = nib.load(sniff.path)
@@ -67,18 +68,24 @@ class NiftiSidecarMrsReader(Reader):
             data = np.conj(data)
             notes.append("stored as the conjugate (FSL-MRS convention); conjugated")
             values.update(self._fsl_mrs(sidecar, notes))
-        if "SpectralWidth" in sidecar:
+        if float(sidecar.get("SpectralWidth") or 0) > 0:  # 0 or less: no value
             dwelltime, field = 1 / float(sidecar["SpectralWidth"]), "sidecar/SpectralWidth"
         elif "DwellTime" in sidecar or "Dwelltime" in sidecar:
             field = "DwellTime" if "DwellTime" in sidecar else "Dwelltime"
             dwelltime, field = float(sidecar[field]), f"sidecar/{field}"
         else:
             dwelltime, field = float(img.header.get_zooms()[3]), "nifti/pixdim"
+        named = {sidecar.get(k) for k in self.DIMS}
+        free = [t for t in self.DEFAULT_TAGS if t not in named]  # NIfTI-MRS defaults first
+        users = iter(free + [f"DIM_USER_{n}" for n in range(3) if f"DIM_USER_{n}" not in named])
         tags = tuple(
-            (sidecar[k], sidecar.get(f"{k}_info"), sidecar.get(f"{k}_header"))
+            (sidecar[k], sidecar.get(f"{k}_info"), sidecar.get(f"{k}_header")) if k in sidecar
+            else next(users)
             for k in self.DIMS[: data.ndim - 4]
-            if k in sidecar
         )
+        if unnamed := [f"{k} ({t})" for k, t in zip(self.DIMS, tags, strict=False)
+                       if isinstance(t, str)]:
+            notes.append(f"{', '.join(unnamed)} not named in the sidecar")
         vendor = {
             "nifti": {k: self.plain(img.header[k]) for k in img.header.keys()},
             "sidecar": sidecar,

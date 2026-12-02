@@ -89,12 +89,16 @@ class PhilipsListRaw:
 
     def _dataset(self, blob: bytes, rows: list[dict], typ: str) -> RawData:
         groups, keys = [], []
-        for row in rows:  # the coils of one readout follow each other
+        for row in rows:  # the coils of one readout follow each other, each once
             key = tuple(row[c] for c in self.COLUMNS if c not in ("chan", "size", "offset"))
-            if not keys or keys[-1] != key:
+            if not keys or keys[-1] != key or any(r["chan"] == row["chan"] for r in groups[-1]):
                 keys.append(key)
                 groups.append([])
             groups[-1].append(row)
+        end = max(r["offset"] + r["size"] for r in rows)
+        if end > len(blob):
+            raise ReaderError(f"{self.data.name} holds {len(blob)} bytes, the .list addresses "
+                              f"{end}")
         coils = sorted({r["chan"] for r in rows})
         samples = max(r["size"] for r in rows) // 8
         data = np.zeros((len(groups), len(coils), samples), np.complex64)
@@ -102,8 +106,6 @@ class PhilipsListRaw:
         for i, group in enumerate(groups):
             for row in group:
                 count = row["size"] // 4
-                if row["offset"] + 4 * count > len(blob):
-                    raise ReaderError(f"{self.data.name}: readout beyond the end of the file")
                 values = np.frombuffer(blob, "<f4", count, row["offset"])
                 data[i, coils.index(row["chan"]), :count // 2] = values[0::2] + 1j * values[1::2]
             lengths[i] = group[0]["size"] // 8

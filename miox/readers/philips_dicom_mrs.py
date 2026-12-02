@@ -101,34 +101,35 @@ class PhilipsDicomMrs:
     def read(self, paths: list[Path]) -> list[Spectrum]:
         """The datasets of one series."""
         first = self.dataset(paths[0])
-        if self.csi(first):
-            return self._csi(first, paths[0])
         name = str(first.get("SeriesDescription") or paths[0].stem)
-        files = [self._svs(self.dataset(p) if i else first, p) for i, p in enumerate(paths)]
-        mains = [f[0] for f in files]
+        files = []
+        for i, path in enumerate(paths):
+            ds = self.dataset(path) if i else first
+            files.append(self._csi(ds, path) if self.csi(ds) else self._svs(ds, path))
         if len(files) == 1:
-            spectra = [s for s in files[0] if s is not None]
-            for spectrum, suffix in zip(spectra, ("", "_ref"), strict=False):
-                spectrum.name = name + suffix
-            return spectra
-        same = all(len({repr(x) for x in values}) == 1 for values in (
-            [m.data.shape for m in mains], [m.affine.round(9).tolist() for m in mains],
-            [m.dwelltime for m in mains]))
-        if not same:
+            for spectrum, suffix in zip(files[0], ("", "_ref"), strict=True):
+                if spectrum is not None:
+                    spectrum.name = name + suffix
+            return [s for s in files[0] if s is not None]
+        mains = [f[0] for f in files]
+        refs = [f[1] for f in files if f[1] is not None]
+        if None in mains or not self._alike(mains) or not self._alike(refs):
             spectra = []
             for index, (main, ref) in enumerate(files):
-                main.name = f"{name}_{index:03}"
-                spectra.append(main)
+                if main is not None:
+                    main.name = f"{name}_{index:03}"
+                    spectra.append(main)
                 if ref is not None:
                     ref.name = f"{name}_ref_{index:03}"
                     spectra.append(ref)
             return spectra
-        names = [p.name for p in paths]
         spectra = []
         for position, suffix in ((0, ""), (1, "_ref")):
-            if files[0][position] is None:
+            held = [(f[position], p.name) for f, p in zip(files, paths, strict=True)
+                    if f[position] is not None]
+            if not held:
                 continue
-            parts = [f[position] for f in files]
+            parts, names = [s for s, _ in held], [n for _, n in held]
             stacked = parts[0]
             if "DIM_DYN" in stacked.tags:  # frames of one file: the files follow along them
                 axis = 4 + stacked.tags.index("DIM_DYN")
@@ -138,8 +139,19 @@ class PhilipsDicomMrs:
                 stacked.tags = stacked.tags + ("DIM_DYN",)
             stacked.values = dict(stacked.values, OriginalFile=(names, None))
             stacked.name = name + suffix
+            if len(held) < len(paths):
+                stacked.notes.append("no water reference in "
+                                     f"{', '.join(p.name for p in paths if p.name not in names)}: "
+                                     "the reference stacks the files that hold one")
             spectra.append(stacked)
         return spectra
+
+    @staticmethod
+    def _alike(spectra: list[Spectrum]) -> bool:
+        """One shape, voxel and dwell time."""
+        return all(len({repr(x) for x in values}) <= 1 for values in (
+            [s.data.shape for s in spectra], [s.affine.round(9).tolist() for s in spectra],
+            [s.dwelltime for s in spectra]))
 
     @staticmethod
     def dataset(path: Path) -> pydicom.Dataset:
@@ -168,14 +180,16 @@ class PhilipsDicomMrs:
 
     # --- single voxel ----------------------------------------------------------------------------
 
-    def _svs(self, ds: pydicom.Dataset, path: Path) -> tuple[Spectrum, Spectrum | None]:
-        """The file's spectra and reference, each (1, 1, 1, points[, frames...])."""
-        affine, notes = self.voxel(ds)
+    def _svs(self, ds: pydicom.Dataset, path: Path) -> tuple[Spectrum | None, Spectrum | None]:
+        """The file's spectra and reference, each (1, 1, 1, points[, frames...]); no spectra
+        where every frame is a reference."""
+        affine, notes = self.voxel(ds, path)
         dwelltime = self.dwelltime(ds)
         if not self.enhanced(ds):
-            data = self._classic_spectrum(ds, path)
-            main = Spectrum("", data.reshape(1, 1, 1, -1).conj(), dwelltime, affine,
-                            self.values(ds, [path.name]), (), notes)
+            data = self._classic_spectrum(ds, path, notes)
+            tags = ("DIM_DYN",) if data.ndim == 2 else ()
+            main = Spectrum("", data.reshape((1, 1, 1) + data.shape).conj(), dwelltime, affine,
+                            self.values(ds, [path.name]), tags, notes)
             return main, None
         frames = int(ds.get("NumberOfFrames") or 1)
         points = int(ds.SpectroscopyAcquisitionDataColumns)
@@ -186,9 +200,11 @@ class PhilipsDicomMrs:
         data = (raw[0::2] + 1j * raw[1::2]).reshape(frames, points).conj()
         items = self._items(ds, frames)
         reference = self._reference_frames(ds, items, frames)
-        main, tags = self._frames(ds, data, items, reference, notes)
-        values = self.values(ds, [path.name])
-        spectrum = Spectrum("", main, dwelltime, affine, values, tags, notes)
+        spectrum = None
+        if not reference.all():
+            main, tags = self._frames(ds, data, items, reference, notes)
+            values = self.values(ds, [path.name])
+            spectrum = Spectrum("", main, dwelltime, affine, values, tags, notes)
         if not reference.any():
             return spectrum, None
         ref = data[reference].T.reshape(1, 1, 1, points, -1)
@@ -205,7 +221,7 @@ class PhilipsDicomMrs:
         """Water reference frames: by the per-frame flag, else the second of two frames when the
         file states a reference ((0018,9199) YES)."""
         flag = next((t for t in self.REFERENCE_FLAGS if items and t in items[0]), None)
-        if flag is not None and frames > 1:
+        if flag is not None:
             return np.array([int(item[flag].value) == 1 for item in items])
         stated = (0x0018, 0x9199) in ds and str(ds[0x0018, 0x9199].value) == "YES"
         if stated and frames == 2:
@@ -228,7 +244,9 @@ class PhilipsDicomMrs:
         main = data[~reference].T.reshape(1, 1, 1, points, -1)
         return (main[..., 0], ()) if main.shape[-1] == 1 else (main, ("DIM_DYN",))
 
-    def _classic_spectrum(self, ds: pydicom.Dataset, path: Path) -> np.ndarray:
+    def _classic_spectrum(self, ds: pydicom.Dataset, path: Path, notes: list[str]) -> np.ndarray:
+        """(points,) complex, or (points, rows) where (2005,1270) holds a whole number of
+        spectra; the first spectrum where it holds more, but not a whole number."""
         value = ds.get(self.CLASSIC_DATA)
         if value is None or not isinstance(value.value, (bytes, bytearray)):
             raise ReaderError(f"{path.name}: no spectrum in (2005,1270)")
@@ -238,11 +256,21 @@ class PhilipsDicomMrs:
                               f"{len(value.value)} bytes, less than one spectrum of {points} "
                               "complex points")
         raw = np.frombuffer(value.value, dtype="<f4")
-        return raw[0::2] + 1j * raw[1::2]
+        data = raw[0::2] + 1j * raw[1::2]
+        if data.size == points:
+            return data
+        if data.size % points == 0:
+            notes.append(f"(2005,1270) holds {data.size} complex points, {data.size // points} "
+                         f"spectra of the {points} (2005,1315) states: read as rows")
+            return data.reshape(-1, points).T
+        notes.append(f"(2005,1270) holds {data.size} complex points, (2005,1315) states "
+                     f"{points}: the first {points} read")
+        return data[:points]
 
     # --- spectroscopic imaging -------------------------------------------------------------------
 
-    def _csi(self, ds: pydicom.Dataset, path: Path) -> list[Spectrum]:
+    def _csi(self, ds: pydicom.Dataset, path: Path) -> tuple[Spectrum | None, Spectrum | None]:
+        """The file's spectra and reference grids."""
         rows = int(ds.SpectroscopyAcquisitionPhaseRows)
         columns = int(ds.SpectroscopyAcquisitionPhaseColumns)
         points, frames = int(ds.SpectroscopyAcquisitionDataColumns), int(ds.NumberOfFrames)
@@ -264,22 +292,22 @@ class PhilipsDicomMrs:
         slab = max(ds.VolumeLocalizationSequence,
                    key=lambda s: abs(np.dot(np.asarray(s.SlabOrientation, float), normal)))
         affine = self.affine(orientation, position, [spacing[0], spacing[1], slab.SlabThickness])
-        name = str(ds.get("SeriesDescription") or path.stem)
         spectra = []
-        for reference, suffix in ((False, ""), (True, "_ref")):
+        for reference in (False, True):
             selected = data[is_ref == reference]
             if not selected.size:
+                spectra.append(None)
                 continue
             grid = selected.transpose(2, 1, 3, 0)[:, :, None]  # columns, rows, 1, points, frames
             grid = grid[..., 0] if grid.shape[-1] == 1 else grid
             values = self.values(ds, [path.name], water_suppressed=not reference)
             tags = ("DIM_DYN",) if grid.ndim == 5 else ()
-            spectra.append(Spectrum(name + suffix, grid, self.dwelltime(ds), affine, values, tags))
-        return spectra
+            spectra.append(Spectrum("", grid, self.dwelltime(ds), affine, values, tags))
+        return spectra[0], spectra[1]
 
     # --- geometry --------------------------------------------------------------------------------
 
-    def voxel(self, ds: pydicom.Dataset) -> tuple[np.ndarray, list[str]]:
+    def voxel(self, ds: pydicom.Dataset, path: Path) -> tuple[np.ndarray, list[str]]:
         """The single voxel's affine, and a note where it comes from other than three slabs."""
         if not self.enhanced(ds):
             return self._classic_voxel(ds)
@@ -301,7 +329,7 @@ class PhilipsDicomMrs:
                 "spacing"]
         if str(ds.get("VolumeLocalizationTechnique", "")) == "NONE":
             return PhilipsSparSdatReader.NO_VOXEL.copy(), ["no localisation: a 10 m voxel"]
-        raise ReaderError("no localisation slabs: the voxel is not known")
+        raise ReaderError(f"{path.name}: no localisation slabs: the voxel is not known")
 
     def _classic_voxel(self, ds: pydicom.Dataset) -> tuple[np.ndarray, list[str]]:
         items = ds.get(self.CLASSIC_VOXEL)
