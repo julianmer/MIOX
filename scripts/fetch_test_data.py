@@ -16,7 +16,9 @@
 #          the MRD project's own tools, and single members of large Zenodo archives (Varian        #
 #          imaging scans) read through HTTP range requests, and zip archives (nmrglue's NMR test   #
 #          data, Spinsolve sets); NMR samples of BMRB entries, NMRPipe, SIMPSON and RS2D files;    #
-#          RNMRTK files written by nmrglue's converter from its Bruker samples.                    #
+#          RNMRTK files written by nmrglue's converter from its Bruker samples. Repositories,      #
+#          files, archives and Zenodo records write a marker (.fetched in their folder) as their   #
+#          last step; --check reports what each source holds without fetching anything.            #
 #                                                                                                  #
 ####################################################################################################
 
@@ -27,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -38,6 +41,7 @@ import time
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 
@@ -56,11 +60,18 @@ def fid_folder(target: str, member: str) -> dict[str, str]:
 #                                           DataFetcher                                            #
 #**************************************************************************************************#
 #                                                                                                  #
-# Downloads the public test data. Both sources resume: LFS objects already present and Zenodo      #
-# files of the right size are skipped.                                                             #
+# Downloads the public test data. Every source resumes, and downloads go to .part names renamed    #
+# once complete; repositories, files, archives and Zenodo records write their marker (MARKER: what #
+# was fetched) as their last step. A folder without a marker that was made before markers existed  #
+# counts as fetched when it passes the checks possible offline.                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class DataFetcher:
+    MARKER = ".fetched"  # in a source's folder: what was fetched, written as the last step
+    PENDING = ".fetching"  # the same while a fetch is under way; renamed to MARKER at its end
+    COMPLETE = "complete"
+    VERIFIED = "complete, no marker yet (checked offline; marked by the next run)"
+    MD5_LIMIT = 2_000_000_000  # bytes; larger Zenodo files from before markers: size only
     SPEC2NII_URL = "https://git.fmrib.ox.ac.uk/wclarke/spec2nii_test_data.git"
     ZENODO_SMALL_LIMIT = 5_000_000  # bytes; larger files of a Zenodo record only with --all
     TIMEOUT = 120  # seconds without data before a download is retried
@@ -416,10 +427,11 @@ class DataFetcher:
         ),
     }
     # single files: folder -> (base URL, {relative path: name or content id under the base})
-    PYNRRD = "https://raw.githubusercontent.com/mhe/pynrrd/master/nrrd/tests/data"  # MIT
+    GITHUB = "https://raw.githubusercontent.com"  # raw files at the commit named in the URL
+    PYNRRD = f"{GITHUB}/mhe/pynrrd/deff953027024a87ad5522084f5ef4a338d1ad33/nrrd/tests/data"  # MIT
     SWELLING = (  # fdf images and their ImageJ text exports, CC BY 4.0 (Beata Wereszczyńska)
-        "https://raw.githubusercontent.com/BeataWereszczynska/"
-        "Swelling_tablet_fronts_D_k_from_MRI_T2_or_img/main"
+        f"{GITHUB}/BeataWereszczynska/"
+        "Swelling_tablet_fronts_D_k_from_MRI_T2_or_img/e0da811c69f8547b3d3bfffc6ffb86eff6a93a8a"
     )
     IPFS = "https://ipfs.filebase.io/ipfs"  # gateway to ITK's test data store, Apache 2.0
     PYNRRD_FILES = (
@@ -488,7 +500,7 @@ class DataFetcher:
         "gdcmMD5DataImages.cxx": "GDCM/master/Testing/Source/Data/gdcmMD5DataImages.cxx",
     }
     CORONADO = (  # one scan of rmcoronado/IEE3773_2-2023
-        "https://raw.githubusercontent.com/rmcoronado/IEE3773_2-2023/main/"
+        f"{GITHUB}/rmcoronado/IEE3773_2-2023/63d240996e938f5b4ea79bacc8fef3238f61c4cb/"
         "4_%20Separacion%20de%20agua%20y%20grasa/data/flyback_no/DIXON_2P"
     )
     CORONADO_FILES = {  # Philips 2-point Dixon raw with the scanner's DICOM (no licence: local)
@@ -526,15 +538,20 @@ class DataFetcher:
         "generic/meas_MID836_1slice_FID22517/meas_MID836_1slice_FID22517.dat",
         "generic/meas_MID836_1slice_FID22517/ref_20220817_klk.mrd",
     )
-    M4RAW = "https://huggingface.co/datasets/mylyu/M4Raw_brain/resolve/main"  # CC BY 4.0
+    M4RAW = (  # CC BY 4.0
+        "https://huggingface.co/datasets/mylyu/M4Raw_brain/resolve/"
+        "46cb84455c0d6653b3b4afe27d56b10fbd4cd424"
+    )
     M4RAW_FILES = ("multicoil_test/2022101103_T206.h5", "H5_FORMAT.md", "LICENSE")
-    LABRAWSIN = "https://raw.githubusercontent.com/welcheb/labrawsin_env/main"  # MIT
+    LABRAWSIN = f"{GITHUB}/welcheb/labrawsin_env/e294ac8fa2ab60c51c03d141d00a5f05fe89dd4c"  # MIT
     LABRAWSIN_FILES = {  # one Philips raw/lab/sin export (coronal GRE)
         **{f"20250617_210621_COR_GRE.{s}": f"20250617_210621_COR_GRE.{s}"
            for s in ("lab", "raw", "sin")},
         "LICENSE": "LICENSE",
     }
-    GE_TO_ISMRMRD = "https://raw.githubusercontent.com/ismrmrd/ge_to_ismrmrd/master"  # NIH
+    GE_TO_ISMRMRD = (  # NIH
+        f"{GITHUB}/ismrmrd/ge_to_ismrmrd/89d71b7dbfe3b3856df9eb953aedbe9bfffd3409"
+    )
     GE_TO_ISMRMRD_FILES = {  # P-files and ScanArchives of GE's converter, public domain
         "P20480_GRE.7": "sampleData/P20480_GRE.7", "P21504_FSE.7": "sampleData/P21504_FSE.7",
         "ScanArchive_GRE.h5": "sampleData/ScanArchive_GRE.h5",
@@ -548,7 +565,7 @@ class DataFetcher:
         "PPGData_epiRT_0000000000_00_00_000": "u9wsr/download",
         "RESPData_epiRT_0000000000_00_00_000": "49xpw/download",
     }
-    TOPPE = "https://raw.githubusercontent.com/toppeMRI/toppe/main"  # MIT
+    TOPPE = f"{GITHUB}/toppeMRI/toppe/f3ae4f342058bb40d8ce87ef48cc92a122a82026"  # MIT
     TOPPE_FILES = {  # the public TOPPE files: one .mod, a module list, two entry files
         "tipdown.mod": "attic/c++/tipdown.mod",
         "modules.txt": "attic/examples/ISMRM2019_SoftwareDemo/modules.txt",
@@ -556,7 +573,7 @@ class DataFetcher:
         "toppeN.entry": "attic/examples/MRITogether2021_PulseqOnGE/EPI/toppeN.entry",
         "LICENSE": "LICENSE",
     }
-    MRD_REPOSITORY = "https://raw.githubusercontent.com/ismrmrd/mrd/main"  # MIT
+    MRD_REPOSITORY = f"{GITHUB}/ismrmrd/mrd/5ca61525e776a2b374c0350ac4a5f2fd46ccb827"  # MIT
     MRD_FILES = {  # a Pulseq file the MRD tools convert, and the licence
         "haste.seq": "test/test_data/pulseq/1.4.2/haste.seq", "LICENSE": "LICENSE",
     }
@@ -575,7 +592,9 @@ class DataFetcher:
         )
         for name in names
     } | {f"{e}/bmr{e}_3.str": f"bmr{e}/bmr{e}_3.str" for e in ("15089", "17169", "18465")}
-    YARRA = "https://raw.githubusercontent.com/yarra-framework/yarramodules-examples/master"
+    YARRA = (
+        f"{GITHUB}/yarra-framework/yarramodules-examples/49d5215b281578a28124be5c9f82b8f7942923f8"
+    )
     YARRA_FILES = {  # Yarra mode and module files (README says GPL: local test data only)
         name: name for name in (
             "BartSample/modes/BartSample.mode", "BartSample/BartSample.ymf",
@@ -584,12 +603,16 @@ class DataFetcher:
             "README.md",
         )
     }
-    PHYSIO_EXAMPLES = "https://raw.githubusercontent.com/ComputationalPsychiatry/PhysIO-Examples/main"
+    PHYSIO_EXAMPLES = (
+        f"{GITHUB}/ComputationalPsychiatry/PhysIO-Examples/ae3c9f8048c7c74050bd8f8b960f26a30c880e1f"
+    )
     PHYSIO_EXAMPLES_FILES = {  # the HCP physio log (GPL repository: local test data only)
         "Siemens_HCP/PPU3T/tfMRI_MOTOR_LR_Physio_log.txt":
             "Siemens_HCP/PPU3T/tfMRI_MOTOR_LR_Physio_log.txt",
     }
-    NIDMRESULTS = "https://raw.githubusercontent.com/incf-nidash/nidmresults-examples/master"
+    NIDMRESULTS = (
+        f"{GITHUB}/incf-nidash/nidmresults-examples/dfbcca00d59e58ba1ecee02f9788d89cd9ecb243"
+    )
     NIDMRESULTS_FILES = {  # two SPM analyses (SPM.mat) with their NIDM-Results ground truth
         name: name for name in (  # (no licence: local test data only)
             "README.md", "spm_default/SPM.mat", "spm_default/batch.m", "spm_default/config.json",
@@ -687,6 +710,7 @@ class DataFetcher:
                 f"{STRAWBERRY}/qmaps/sb_href/s0_t2star_2par_s01d01_href_intmaskautoset.MAT",
         }),
     }
+    RNMRTK_SOURCES = ("bruker_1d", "bruker_2d")  # nmrglue samples converted to RNMRTK
     MRD_PYTHON = "mrd-python==2.2.1"  # the MRD project's tools (MIT), run through uv only here
     MRD_CONVERSIONS = {  # MRD stream: ISMRMRD file it is converted from (ismrmrd_to_mrd)
         "generic_gre.mrd": "gadgetron/generic/meas_MID01095_FID40115/meas_MID01095_FID40115.mrd",
@@ -733,35 +757,56 @@ class DataFetcher:
         socket.setdefaulttimeout(self.TIMEOUT)
 
     def run(self) -> None:
-        """Every source; one that fails (network, server) is reported and the others go on."""
+        """Every source; one that fails (network, server, a file missing there) is reported, the
+        others go on, and the exit status is non-zero at the end."""
         self.dest.mkdir(parents=True, exist_ok=True)
         self.failed: list[str] = []
-        self._step("spec2nii", self.spec2nii, self.dest / "spec2nii_test_data")
+        for name, fetch, _, args in self.sources():
+            self._step(name, fetch, *args)
+        if self.failed:
+            sys.exit("not fetched (rerun later): " + ", ".join(self.failed))
+
+    def check(self) -> int:
+        """What every source holds, without fetching or writing anything; 1 when a run would
+        fetch something."""
+        needed = []
+        for name, _, status, args in self.sources():
+            fetch, state = status(*args)
+            print(f"{name}: {state}")
+            if fetch:
+                needed.append(name)
+        print("to fetch: " + ", ".join(needed) if needed else "nothing to fetch")
+        return 1 if needed else 0
+
+    def sources(self) -> Iterator[tuple[str, Callable, Callable, tuple]]:
+        """Every source as (name, fetch, status, the arguments of both)."""
+        yield "spec2nii", self.spec2nii, self.spec2nii_status, (self.dest / "spec2nii_test_data",)
         for name, (record, keys) in self.ZENODO.items():
             more = self.ZENODO_ALL.get(name, ()) if self.everything else ()
-            self._step(name, self.zenodo, self.dest / name, record,
-                       None if keys is None else keys + more)
+            yield name, self.zenodo, self.zenodo_status, (
+                self.dest / name, record, None if keys is None else keys + more)
         for name, (url, paths) in self.REPOSITORIES.items():
-            self._step(name, self.repository, self.dest / name, url, paths)
-        groups = (self.FILES, self.FILES_ALL) if self.everything else (self.FILES,)
-        for group in groups:
-            for name, (base, files) in group.items():
-                self._step(name, self.files, self.dest / name, base, files)
+            yield name, self.repository, self.repository_status, (self.dest / name, url, paths)
+        files: dict[str, dict[str, str]] = {}  # folder: {relative path: URL}
+        for group in (self.FILES, self.FILES_ALL) if self.everything else (self.FILES,):
+            for name, (base, names) in group.items():
+                files[name] = files.get(name, {}) | {p: f"{base}/{n}" for p, n in names.items()}
+        for name, urls in files.items():
+            yield name, self.files, self.files_status, (self.dest / name, urls)
         for name, url in self.ARCHIVES.items():
-            self._step(name, self.archive, self.dest / name, url)
-        self._step("nema_wg16", self.nema, self.dest / "nema_wg16")
+            yield name, self.archive, self.archive_status, (self.dest / name, url)
+        yield "nema_wg16", self.nema, self.nema_status, (self.dest / "nema_wg16",)
         groups = (self.ZIP_MEMBERS, self.ZIP_MEMBERS_ALL) if self.everything else (
             self.ZIP_MEMBERS,)
         for group in groups:
             for name, (record, archive, members) in group.items():
                 url = f"https://zenodo.org/api/records/{record}/files/{archive}/content"
-                self._step(name, self.zip_members, self.dest / name, url, members)
+                yield name, self.zip_members, self.zip_members_status, (
+                    self.dest / name, url, members)
         for name, (url, members) in self.URL_ZIP_MEMBERS.items():
-            self._step(name, self.zip_members, self.dest / name, url, members)
-        self._step("mrd", self.mrd, self.dest / "mrd")
-        self._step("rnmrtk", self.rnmrtk, self.dest / "rnmrtk")
-        if self.failed:
-            sys.exit("not fetched (rerun later): " + ", ".join(self.failed))
+            yield name, self.zip_members, self.zip_members_status, (self.dest / name, url, members)
+        yield "mrd", self.mrd, self.mrd_status, (self.dest / "mrd",)
+        yield "rnmrtk", self.rnmrtk, self.rnmrtk_status, (self.dest / "rnmrtk",)
 
     def _step(self, name: str, fetch, *args) -> None:
         try:
@@ -770,40 +815,175 @@ class DataFetcher:
             print(f"{name}: failed ({e})")
             self.failed.append(name)
 
+    def marker(self, dest: Path, name: str | None = None) -> dict | None:
+        """The record in ``dest`` (the marker, or the file ``name``); None when there is none."""
+        try:
+            return json.loads((dest / (name or self.MARKER)).read_text())
+        except (OSError, ValueError):
+            return None
+
+    def progress(self, dest: Path) -> dict:
+        """What ``dest`` holds by its records: an unfinished fetch's record before the marker."""
+        return self.marker(dest, self.PENDING) or self.marker(dest) or {}
+
+    def unmarked(self, dest: Path) -> bool:
+        """A folder made before markers existed: it holds neither record."""
+        return dest.is_dir() and not any((dest / n).exists() for n in (self.MARKER, self.PENDING))
+
+    def mark(self, dest: Path, record: dict, complete: bool = False) -> None:
+        """Writes ``record`` as the record of an unfinished fetch (a marker from before is
+        removed); with ``complete`` it becomes the marker, the last step of every source."""
+        dest.mkdir(parents=True, exist_ok=True)
+        partial = dest / (self.PENDING + ".part")
+        partial.write_text(json.dumps(record, indent=1) + "\n")
+        partial.replace(dest / self.PENDING)
+        if complete:
+            (dest / self.PENDING).replace(dest / self.MARKER)
+        else:
+            (dest / self.MARKER).unlink(missing_ok=True)
+
+    @staticmethod
+    def git(dest: Path, *args: str) -> str | None:
+        """The output of a read-only git command in the clone ``dest`` itself (None when it fails
+        or ``dest`` is no clone); it writes no index refresh."""
+        if not (dest / ".git").is_dir():
+            return None
+        result = subprocess.run(["git", "--no-optional-locks", "--git-dir=.git", *args],
+                                cwd=dest, capture_output=True, text=True)
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    def clone_state(self, dest: Path) -> str | None:
+        """What keeps the clone in ``dest`` from having its pinned commit checked out; None when
+        nothing does."""
+        if not dest.exists():
+            return "missing"
+        head = self.git(dest, "rev-parse", "--verify", "--quiet", "HEAD")
+        if head is None:
+            return "incomplete (nothing checked out)"
+        pin = self.COMMITS.get(dest.name, "HEAD")
+        if pin not in ("HEAD", head):
+            return f"stale pin (at {head[:12]}, pinned {pin[:12]})"
+        return None
+
+    def changed(self, dest: Path) -> bool:
+        """Whether tracked files of the clone in ``dest`` differ from its HEAD in content (file
+        modes aside, which copies of the data need not keep)."""
+        status = self.git(dest, "-c", "core.fileMode=false", "status", "--porcelain=v2",
+                          "--untracked-files=no")
+        entries = [line.split(" ") for line in (status or "").splitlines()]
+        return any(e[0] != "1" or e[1][1] != "." or e[6] != e[7] for e in entries)
+
+    def checkout_problem(self, dest: Path, patterns: list[str] | None) -> str | None:
+        """What keeps a clone from before markers from counting as fetched: changes to tracked
+        files, or sparse-checkout patterns other than ``patterns`` (None: the whole tree)."""
+        if self.changed(dest):
+            return "local changes"
+        listed = self.git(dest, "sparse-checkout", "list")
+        if (None if listed is None else listed.splitlines()) != patterns:
+            return "other sparse-checkout patterns"
+        return None
+
     def clone(self, dest: Path, url: str, options: tuple[str, ...] = (), env=None) -> None:
         """Fetches the one commit of a repository the records were made from (COMMITS; the head
-        of a repository not listed there) without checking it out."""
+        of a repository not listed there) without checking it out, into a new clone or an
+        existing one; a clone with changes to tracked files is left as it is."""
+        if self.changed(dest):
+            raise OSError(f"{dest.name} has local changes; left as it is")
         commit = self.COMMITS.get(dest.name, "HEAD")
         dest.mkdir(parents=True, exist_ok=True)
-        for command in (["init", "--quiet"], ["remote", "add", "origin", url],
+        for command in (["init", "--quiet"], ["config", "remote.origin.url", url],
                         ["fetch", "--quiet", "--depth", "1", *options, "origin", commit]):
             subprocess.run(["git", *command], cwd=dest, check=True, env=env)
 
+    def repository_status(self, dest: Path, url: str, paths: list[str] | None) -> tuple[bool, str]:
+        """Whether ``repository`` would fetch, and why."""
+        state = self.clone_state(dest)
+        if state is not None:
+            return True, state
+        record = {"url": url, "commit": self.COMMITS.get(dest.name, "HEAD"), "paths": paths}
+        if self.marker(dest) == record:
+            return False, self.COMPLETE
+        if not self.unmarked(dest):
+            return True, "incomplete (marked for another URL or paths, or the last fetch failed)"
+        problem = self.checkout_problem(dest, paths)
+        zips = [] if paths is None else [z for z in dest.rglob("*.zip")
+                                         if ".git" not in z.relative_to(dest).parts]
+        if problem is None and not all(z.with_suffix("").is_dir() for z in zips):
+            problem = "a zip not unpacked"
+        return (True, f"no marker; {problem}") if problem else (False, self.VERIFIED)
+
     def repository(self, dest: Path, url: str, paths: list[str] | None) -> None:
-        """Shallow clone; with ``paths`` only those are checked out (an existing sparse clone gets
-        the current list of paths)."""
-        if (dest / ".git").is_dir():
-            if paths is not None:
-                subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *paths], cwd=dest,
-                               check=True)
+        """Shallow clone of the pinned commit; with ``paths`` only those are checked out and the
+        zips among them unpacked. A clone left unfinished, at another commit or with other
+        paths is fetched again in place."""
+        fetch, state = self.repository_status(dest, url, paths)
+        record = {"url": url, "commit": self.COMMITS.get(dest.name, "HEAD"), "paths": paths}
+        if not fetch:
+            if state == self.VERIFIED:
+                self.mark(dest, record, complete=True)
             print(f"{dest.name} already present")
             return
+        self.mark(dest, record)
         self.clone(dest, url, () if paths is None else ("--filter=blob:none",))
-        if paths is not None:
-            subprocess.run(["git", "sparse-checkout", "set", "--no-cone", *paths], cwd=dest,
-                           check=True)
+        sparse = ["disable"] if paths is None else ["set", "--no-cone", *paths]
+        subprocess.run(["git", "sparse-checkout", *sparse], cwd=dest, check=True)
         subprocess.run(["git", "checkout", "--quiet", "FETCH_HEAD"], cwd=dest, check=True)
-        if paths is None:
-            return
-        for archive in dest.rglob("*.zip"):
-            shutil.unpack_archive(archive, archive.with_suffix(""))
+        if paths is not None:
+            for archive in sorted(dest.rglob("*.zip")):
+                self.unpack(archive, again=True)
+        self.mark(dest, record, complete=True)
 
-    def files(self, dest: Path, base: str, files: dict[str, str]) -> None:
-        """Download single files, skipping those present; gateways are retried with a pause."""
-        for relative, name in files.items():
-            url, target = f"{base}/{name}", dest / relative
-            if target.is_file():
-                continue
+    @staticmethod
+    def unpack(archive: Path, again: bool) -> None:
+        """Unpacks a zip into the folder of its stem beside it, through a .part folder so that a
+        cut unpacking leaves nothing under that name; an unpacked folder is kept unless
+        ``again``."""
+        folder = archive.with_suffix("")
+        if folder.is_dir() and not again:
+            return
+        partial = folder.with_name(folder.name + ".part")
+        shutil.rmtree(partial, ignore_errors=True)
+        shutil.unpack_archive(archive, partial)
+        if folder.is_dir():
+            shutil.rmtree(folder)
+        partial.rename(folder)
+
+    def files_todo(self, dest: Path, urls: dict[str, str]) -> list[str]:
+        """The paths of ``urls`` not yet fetched from their URL; in a folder from before markers
+        a non-empty file counts as fetched."""
+        if self.unmarked(dest):
+            return [p for p in urls if not (dest / p).is_file() or not (dest / p).stat().st_size]
+        known = self.progress(dest).get("files", {})
+        return [p for p, url in urls.items() if known.get(p) != url or not (dest / p).is_file()]
+
+    def files_status(self, dest: Path, urls: dict[str, str]) -> tuple[bool, str]:
+        """Whether ``files`` would fetch, and why."""
+        if not dest.exists():
+            return True, "missing"
+        todo = self.files_todo(dest, urls)
+        if todo:
+            more = ", ..." if len(todo) > 3 else ""
+            return True, f"{len(todo)} of {len(urls)} files to fetch ({', '.join(todo[:3])}{more})"
+        if self.unmarked(dest):
+            return False, self.VERIFIED
+        if (dest / self.MARKER).exists():
+            return False, self.COMPLETE
+        return False, "every file fetched; the next run writes the marker"
+
+    def files(self, dest: Path, urls: dict[str, str]) -> None:
+        """Download single files (relative path: URL) to .part names, renamed once complete,
+        skipping those already fetched from the same URL; gateways are retried with a pause."""
+        todo = self.files_todo(dest, urls)
+        fetched = {} if self.unmarked(dest) else dict(self.progress(dest).get("files", {}))
+        fetched |= {p: url for p, url in urls.items() if p not in todo}
+        if not todo:
+            if self.marker(dest) != {"files": fetched}:
+                self.mark(dest, {"files": fetched}, complete=True)
+            print(f"{dest.name}: {len(urls)} files")
+            return
+        self.mark(dest, {"files": fetched})
+        for relative in todo:
+            url, target = urls[relative], dest / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(target.name + ".part")
             for attempt in range(1, self.retries + 1):
@@ -816,18 +996,48 @@ class DataFetcher:
                     print(f"  failed ({e}), attempt {attempt}/{self.retries}")
                     time.sleep(min(10 * attempt, 60))
             else:
-                sys.exit(f"could not fetch {url}")
+                raise OSError(f"could not fetch {url}")
+            fetched[relative] = url
+            self.mark(dest, {"files": fetched})
             time.sleep(0.5)  # the gateways rate-limit bursts
-        print(f"{dest.name}: {len(files)} files")
+        self.mark(dest, {"files": fetched}, complete=True)
+        print(f"{dest.name}: {len(urls)} files")
+
+    def archive_done(self, dest: Path, urls: list[str]) -> list[str]:
+        """The archives of ``urls`` already unpacked into ``dest``: all of them for a non-empty
+        folder from before markers."""
+        if self.unmarked(dest):
+            return list(urls) if any(dest.iterdir()) else []
+        return [url for url in self.progress(dest).get("urls", []) if url in urls]
+
+    def archive_status(self, dest: Path, urls: str | tuple[str, ...]) -> tuple[bool, str]:
+        """Whether ``archive`` would fetch, and why."""
+        urls = [urls] if isinstance(urls, str) else list(urls)
+        if not dest.exists():
+            return True, "missing"
+        todo = len(urls) - len(self.archive_done(dest, urls))
+        if todo:
+            return True, f"{todo} of {len(urls)} archives to fetch"
+        if self.unmarked(dest):
+            return False, self.VERIFIED
+        if (dest / self.MARKER).exists():
+            return False, self.COMPLETE
+        return False, "every archive unpacked; the next run writes the marker"
 
     def archive(self, dest: Path, urls: str | tuple[str, ...]) -> None:
         """Download one or more archives (zip, or .tar.gz by URL) and unpack them into ``dest``,
-        once."""
-        if dest.is_dir() and any(dest.iterdir()):
+        once each."""
+        urls = [urls] if isinstance(urls, str) else list(urls)
+        done = self.archive_done(dest, urls)
+        if len(done) == len(urls):
+            if not (dest / self.MARKER).exists():
+                self.mark(dest, {"urls": done}, complete=True)
             print(f"{dest.name} already present")
             return
-        dest.mkdir(parents=True, exist_ok=True)
-        for url in (urls,) if isinstance(urls, str) else urls:
+        self.mark(dest, {"urls": done})
+        for url in urls:
+            if url in done:
+                continue
             partial = dest.with_name(dest.name + ".archive.part")
             print(f"downloading {url}")
             if "cancerimagingarchive.net" in url:
@@ -838,7 +1048,17 @@ class DataFetcher:
                 socket.setdefaulttimeout(self.TIMEOUT)
             shutil.unpack_archive(partial, dest, "gztar" if ".tar.gz" in url else "zip")
             partial.unlink()
+            done.append(url)
+            self.mark(dest, {"urls": done})
+        self.mark(dest, {"urls": done}, complete=True)
         print(f"{dest.name} unpacked")
+
+    def rnmrtk_status(self, dest: Path) -> tuple[bool, str]:
+        """Whether ``rnmrtk`` would write files, and how many."""
+        missing = [n for n in self.RNMRTK_SOURCES if not (dest / f"{n}.sec").is_file()]
+        if missing:
+            return True, f"{len(missing)} of {len(self.RNMRTK_SOURCES)} files to write"
+        return False, self.COMPLETE
 
     def rnmrtk(self, dest: Path) -> None:
         """RNMRTK files (.sec + .par) written by nmrglue's converter from nmrglue's Bruker
@@ -846,7 +1066,7 @@ class DataFetcher:
         import nmrglue as ng
 
         dest.mkdir(parents=True, exist_ok=True)
-        for name in ("bruker_1d", "bruker_2d"):
+        for name in self.RNMRTK_SOURCES:
             target = dest / f"{name}.sec"
             if target.is_file():
                 continue
@@ -856,14 +1076,8 @@ class DataFetcher:
             ng.rnmrtk.write(str(target), *converter.to_rnmrtk(), overwrite=True)
         print(f"RNMRTK conversions in {dest}")
 
-    def mrd(self, dest: Path) -> None:
-        """MRD files written by the MRD project's tools: conversions of fetched ISMRMRD files,
-        a phantom (noise scans, trajectories) with its reconstruction, a Pulseq file, NDJSON
-        copies and a noise covariance; files already present are skipped. The tools write
-        groups in set order, which varies with Python's string hashing: a fixed hash seed makes
-        every run write the same file."""
-        python = ["uv", "run", "--no-project", "--quiet", "--with", self.MRD_PYTHON, "python"]
-        env = dict(os.environ, PYTHONHASHSEED="0")
+    def mrd_jobs(self, dest: Path) -> list[tuple[str, list[str], Path | None]]:
+        """The MRD files to write: (name, arguments of the MRD tools, the file it is made from)."""
         jobs = [
             (name, ["-m", "mrd.tools.ismrmrd_to_mrd", "-d", str(self.dest / source), "-o"],
              self.dest / source)
@@ -885,8 +1099,26 @@ class DataFetcher:
         ]
         jobs.append(("simple_gre_noise_covariance.mrd",
                      ["-c", self.MRD_NOISE, str(dest / "simple_gre.mrd")], dest / "simple_gre.mrd"))
+        return jobs
+
+    def mrd_status(self, dest: Path) -> tuple[bool, str]:
+        """Whether ``mrd`` would write files, and how many."""
+        jobs = self.mrd_jobs(dest)
+        missing = [name for name, _, _ in jobs if not (dest / name).is_file()]
+        if missing:
+            return True, f"{len(missing)} of {len(jobs)} files to write"
+        return False, self.COMPLETE
+
+    def mrd(self, dest: Path) -> None:
+        """MRD files written by the MRD project's tools: conversions of fetched ISMRMRD files,
+        a phantom (noise scans, trajectories) with its reconstruction, a Pulseq file, NDJSON
+        copies and a noise covariance; files already present are skipped. The tools write
+        groups in set order, which varies with Python's string hashing: a fixed hash seed makes
+        every run write the same file."""
+        python = ["uv", "run", "--no-project", "--quiet", "--with", self.MRD_PYTHON, "python"]
+        env = dict(os.environ, PYTHONHASHSEED="0")
         dest.mkdir(parents=True, exist_ok=True)
-        for name, args, source in jobs:
+        for name, args, source in self.mrd_jobs(dest):
             target = dest / name
             if target.is_file():
                 continue
@@ -898,6 +1130,13 @@ class DataFetcher:
             subprocess.run(python + args + [str(partial)], check=True, env=env)
             partial.replace(target)
         print(f"MRD streams in {dest}")
+
+    def zip_members_status(self, dest: Path, url: str, members: dict[str, str]) -> tuple[bool, str]:
+        """Whether ``zip_members`` would extract members, and how many."""
+        missing = [t for t in members if not (dest / t).is_file()]
+        if missing:
+            return True, f"{len(missing)} of {len(members)} members to extract"
+        return False, self.COMPLETE
 
     def zip_members(self, dest: Path, url: str, members: dict[str, str]) -> None:
         """Extract single members of a zip archive without downloading the archive: the central
@@ -917,38 +1156,117 @@ class DataFetcher:
                 partial.replace(path)
         print(f"{dest.name}: {len(members)} files")
 
-    def nema(self, dest: Path) -> None:
-        """Download the selected files of the NEMA FTP folders, skipping those already present."""
+    def nema_local(self, dest: Path) -> dict[str, str]:
+        """The selected NEMA files present in ``dest`` and not empty, by their URLs."""
+        urls = {}
         for folder, prefix in self.NEMA_FILES.items():
-            target = dest / urllib.parse.unquote(folder)
-            target.mkdir(parents=True, exist_ok=True)
+            local = urllib.parse.unquote(folder)
+            for path in sorted((dest / local).glob(f"{prefix or ''}*")):
+                if path.is_file() and path.stat().st_size and not path.name.startswith(".") \
+                        and path.suffix != ".part":
+                    urls[f"{local}/{path.name}"] = f"{self.NEMA}/{folder}/{path.name}"
+        return urls
+
+    def nema_status(self, dest: Path) -> tuple[bool, str]:
+        """Whether ``nema`` would fetch, and why."""
+        if not dest.exists():
+            return True, "missing"
+        marker = self.marker(dest)
+        if marker is not None and self.nema_covers(marker["files"]) \
+                and all((dest / p).is_file() for p in marker["files"]):
+            return False, self.COMPLETE
+        if not self.unmarked(dest):
+            return True, "incomplete (another folder selected, or the last fetch failed)"
+        if self.nema_covers(self.nema_local(dest)):
+            return False, self.VERIFIED
+        return True, "no marker; a folder holds no file"
+
+    def nema_covers(self, paths) -> bool:
+        """Whether ``paths`` hold a file of every selected NEMA folder."""
+        return all(any(p.startswith(urllib.parse.unquote(f) + "/") for p in paths)
+                   for f in self.NEMA_FILES)
+
+    def nema(self, dest: Path) -> None:
+        """Download the selected files of the NEMA FTP folders (once: the marker lists them),
+        skipping those already present."""
+        fetch, state = self.nema_status(dest)
+        if not fetch:
+            if state == self.VERIFIED:
+                self.mark(dest, {"files": self.nema_local(dest)}, complete=True)
+            print(f"{dest.name} already present")
+            return
+        urls = {}
+        for folder, prefix in self.NEMA_FILES.items():
             with urllib.request.urlopen(f"{self.NEMA}/{folder}/") as resp:
                 names = [line.split()[-1] for line in resp.read().decode().splitlines() if line]
-            for name in names:
-                if (prefix and not name.startswith(prefix)) or (target / name).is_file():
-                    continue
-                print(f"downloading {folder}/{name}")
-                urllib.request.urlretrieve(f"{self.NEMA}/{folder}/{name}", target / name)
+            local = urllib.parse.unquote(folder)
+            urls |= {f"{local}/{name}": f"{self.NEMA}/{folder}/{name}" for name in names
+                     if not prefix or name.startswith(prefix)}
+        self.files(dest, urls)
         print(f"NEMA spectroscopy DICOM in {dest}")
+
+    def spec2nii_subset(self, dest: Path) -> list[str] | None:
+        """The sparse-checkout patterns of the subset; None for the whole tree: with --all, or
+        when a clone has the whole tree checked out already."""
+        whole = self.git(dest, "rev-parse", "--verify", "--quiet", "HEAD") is not None \
+            and self.git(dest, "sparse-checkout", "list") is None
+        return None if self.everything or whole else [f"/{p}" for p in self.SUBSET]
+
+    def spec2nii_status(self, dest: Path) -> tuple[bool, str]:
+        """Whether ``spec2nii`` would fetch, and why."""
+        state = self.clone_state(dest)
+        if state is not None:
+            return True, state
+        subset = self.spec2nii_subset(dest)
+        marker = self.marker(dest) or {}
+        if marker.get("commit") == self.COMMITS.get(dest.name, "HEAD") \
+                and marker.get("subset", ()) in (None, subset):
+            return False, self.COMPLETE
+        if not self.unmarked(dest):
+            return True, "incomplete (another subset, or the last fetch did not finish)"
+        problem = self.checkout_problem(dest, subset)
+        if problem is None and self.lfs_pointers(dest):
+            problem = "LFS objects not pulled"
+        return (True, f"no marker; {problem}") if problem else (False, self.VERIFIED)
+
+    def lfs_pointers(self, dest: Path) -> bool:
+        """Whether a checked-out file of the clone in ``dest`` is still an LFS pointer (read from
+        the files: git-lfs itself writes into .git)."""
+        for name in (self.git(dest, "ls-files", "-z") or "").split("\0"):
+            path = dest / name
+            if name and path.is_file() and path.stat().st_size < 1024 \
+                    and path.read_bytes().startswith(b"version https://git-lfs"):
+                return True
+        return False
 
     def spec2nii(self, dest: Path) -> None:
         """Clone the LFS pointers once, then pull the objects, waiting out the rate limit. A
         fresh clone of the subset checks out the subset's files only, so that no file is left
-        as a pointer; with --all the whole tree is checked out."""
+        as a pointer; with --all (or a clone that has it already) the whole tree is checked
+        out."""
+        fetch, state = self.spec2nii_status(dest)
+        subset = self.spec2nii_subset(dest)
+        record = {"url": self.SPEC2NII_URL, "commit": self.COMMITS.get(dest.name, "HEAD"),
+                  "subset": subset}
+        if not fetch:
+            if state == self.VERIFIED:
+                self.mark(dest, record, complete=True)
+            print(f"spec2nii test data already present in {dest}")
+            return
         env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
-        if not (dest / ".git").is_dir():
+        sparse = ["git", "sparse-checkout"] + (
+            ["disable"] if subset is None else ["set", "--no-cone", *subset])
+        self.mark(dest, record)
+        if self.clone_state(dest) is not None:
             print(f"cloning {self.SPEC2NII_URL} (pointers only)")
             self.clone(dest, self.SPEC2NII_URL, env=env)
-            if not self.everything:
-                subprocess.run(["git", "sparse-checkout", "set", "--no-cone"]
-                               + [f"/{pattern}" for pattern in self.SUBSET],
-                               cwd=dest, check=True, env=env)
+            if subset is not None:
+                subprocess.run(sparse, cwd=dest, check=True, env=env)
             subprocess.run(["git", "checkout", "--quiet", "FETCH_HEAD"], cwd=dest, check=True,
                            env=env)
-        if self.everything:
-            subprocess.run(["git", "sparse-checkout", "disable"], cwd=dest, check=True, env=env)
+        subprocess.run(sparse, cwd=dest, check=True, env=env)
         cmd = ["git", "lfs", "pull"]
-        if not self.everything:
+        if subset is not None:
             cmd += ["--include", ",".join(self.SUBSET)]
         for attempt in range(1, self.retries + 1):
             print(f"git lfs pull (attempt {attempt}/{self.retries})")
@@ -958,31 +1276,89 @@ class DataFetcher:
             print(f"LFS pull failed (rate limit?), waiting {pause}s")
             time.sleep(pause)
         else:
-            sys.exit("LFS pull kept failing; rerun later, downloads resume where they stopped")
+            raise OSError("LFS pull kept failing; rerun later, downloads resume where they stopped")
         left = subprocess.run(
             ["git", "lfs", "ls-files"], cwd=dest, capture_output=True, text=True
         ).stdout.count(" - ")
+        self.mark(dest, record, complete=True)
         print(f"spec2nii test data in {dest}; {left} objects still pointers")
+
+    @staticmethod
+    def matches(path: Path, stated: dict, checksum: bool) -> bool:
+        """``path`` has the ``stated`` size and, with ``checksum``, the stated checksum (in
+        Zenodo's form, algorithm:digest)."""
+        if path.stat().st_size != stated["size"]:
+            return False
+        if not checksum:
+            return True
+        algorithm, _, digest = stated["checksum"].partition(":")
+        with open(path, "rb") as f:
+            return hashlib.file_digest(f, algorithm).hexdigest() == digest
+
+    def zenodo_status(self, dest: Path, record: str, keys: tuple[str, ...] | None
+                      ) -> tuple[bool, str]:
+        """Whether ``zenodo`` would fetch, and why; a folder from before markers can only be
+        compared with the record online, which the next run does (metadata only)."""
+        if not dest.exists():
+            return True, "missing"
+        marker = self.marker(dest) or {}
+        files = marker.get("files", {})
+        wanted = all(k in files for k in keys) if keys is not None else (
+            marker.get("all") or not self.everything)
+        present = all((dest / k).is_file() and (dest / k).stat().st_size == f["size"]
+                      and (not k.endswith(".zip") or (dest / k).with_suffix("").is_dir())
+                      for k, f in files.items())
+        if marker.get("record") == record and wanted and present:
+            return False, self.COMPLETE
+        if not self.unmarked(dest):
+            return True, "incomplete (other files marked, or the last fetch did not finish)"
+        missing = [k for k in keys or () if not (dest / k).is_file()]
+        if missing:
+            return True, f"no marker; {', '.join(missing)} missing"
+        return False, ("present, no marker yet (the next run compares the files with the "
+                       "record's sizes and MD5 checksums, metadata only)")
 
     def zenodo(self, dest: Path, record: str, keys: tuple[str, ...] | None) -> None:
         """Download the named files of a Zenodo record (all of them up to the size limit when
-        ``keys`` is None), skipping those already complete; zip archives are unpacked."""
-        dest.mkdir(parents=True, exist_ok=True)
+        ``keys`` is None) to .part names, renamed once size and checksum equal the record's;
+        zip archives are unpacked. A file present but not marked is checked the same way (one
+        over MD5_LIMIT by its size only)."""
+        _, state = self.zenodo_status(dest, record, keys)
+        if state == self.COMPLETE:
+            print(f"Zenodo record {record} in {dest}")
+            return
         with urllib.request.urlopen(f"https://zenodo.org/api/records/{record}") as resp:
             entries = json.load(resp)["files"]
+        progress = {} if self.unmarked(dest) else self.progress(dest)
+        known = progress.get("files", {}) if progress.get("record") == record else {}
+        marked = {"record": record, "all": self.everything, "files": dict(known)}
+        self.mark(dest, marked)
         for entry in entries:
             if keys is None:
                 if not self.everything and entry["size"] > self.ZENODO_SMALL_LIMIT:
                     continue
             elif entry["key"] not in keys:
                 continue
-            target = dest / entry["key"]
-            if target.is_file() and target.stat().st_size == entry["size"]:
-                continue
-            print(f"downloading {entry['key']} ({entry['size'] / 1e6:.1f} MB)")
-            urllib.request.urlretrieve(entry["links"]["self"], target)
+            key, target = entry["key"], dest / entry["key"]
+            stated = {"size": entry["size"], "checksum": entry["checksum"]}
+            checksum = known.get(key) != stated
+            if checksum and target.is_file() and stated["size"] > self.MD5_LIMIT:
+                print(f"{key}: over {self.MD5_LIMIT / 1e9:.0f} GB, compared by its size only")
+                checksum = False
+            fresh = not (target.is_file() and self.matches(target, stated, checksum))
+            if fresh:
+                print(f"downloading {key} ({entry['size'] / 1e6:.1f} MB)")
+                partial = target.with_name(target.name + ".part")
+                urllib.request.urlretrieve(entry["links"]["self"], partial)
+                if not self.matches(partial, stated, True):
+                    partial.unlink()
+                    raise OSError(f"{key}: size or checksum differs from the record's")
+                partial.replace(target)
             if target.suffix == ".zip":
-                shutil.unpack_archive(target, target.with_suffix(""))
+                self.unpack(target, again=fresh)
+            marked["files"][key] = stated
+            self.mark(dest, marked)
+        self.mark(dest, marked, complete=True)
         print(f"Zenodo record {record} in {dest}")
 
 
@@ -1031,7 +1407,8 @@ class RangeFile(io.RawIOBase):
 #                                               main                                               #
 #**************************************************************************************************#
 #                                                                                                  #
-# Command line: --all for everything, --dest for another target folder.                            #
+# Command line: --all for everything, --dest for another target folder, --check to report what     #
+# each source holds without fetching or writing anything.                                          #
 #                                                                                                  #
 #**************************************************************************************************#
 def main() -> int:
@@ -1041,8 +1418,13 @@ def main() -> int:
         "--dest", type=Path, default=Path(__file__).resolve().parents[1] / "tests" / "data"
     )
     parser.add_argument("--retries", type=int, default=8)
+    parser.add_argument("--check", action="store_true",
+                        help="report what each source holds; fetch nothing (no network)")
     args = parser.parse_args()
-    DataFetcher(args.dest, args.all, args.retries).run()
+    fetcher = DataFetcher(args.dest, args.all, args.retries)
+    if args.check:
+        return fetcher.check()
+    fetcher.run()
     return 0
 
 
