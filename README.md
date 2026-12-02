@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="assets/logo.png" alt="MIOX Logo" width="100"/>
+  <img src="https://raw.githubusercontent.com/julianmer/MIOX/main/assets/logo.png" alt="MIOX Logo" width="100"/>
   <h1 style="margin-top: 5px; margin-bottom: 5px;">MIOX</h1>
   <p style="margin-top: 0px;"><em>Open any MR file from any vendor into one object: data, geometry, all metadata</em></p>
 
   [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-  [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](LICENSE)
+  [![License](https://img.shields.io/badge/license-BSD--3--Clause-green.svg)](https://github.com/julianmer/MIOX/blob/main/LICENSE)
 </div>
 
 ---
@@ -39,11 +39,11 @@ uv sync --extra dev
 
 | | Formats |
 |---|---|
-| **Spectroscopy** | Siemens twix, RDA and DICOM; Philips SPAR/SDAT, data/list and DICOM; UIH DICOM; GE P-file; Bruker; Varian; NIfTI-MRS; dcm2niix NIfTI with an MRS sidecar; LCModel .RAW; jMRUI text and binary; TARQUIN .dpt; VASF; Vespa VIFF; SIVIC DDF; FID-A .mat; spant .rds; text FIDs |
+| **Spectroscopy** | Siemens twix, RDA and DICOM; Philips SPAR/SDAT, data/list and DICOM; UIH DICOM and ISMRMRD .h5; GE P-file; Bruker; Varian; NIfTI-MRS; dcm2niix NIfTI with an MRS sidecar; LCModel .RAW; jMRUI text and binary; TARQUIN .dpt; VASF; Vespa VIFF; SIVIC DDF; FID-A .mat; spant .rds; text FIDs |
 | **Images** | DICOM (classic, mosaic, enhanced, study folders); NIfTI with BIDS sidecar; NIfTI-Zarr; JNIfTI; Analyze; MGH; MINC 1 and 2; PAR/REC; AFNI; NRRD; MetaImage; GIPL; Vista; Stimulate; VTK; MRtrix; SIVIC IDF; DSI Studio src and fib; BrainVoyager VMR, V16, VTC, FMR, VMP, GLM and VOI; Bruker 2dseq; Varian fdf; GE Signa; ISMRMRD image series |
 | **Raw k-space** | ISMRMRD; MRD v2; Siemens twix; GE P-file and ScanArchive; Philips raw/lab/sin; Bruker fid and rawdata; Varian fid; fastMRI; BART .cfl; Gadgetron array dumps; MaRGE .mat (low-field MaRCoS consoles) |
 | **Basis sets and priors** | LCModel .BASIS; FSL-MRS; SpinWizard; Osprey/MRSCloud; INSPECTOR; MARSS; ProFit; MRS-Sim; spant; metabolite folders; Vespa, GAVA, MIDAS and PyAMARES priors |
-| **Fit results** | LCModel COORD, TABLE, CSV and PostScript tables; TARQUIN results and fit; PyAMARES; Osprey MRSCont; FSL-MRS dynamic; spant; DMIWizard maps |
+| **Fit results** | LCModel COORD, TABLE, CSV and PostScript tables; TARQUIN results, fit and CSV; PyAMARES; Osprey MRSCont; FSL-MRS dynamic; spant; DMIWizard maps |
 | **Sequences and protocols** | Pulseq .seq; TOPPE; FSL-MRS simulator sequences; Siemens .pta and Bruker RF pulse shapes; Siemens .pro, .exar and printed protocols, raw-data DICOMs and Phoenix reports; Philips ExamCards and raw-data DICOMs; LCModel control files; MaRGE parameter tables; Yarra modes and modules; SPM.mat, FSL and BrainVoyager designs and stimulation protocols |
 | **Physio** | Siemens PMU; CMRR; Philips SCANPHYSLOG; GE; BIDS; HCP; BIOPAC AcqKnowledge |
 | **Simulation** | KomaMRI, JEMRIS and MRiLab phantoms; JEMRIS signals and motion; SIMPSON |
@@ -52,6 +52,7 @@ uv sync --extra dev
 | **Tractograms** | TrackVis .trk; MRtrix .tck and .tsf; TRX; VTK polydata; DSI Studio .tt |
 | **Transforms** | FreeSurfer LTA; ITK/ANTs .tfm and .h5; AFNI affine matrices; FSL FLIRT; BrainVoyager TRF |
 | **Surfaces** | FreeSurfer surfaces, per-vertex values, annotations and labels; GIFTI; BrainVoyager SRF, SMP, MTC, SSM and POI; MZ3 |
+| **Archives** | Zip archives of files of the formats above |
 
 ## Acknowledgements
 
@@ -60,4 +61,4 @@ with [spec2nii](https://github.com/wtclarke/spec2nii) by Will Clarke as their re
 tested against it. Parts of the GE, Siemens twix and Bruker readers are adapted from it, and with
 it from [VESPA](https://github.com/vespa-mrs/vespa) and
 [pfile-tools](https://github.com/njvack/pfile-tools); their licences are in
-[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+[THIRD_PARTY_LICENSES](https://github.com/julianmer/MIOX/blob/main/THIRD_PARTY_LICENSES).

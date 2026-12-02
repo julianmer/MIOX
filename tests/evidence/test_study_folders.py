@@ -22,7 +22,7 @@ import pytest
 
 # own
 from miox import MRImage, MRSData, load
-from tests.conftest import PUBLIC_DATA
+from tests.conftest import PUBLIC_DATA, SUBSET
 
 STUDIES = (  # a folder of series folders, with the kinds it holds
     "spec2nii_test_data/UIH/mrs_data/dicom",
@@ -46,7 +46,7 @@ def test_study_loads_every_series(relpath):
     whole = sorted(load(study), key=lambda d: d.name)
     parts = sorted((d for f in _series_folders(study) for d in load(f)), key=lambda d: d.name)
     assert [d.name for d in whole] == [d.name for d in parts]
-    assert any(isinstance(d, MRImage) for d in whole)
+    assert SUBSET or any(isinstance(d, MRImage) for d in whole)  # the subset has no images here
     assert any(isinstance(d, MRSData) for d in whole)
     for ours, theirs in zip(whole, parts, strict=True):
         assert type(ours) is type(theirs)

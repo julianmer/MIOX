@@ -18,7 +18,11 @@ keywords = ["MRS", "MRI", "spectroscopy", "NIfTI-MRS", "DICOM"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
@@ -50,7 +54,9 @@ dev = [
 miox = "miox.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/julianmer/MIOX"
 Repository = "https://github.com/julianmer/MIOX"
+Issues = "https://github.com/julianmer/MIOX/issues"
 
 [tool.setuptools.dynamic]
 version = {attr = "miox.__version__"}

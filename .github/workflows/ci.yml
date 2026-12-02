@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -28,9 +31,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      - run: uv venv bare
-      - run: uv pip install --python bare .
-      - run: >
+      - run: uv build
+      - run: uvx twine check dist/*
+      - run: uv venv $RUNNER_TEMP/bare
+      - run: uv pip install --python $RUNNER_TEMP/bare .
+      - working-directory: ${{ runner.temp }}
+        run: >
           bare/bin/python -c "import importlib, pkgutil, miox.readers as r;
           [importlib.import_module('miox.readers.' + m.name) for m in pkgutil.iter_modules(r.__path__)];
           import miox.quicklook_pages, miox.viewer, miox.preview"
@@ -43,15 +49,22 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --extra dev
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: data
         with:
           path: tests/data
           key: test-data-subset-${{ hashFiles('scripts/fetch_test_data.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
         run: uv run python scripts/fetch_test_data.py
+      - if: steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tests/data
+          key: ${{ steps.data.outputs.cache-primary-key }}
       - run: uv venv $RUNNER_TEMP/bare
       - run: uv pip install --python $RUNNER_TEMP/bare .
       - run: $RUNNER_TEMP/bare/bin/python scripts/check_install.py
-      - run: uv run pytest -m data
+      - run: uv run pytest
+        env:
+          MIOX_DATA_SUBSET: "1"
       - run: uv run python scripts/build_coverage.py
