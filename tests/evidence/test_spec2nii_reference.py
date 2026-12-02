@@ -1006,7 +1006,8 @@ def test_private_bruker_equals_spec2nii(private_roots, tmp_path):
 #                                                                                                  #
 # Against spec2nii's jmrui_format, every jMRUI text and binary file: data, geometry, tags, dwell   #
 # time and keys equal (a .mrui frequency stated in Hz in MHz, as spec2nii's command line leaves    #
-# it for MIOX to correct). Basis sets are compared as the data they hold.                          #
+# it for MIOX to correct; AdditionalInformation also from the AdditionalInfo the files write,      #
+# which spec2nii does not read). Basis sets are compared as the data they hold.                    #
 #                                                                                                  #
 #**************************************************************************************************#
 JMRUI_KEYS = ("SpectrometerFrequency", "ResonantNucleus", "ManufacturersModelName", "PatientName",
@@ -1046,6 +1047,9 @@ def _compare_jmrui(path: Path) -> None:
             value, reference = d.meta.get(key), _stated(header_ext.get(key))
             if key == "SpectrometerFrequency" and reference[0] > 1e5:
                 reference = [reference[0] / 1e6]
+            if key == "AdditionalInformation" and reference is None and value is not None:
+                assert d.meta.fields[key] == "AdditionalInfo"  # the spelling spec2nii misses
+                continue
             assert value == reference, key
 
 

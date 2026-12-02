@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import math
+import struct
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +32,7 @@ import numpy as np
 
 # own
 from miox import __version__
+from miox.readers import ge_rdb_fields
 from miox.readers.base import ReaderError
 
 
@@ -222,9 +224,13 @@ class GePfileLayout:
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileReading:
+    WORDS = {4: "i4", 2: "i2"}  # sample size in bytes: integer type
+
     def __init__(self, path: Path, hdr: Any, version: float, endian: str):
         self.path, self.hdr, self.endian = path, hdr, endian
         self.layout = GePfileLayout(hdr, version)
+        self.header_end = max(offset + struct.calcsize(fmt)
+                              for _, offset, fmt in ge_rdb_fields.layout(version))
 
     @property
     def data_offset(self) -> int:
@@ -238,9 +244,20 @@ class GePfileReading:
         per_coil += int(layout.dummy_scans * spectrum / layout.coils)
         return self.path.stat().st_size - per_coil * layout.coils
 
+    def _check(self, expected: int) -> None:
+        """A ReaderError for samples of a size not read here, or for a file that holds fewer than
+        the ``expected`` bytes of the layout after its header and data offset."""
+        size = self.hdr.rhr_rh_point_size
+        if size not in self.WORDS:
+            raise ReaderError(f"{self.path.name}: samples of {size} bytes (rhr_rh_point_size); "
+                              "2 or 4 are read")
+        present = self.path.stat().st_size - max(self.data_offset, self.header_end)
+        if present < expected:
+            raise ReaderError(f"{self.path.name}: truncated: the layout states {expected} data "
+                              f"bytes, the file holds {max(present, 0)}")
+
     def _words(self, count: int, handle) -> np.ndarray:
-        dtype = {4: "i4", 2: "i2"}[self.hdr.rhr_rh_point_size]
-        words = np.fromfile(handle, dtype=dtype, count=count)
+        words = np.fromfile(handle, dtype=self.WORDS[self.hdr.rhr_rh_point_size], count=count)
         if self.endian != "little":
             words.byteswap(True)
         return words
@@ -248,10 +265,14 @@ class GePfileReading:
     def standard(self, unsuppressed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(raw, unsuppressed, suppressed), each (x, y, z, time points, coils, points)."""
         layout, hdr = self.layout, self.hdr
+        if min(layout.voxels) < 1:
+            raise ReaderError(f"{self.path.name}: the spectroscopic imaging grid "
+                              f"{layout.voxels.tolist()} (rhr_xcsi, ycsi, zcsi) holds no voxel")
         coils, times, points = layout.coils, layout.time_points, hdr.rhr_rh_frame_size
         fid = points * 2
         per_coil = layout.kspace_points * fid * hdr.rhr_rh_point_size * times
         per_coil += int(layout.dummy_scans * fid * hdr.rhr_rh_point_size / coils)
+        self._check(per_coil * coils)
         n = layout.voxels
         data = np.zeros((n[0], n[1], n[2], times, coils, points), np.complex64)
         chop = -1 if layout.chop else 1
@@ -291,7 +312,8 @@ class GePfileReading:
         elif dummies == 0:
             return False
         else:
-            between = None
+            raise ReaderError(f"{self.path.name}: {dummies} dummy scans for {coils} coils and "
+                              f"{times} time points: where they lie in the data is not known")
         return offset % between == 0
 
     def _xyz(self, index: int) -> tuple[int, int, int]:
@@ -310,6 +332,7 @@ class GePfileReading:
         data_frames, ref_frames = hdr.rhr_rh_user4 / nex, int(hdr.rhr_rh_user19)
         coils, cv24 = self.layout.coils, hdr.rhi_user24
         total = rows * echoes
+        self._check(int(points * 2 * total * coils) * hdr.rhr_rh_point_size)
         with open(self.path, "rb") as handle:
             handle.seek(self.data_offset)
             words = self._words(int(points * 2 * total * coils), handle)
@@ -378,7 +401,8 @@ class GePfileReading:
 # 80 ms alternating; the first block's transients short TE, the rest HERCULES (A to D in turn,     #
 # whole sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL, sLASER CNI, PRESS CSI): k-space   #
 # Fourier transformed (shifted) along x, y, z. Keys from the header in s, Hz, degrees; the nucleus #
-# from the frequency over the field strength (1H, 13C, 31P; else 1H).                              #
+# from the frequency over the field strength (1H, 13C, 31P; else 1H). oSLASER with other than 8    #
+# water frames: one _ref. Spectroscopic imaging of several time points: DIM_COIL x DIM_DYN.        #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileMrs:
@@ -443,7 +467,11 @@ class GePfileMrs:
 
     @property
     def dwelltime(self) -> float:
-        return 1 / self.hdr.rhr_spectral_width
+        width = self.hdr.rhr_spectral_width
+        if not width > 0:
+            raise ReaderError(f"{self.path.name}: spectral width {width} Hz "
+                              "(rhr_spectral_width): no dwell time")
+        return 1 / width
 
     # --- datasets --------------------------------------------------------------------------------
 
@@ -452,17 +480,17 @@ class GePfileMrs:
         psd, numecho, hdr = self.psd, self.hdr.rhi_numecho, self.hdr
         single_voxel = np.prod(self.layout.voxels) == 1
         if psd in self.STANDARD or (psd == "probe-sl" and numecho > 1):
+            if not hdr.rhi_nex:
+                raise ReaderError(f"{self.path.name}: number of excitations (rhi_nex) 0: the "
+                                  "water reference frames (16 / nex) cannot be counted")
             raw, water, metab = self.reading.standard(int(16 / hdr.rhi_nex))
-            single = single_voxel and raw.shape[3] >= 1 and int(hdr.rhi_user4 / hdr.rhi_nex) >= 1
         elif psd in self.SLASER and numecho == 1:
             raw, water, metab = self.reading.standard(int(hdr.rhr_rh_user19))
-            single = single_voxel and raw.shape[3] >= 1 and int(hdr.rhr_rh_user4) >= 1
         elif psd in self.EDITED or psd == "oslaser":
             raw, water, metab = self.reading.edited()
-            single = single_voxel
         else:
             raise ReaderError(f"no layout for {self.psdname} with {numecho} echoes")
-        if not single:
+        if not single_voxel:
             spacing = self.layout.voxel_spacing(from_fov=psd == "probe-sl" and numecho > 1)
             return self._noted(self._csi(raw)), self.layout.affine_grid(spacing)
         order = [0, 1, 2, 5, 4, 3]  # to (x, y, z, points, coils, frames)
@@ -503,6 +531,9 @@ class GePfileMrs:
                 GeSpectrum("_ref", water, self.values(False), tags, list(notes))]
 
     def _oslaser(self, metab, water) -> list[GeSpectrum]:
+        if not np.isclose(self.hdr.rhr_rh_user19, 8.0):
+            return [GeSpectrum("_ref", water, self.values(False), self._default_tags(water)),
+                    GeSpectrum("", metab, self.values(True), self._default_tags(metab))]
         quant, ecc = water[..., [0, 1, 4, 5]], water[..., [2, 3, 6, 7]]
         return [GeSpectrum("_quant", quant, self.values(False), self._default_tags(quant)),
                 GeSpectrum("_ecc", ecc, self.values(False), self._default_tags(ecc)),
@@ -589,7 +620,8 @@ class GePfileMrs:
             data = np.fft.fftshift(np.fft.fft(data, axis=axis), axes=axis)
         notes = ["k-space Fourier transformed along x, y, z (fftshift); the grid's orientation is "
                  "not checked against another export of the scan"]
-        return [GeSpectrum("", data, self.values(True), ("DIM_COIL",), notes)]
+        tags = ("DIM_COIL", "DIM_DYN") if data.ndim == 6 else ("DIM_COIL",)
+        return [GeSpectrum("", data, self.values(True), tags, notes)]
 
     # --- keys ------------------------------------------------------------------------------------
 

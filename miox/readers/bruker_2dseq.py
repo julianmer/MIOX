@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -54,7 +53,6 @@ class Bruker2dseq:
         self.frame_count = int(visu.get("VisuCoreFrameCount", 1))
         self.frame_types = [str(v) for v in np.atleast_1d(visu.get("VisuCoreFrameType", ""))]
         self.extent = [float(v) for v in np.atleast_1d(visu.get("VisuCoreExtent", self.size))]
-        self.units = [str(v) for v in np.atleast_1d(visu.get("VisuCoreUnits", ""))]
 
     # --- data ------------------------------------------------------------------------------------
 
@@ -95,11 +93,6 @@ class Bruker2dseq:
     def group_index(self, name: str) -> int | None:
         names = [n for n, _ in self.groups()]
         return names.index(name) if name in names else None
-
-    def frame_indices(self) -> np.ndarray:
-        """Frame numbers arranged by group, shape (count of last group, ..., count of first)."""
-        counts = [c for _, c in self.groups()] or [1]
-        return np.arange(self.frame_count).reshape(counts[::-1])
 
     def slice_packs(self) -> list[tuple[int, int]]:
         """(first slice, slice count) of each slice pack; one pack with all slices by default."""
@@ -145,6 +138,3 @@ class Bruker2dseq:
     @property
     def spatial_dims(self) -> int:
         return sum(1 for d in self.dim_desc if d == "spatial")
-
-    def value(self, name: str, default: Any = None) -> Any:
-        return self.visu.get(name, default)

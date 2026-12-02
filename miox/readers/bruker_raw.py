@@ -37,9 +37,10 @@ from miox.readers.bruker_2dseq import Bruker2dseq
 # A fid file holds one block per acquired readout group: the samples of every receive channel in   #
 # turn (ACQ_size[0] values per channel, real and imaginary interleaved), the block padded to a     #
 # multiple of 1024 bytes when GO_block_size is Standard_KBlock_Format; the word size and byte      #
-# order come from GO_raw_data_format and BYTORDA. A rawdata.jobN file of ParaVision 360 holds one  #
-# scan after the other without padding: ACQ_jobs gives the values per scan, ACQ_word_size the word #
-# size; the channels of a scan follow each other. The blocks are in acquisition order: for         #
+# order come from GO_raw_data_format and BYTORDA. A rawdata.jobN file holds one scan after the     #
+# other without padding: its entry of ACQ_jobs (the one labelled jobN, else the N-th) gives the    #
+# values per scan, ACQ_word_size the word size on ParaVision 360; the channels of a scan follow    #
+# each other. The blocks are in acquisition order: for                                             #
 # Cartesian scans the echoes of a train (ACQ_phase_factor) change fastest, then the objects (NI,   #
 # slices times echo images, in the order of ACQ_obj_order), then the phase-encoding trains, then   #
 # the second encoding direction of a 3D scan, then the repetitions (NR), as brukerapi lays them    #
@@ -131,9 +132,8 @@ class BrukerRaw:
         dtype = self._dtype()
         channels = self._channels()
         values = np.fromfile(self.path, dtype=dtype)
-        if self.pv360 and self.path.name.startswith("rawdata.job"):
-            jobs = self.acqp.get("ACQ_jobs")
-            job = jobs[0] if isinstance(jobs, list) and jobs and isinstance(jobs[0], list) else jobs
+        if self.path.name.startswith("rawdata.job"):
+            job = self._job()
             per_scan = int(job[0]) if isinstance(job, list) and job else 0
             if per_scan <= 0:
                 raise ReaderError(f"{self.path}: ACQ_jobs states no scan size")
@@ -154,6 +154,18 @@ class BrukerRaw:
         blocks = values[: n * padded].reshape(n, padded)[:, :block]
         blocks = blocks.reshape(n, channels, per_scan // 2, 2).astype(np.float64)
         return blocks[..., 0] + 1j * blocks[..., 1]
+
+    def _job(self) -> list | None:
+        """The entry of ACQ_jobs a rawdata.jobN file holds: the one labelled <jobN> in its last
+        element (ParaVision 360), else the N-th."""
+        jobs = self.acqp.get("ACQ_jobs")
+        jobs = jobs if isinstance(jobs, list) and jobs and isinstance(jobs[0], list) else [jobs]
+        label = f"<{self.path.name.removeprefix('rawdata.')}>"
+        named = [job for job in jobs if isinstance(job, list) and job and job[-1] == label]
+        if named:
+            return named[0]
+        number = self.path.name.removeprefix("rawdata.job")
+        return jobs[int(number)] if number.isdigit() and int(number) < len(jobs) else None
 
     # --- counters --------------------------------------------------------------------------------
 

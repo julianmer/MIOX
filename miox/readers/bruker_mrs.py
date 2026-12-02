@@ -51,7 +51,9 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # CSI reconstructions on the grid visu_pars states, as the images of the scan (orientation,        #
 # extent over the matrix, frame thickness, first voxel's position; left, posterior, head). Keys    #
 # and layouts as ParaVision states them, with the dwell time from SW_h (else the job's sample      #
-# rate) or, for a 2dseq, VisuAcqPixelBandwidth.                                                    #
+# rate) or, for a 2dseq, VisuAcqPixelBandwidth. Where the working offset is turned back,           #
+# ReferencePPM is PVM_FrqWorkPpm less that offset. CSI reconstructions of two or three spatial     #
+# dimensions are laid out (x, y, z, points); others are refused.                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -83,21 +85,23 @@ class BrukerMrs:
     def spectrum(self) -> Spectrum:
         if self.kind == "2dseq":
             return self._reconstruction()
-        data, dims = self._rawdata() if self.kind == "rawdata" else self._fid()
         description = self.acqp.get("ACQ_dim_desc")
         svs = description == "Spectroscopic" or description == ["Spectroscopic"]
         csi = description == ["Spectroscopic", "Spatial", "Spatial"]
-        if svs or csi:
-            data = data[self.points_before_echo():, ...]
+        if not (svs or csi):
+            raise ReaderError(f"{self.path}: acquisition dimensions {description} (acqp "
+                              "ACQ_dim_desc) have no known layout")
+        data, dims = self._rawdata() if self.kind == "rawdata" else self._fid()
+        data = data[self.points_before_echo():, ...]
         if svs:
             offset = self._first(self.method.get("PVM_FrqWorkOffsetPpm"))
             if offset:
                 hertz = offset * self._first(self.method.get("PVM_FrqRef"))
-                time = np.arange(data.shape[0]) * (1.0 / self.method["PVM_SpecSWH"])
+                time = np.arange(data.shape[0]) * self._dwelltime()[0]
                 phase = np.exp(1j * time * hertz * 2 * np.pi)
                 data = data * phase.reshape((-1,) + (1,) * (data.ndim - 1))
             data = data.conj().reshape((1, 1, 1) + data.shape)
-        elif csi:
+        else:
             data = np.expand_dims(np.moveaxis(data.conj(), 0, -1), axis=2)
         tags = self._tags(data, dims)
         while data.ndim > 4 and data.shape[-1] == 1:  # trailing length-1 dimensions, as NIfTI
@@ -105,6 +109,10 @@ class BrukerMrs:
         values = self._values(self.acqp.get("BF1"), self.acqp.get("NUCLEUS"),
                               self.acqp.get("ACQ_sw_version"), self.method.get("Method"),
                               ("acqp/BF1", "acqp/NUCLEUS", "acqp/ACQ_sw_version", "method/Method"))
+        reference = self._first(self.method.get("PVM_FrqWorkPpm"))
+        if svs and offset and reference is not None:  # the centre moved with the offset turned back
+            values["ReferencePPM"] = (float(reference - offset),
+                                      "method/PVM_FrqWorkPpm - method/PVM_FrqWorkOffsetPpm")
         if self.method.get("PVM_EchoTime") is not None:  # none stated by pulse-acquire methods
             values["EchoTime"] = (float(self.method["PVM_EchoTime"] * 1e-3),
                                   "method/PVM_EchoTime")
@@ -122,8 +130,7 @@ class BrukerMrs:
         dtype = self._dtype()
         size = self._first(self.acqp["ACQ_size"])
         receivers = 1 if self._dim_desc_first() == "Spectroscopic" else \
-            self.method.get("PVM_EncNReceivers")
-        jobs = self._job()
+            self.method.get("PVM_EncNReceivers", 1)
         if not self.pv360:
             block = int(size) * receivers
             if str(self.acqp.get("GO_block_size")) == "Standard_KBlock_Format":
@@ -134,16 +141,16 @@ class BrukerMrs:
         elif self.pulprog == self.MEGA:
             block = length = int(2 * self._first(self.method["PVM_SpecMatrix"]))
         else:
-            block = length = int(jobs[0])
+            block = length = int(self._job()[0])
         csi = self.pulprog == "CSI.ppg"
-        repetitions = self.acqp["NR"]
+        repetitions = self.acqp.get("NR", 1)
         if csi and not self.pv360:
             sizes = self.acqp["ACQ_size"]
             count = sizes[1] * sizes[2]
             encoding = [sizes[0] // 2, sizes[1], sizes[2]]
         elif csi and self.version == "<PV-360.1.1>":
             count = self.acqp["ACQ_spatial_size_0"] * self.acqp["ACQ_spatial_size_1"]
-            encoding = [int(jobs[0]) // 2, self.acqp["ACQ_spatial_size_0"],
+            encoding = [int(self._job()[0]) // 2, self.acqp["ACQ_spatial_size_0"],
                         self.acqp["ACQ_spatial_size_1"]]
         elif csi:
             raise ReaderError(f"{self.path}: CSI fid of {self.version} has no known layout")
@@ -157,18 +164,19 @@ class BrukerMrs:
         stored = stored[:length]
         data = stored[0::2] + 1j * stored[1::2]
         data = data.reshape([int(n) for n in encoding], order="F")
-        data = self._reorder_lines(data)
+        if csi:
+            data = self._reorder_lines(data)
         dims = ["k_space_encode_step_0", "k_space_encode_step_1", "k_space_encode_step_2"] \
             if csi else ["k_space_encode_step_0", "repetition"]
         return data, dims[1:]
 
     def _reorder_lines(self, data: np.ndarray) -> np.ndarray:
-        """Lines (axis 1) in the order of PVM_EncSteps1, where the method states it."""
+        """CSI lines (axis 1) in the order of PVM_EncSteps1, where the method states it."""
         steps = self.method.get("PVM_EncSteps1")
         if steps is None:
             return data
-        order = np.argsort(steps)
-        if np.array_equal(order, steps):
+        order = np.argsort(np.atleast_1d(steps))
+        if np.array_equal(order, np.arange(order.size)):
             return data
         data = data.copy()
         for index in np.ndindex(data.shape[2:]):
@@ -202,7 +210,7 @@ class BrukerMrs:
     def _rawdata(self) -> tuple[np.ndarray, list[str]]:
         """(points, receivers, transients), receivers left out where there is one (but CSI)."""
         jobs = self._job()
-        receivers = self.method["PVM_EncNReceivers"]
+        receivers = self.method.get("PVM_EncNReceivers", 1)
         dtype = self._dtype()
         csi = self.pulprog == "CSI.ppg"
         if csi or receivers > 1:
@@ -218,8 +226,8 @@ class BrukerMrs:
         """The first job of ACQ_jobs (PV-360: without its label)."""
         jobs = self.acqp.get("ACQ_jobs")
         job = jobs[0] if isinstance(jobs, list) and jobs and isinstance(jobs[0], list) else jobs
-        if not isinstance(job, list):
-            return []
+        if not isinstance(job, list) or len(job) < 6:  # the sample rate is its sixth value
+            raise ReaderError(f"{self.path}: acqp states no acquisition job (ACQ_jobs)")
         return job[:-1] if self.pv360 else job
 
     # --- 2dseq -----------------------------------------------------------------------------------
@@ -234,10 +242,16 @@ class BrukerMrs:
         fid = np.roll(fid, -shift, axis=-1)[..., : fid.shape[-1] - shift]
         groups = len(tags)
         fid = np.moveaxis(fid, range(groups), range(-1, -groups - 1, -1))  # groups last, in order
-        if fid.ndim == 1 + groups:
+        spatial = fid.ndim - 1 - groups
+        if spatial == 0:
             data, affine = fid.reshape((1, 1, 1) + fid.shape), self.voxel()
-        else:  # (y, x, points) -> (x, y, 1, points)
+        elif spatial == 2:  # (y, x, points) -> (x, y, 1, points)
             data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], self._grid(dataset)
+        elif spatial == 3:  # (z, y, x, points) -> (x, y, z, points)
+            data, affine = np.swapaxes(fid, 0, 2), self._grid(dataset)
+        else:
+            raise ReaderError(f"{self.path}: a spectroscopic 2dseq of {spatial} spatial "
+                              "dimensions has no known layout")
         self.notes.append("complex 2dseq spectrum turned into a FID by inverse FFT, without the "
                           f"digital filter's {shift} points")
         visu = self.visu
@@ -252,7 +266,9 @@ class BrukerMrs:
         for key, field, scale, method_field in (
                 ("EchoTime", "VisuAcqEchoTime", 1e-3, "PVM_EchoTime"),
                 ("RepetitionTime", "VisuAcqRepetitionTime", 1e-3, "PVM_RepetitionTime")):
-            if visu.get(field) is not None:
+            if isinstance(visu.get(field), list):
+                values[key] = ([float(v * scale) for v in visu[field]], f"visu_pars/{field}")
+            elif visu.get(field) is not None:
                 values[key] = (float(visu[field] * scale), f"visu_pars/{field}")
             elif self.method.get(method_field) is not None:
                 values[key] = (float(self.method[method_field] * scale), f"method/{method_field}")
@@ -353,15 +369,14 @@ class BrukerMrs:
         if shift is not None:
             return int(shift)
         if self.pv360:
-            return int(np.round(self.acqp["ACQ_RxFilterInfo"][0][0]))
+            first = self._first(self._first(self.acqp.get("ACQ_RxFilterInfo")))
+            if not isinstance(first, (int, float)):
+                raise ReaderError(f"{self.path}: neither method PVM_DigShift nor acqp "
+                                  "ACQ_RxFilterInfo states the points before the echo")
+            return int(np.round(first))
         return 0
 
     def _dwelltime(self) -> tuple[float, str]:
-        if self.kind == "rawdata":
-            rate = self.acqp.get("SW_h")
-            if rate:
-                return 1.0 / rate, "acqp/SW_h"
-            return 1.0 / self._job()[5], "acqp/ACQ_jobs"
         if self.acqp.get("SW_h"):
             return 1.0 / self.acqp["SW_h"], "acqp/SW_h"
         return 1.0 / self._job()[5], "acqp/ACQ_jobs"

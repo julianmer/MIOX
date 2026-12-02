@@ -18,6 +18,7 @@
 #*************#
 from __future__ import annotations
 
+import io
 import re
 from datetime import datetime
 from pathlib import Path
@@ -43,7 +44,9 @@ from miox.sniff import Format, Sniff, Sniffer
 # become a DIM_USER_0 dimension. The nucleus is TypeOfNucleus (a name, or an index: 1 1H, 2 31P, 3 #
 # 13C, 4 19F, 5 23Na), else the one whose gyromagnetic ratio is closest to frequency / field and   #
 # within 2 % of it, else 1H; a frequency above 100 GHz is in Hz. No geometry: a 10 m voxel. A text #
-# file whose SignalNames give one name per signal, most of them metabolites, is a BasisSet.        #
+# file whose SignalNames give one name per signal, most of them metabolites, is a BasisSet. Text   #
+# is read as UTF-8, else as Latin-1; the patient name and additional information are taken in      #
+# either spelling (NameOfPatient or Name of Patient, AdditionalInformation or AdditionalInfo).     #
 #                                                                                                  #
 #**************************************************************************************************#
 class JmruiReader(Reader):
@@ -85,16 +88,15 @@ class JmruiReader(Reader):
 
     def _text(self, path: Path, notes: list[str]) -> tuple:
         header, samples, signals, recording = {}, [], 0, False
-        with open(path) as fh:
-            for line in fh:
-                match = self.STANDARD_LINE.match(line)
-                if match:
-                    header[match[1]] = self._number(match[2].strip())
-                if self.SIGNAL.match(line):
-                    recording, signals = True, signals + 1
-                    continue
-                if recording:
-                    samples += [float(v) for v in line.split()[:2]]
+        for line in self._lines(path):
+            match = self.STANDARD_LINE.match(line)
+            if match:
+                header[match[1]] = self._number(match[2].strip())
+            if self.SIGNAL.match(line):
+                recording, signals = True, signals + 1
+                continue
+            if recording:
+                samples += [float(v) for v in line.split()[:2]]
         if not signals:
             raise ReaderError(f"{path.name}: no signal in the file")
         floats = np.array(samples)
@@ -105,33 +107,49 @@ class JmruiReader(Reader):
             notes.append(f"TransmitterFrequency {frequency} is in Hz; divided by 1e6")
             frequency = frequency / 1e6
         nucleus, field = self._nucleus(header.get("TypeOfNucleus"), frequency,
-                                       header["MagneticField"], notes)
+                                       header.get("MagneticField", 0), notes)
         values = {
             "SpectrometerFrequency": ([float(frequency)], "TransmitterFrequency"),
             "ResonantNucleus": ([nucleus], field),
             "DwellTime": (header["SamplingInterval"] * 1e-3, "SamplingInterval"),
         }
-        for key, name in (("ManufacturersModelName", "Spectrometer"),
-                          ("PatientName", "NameOfPatient")):
-            if name in header:
-                values[key] = (header[name], name)
-        for name, doc in (("AdditionalInformation", "jMRUI AdditionalInformation field."),
-                          ("SignalNames", "jMRUI SignalNames field.")):
-            if name in header:
-                values[name] = ({"Value": header[name], "Description": doc}, name)
+        named = self._text_header(path)  # keys as written, also those with spaces
+        for key, names in (("ManufacturersModelName", ("Spectrometer",)),
+                           ("PatientName", ("NameOfPatient", "Name of Patient"))):
+            name = next((n for n in names if n in named), None)
+            if name is not None:
+                values[key] = (named[name], name)
+        for key, names, doc in (
+                ("AdditionalInformation", ("AdditionalInformation", "AdditionalInfo"),
+                 "jMRUI AdditionalInformation field."),
+                ("SignalNames", ("SignalNames",), "jMRUI SignalNames field.")):
+            name = next((n for n in names if str(named.get(n, "")).strip()), None)
+            if name is not None:
+                values[key] = ({"Value": named[name], "Description": doc}, name)
         return data, header, values, "jMRUI signals"
 
     def _text_header(self, path: Path) -> dict:
         """Every ``key: value`` line before the first signal; keys may contain spaces."""
         header = {}
-        with open(path, errors="replace") as fh:
-            for line in fh:
-                if self.SIGNAL.match(line):
-                    break
-                key, colon, value = line.partition(":")
-                if colon and key.strip():
-                    header[key.strip()] = self._number(value.strip())
+        for line in self._lines(path):
+            if self.SIGNAL.match(line):
+                break
+            key, colon, value = line.partition(":")
+            if colon and key.strip():
+                header[key.strip()] = self._number(value.strip())
         return header
+
+    @staticmethod
+    def _decoded(raw: bytes) -> str:
+        """Text as UTF-8, else as Latin-1."""
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return raw.decode("latin-1")
+
+    def _lines(self, path: Path) -> io.StringIO:
+        """The decoded lines of a text file, their ends as open() reads them."""
+        return io.StringIO(self._decoded(path.read_bytes()), newline=None)
 
     # --- binary ----------------------------------------------------------------------------------
 
@@ -144,7 +162,7 @@ class JmruiReader(Reader):
         end = self.BINARY_DATA + frames * points * 2 * 8
         floats = np.frombuffer(raw[self.BINARY_DATA:end], dtype=">f8")
         data = (floats[0::2] + 1j * floats[1::2]).reshape((frames, points)).T.squeeze().conj()
-        text = raw[end:].decode("utf-8")
+        text = self._decoded(raw[end:])
         frequency = header["transmitter_frequency"]
         if frequency > 1e5:
             notes.append(f"transmitter_frequency {frequency} is in Hz; divided by 1e6")
@@ -166,7 +184,7 @@ class JmruiReader(Reader):
     def _nucleus(self, stated: Any, frequency: float, field: float,
                  notes: list[str]) -> tuple[str, str]:
         """The nucleus and the header field it comes from."""
-        if isinstance(stated, str):
+        if isinstance(stated, str) and stated.strip():
             return stated, "TypeOfNucleus"
         if isinstance(stated, (int, float)) and 0 <= int(stated) < len(self.NUCLEUS_INDEX) and \
                 self.NUCLEUS_INDEX[int(stated)] is not None:

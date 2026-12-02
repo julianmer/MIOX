@@ -48,20 +48,30 @@ class VasfReader(Reader):
         rsp, rsd = self._pair(sniff)
         header = self._header(rsp)
         info, m = header["FILE INFORMATION"], header[self.MEASUREMENT]
-        dtype = self.ORDER.get(info["data_format"].strip().lower(), ">")
-        dtype += self.TYPES.get(info["data_type"].strip().lower(), "f4")
-        values = np.fromfile(rsd, dtype=dtype)
+        data_format, data_type = info.get("data_format", ""), info.get("data_type", "")
+        order = self.ORDER.get(data_format.strip().lower())
+        kind = self.TYPES.get(data_type.strip().lower())
+        if order is None:
+            raise ReaderError(f"{rsp.name}: data_format {data_format!r} is not read "
+                              f"({', '.join(self.ORDER)})")
+        if kind is None:
+            raise ReaderError(f"{rsp.name}: data_type {data_type!r} is not read "
+                              f"({', '.join(self.TYPES)})")
+        values = np.fromfile(rsd, dtype=order + kind)
         data = self._shape(values[0::2] + 1j * values[1::2], m)
         field = f"{self.MEASUREMENT}/"
         frequency = float(m["frequency"]) / 1e6
         keys = {
             "SpectrometerFrequency": ([frequency], field + "frequency"),
             "ResonantNucleus": ([m["nucleus"].strip()], field + "nucleus"),
-            "EchoTime": (float(m["echo_time_1"]) * 1e-3, field + "echo_time_1"),
-            "RepetitionTime": (float(m["repetition_time_1"]) * 1e-3, field + "repetition_time_1"),
-            "ExcitationFlipAngle": (float(m["flip_angle"]), field + "flip_angle"),
-            "NumberOfAverages": (int(float(m["averages"])), field + "averages"),
         }
+        for key, name, factor in (("EchoTime", "echo_time_1", 1e-3),
+                                  ("RepetitionTime", "repetition_time_1", 1e-3),
+                                  ("ExcitationFlipAngle", "flip_angle", 1.0)):
+            if m.get(name):
+                keys[key] = (float(m[name]) * factor, field + name)
+        if m.get("averages"):
+            keys["NumberOfAverages"] = (int(float(m["averages"])), field + "averages")
         if float(m.get("inversion_time_1", 0) or 0) > 0:
             inversion = float(m["inversion_time_1"]) * 1e-3
             keys["InversionTime"] = (inversion, field + "inversion_time_1")

@@ -34,9 +34,9 @@ from miox.sniff import Format, Sniff
 # One MRSData per FID-A struct. FID-A keeps FIDs as the conjugate of NIfTI-MRS (its spectra are    #
 # fftshift(ifft(fids))): checked against an LCModel basis of the same spectra and against the ppm  #
 # axis the files store. The axes named in dims (1-based, 0 when absent) longer than 1 become       #
-# NIfTI-MRS dimensions in the order coils, averages, sub-spectra, extras. Without txfrq the        #
-# frequency is Bo times gamma (FID-A's 42.577 MHz/T when not stored); without nucleus 1H is        #
-# assumed.                                                                                         #
+# NIfTI-MRS dimensions in the order coils, averages, sub-spectra, extras (all four: refused).      #
+# Without txfrq the frequency is Bo times gamma (FID-A's 42.577 MHz/T when not stored), without Bo #
+# not stated; without nucleus 1H is assumed.                                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 class FidaReader(Reader):
@@ -84,13 +84,17 @@ class FidaReader(Reader):
         axes += [a for a in range(fids.ndim) if a not in axes and fids.shape[a] == 1]
         if len(axes) != fids.ndim:
             raise ReaderError(f"{sniff.path.name}: {var}.dims does not name every axis of fids")
+        if len(tags) > 3:
+            names = ", ".join(field for field, _, _ in self.DIMS)
+            raise ReaderError(f"{sniff.path.name}: {var} has {names} all longer than 1; NIfTI-MRS "
+                              "holds three dimensions beside time")
         data = np.transpose(fids, axes).reshape(1, 1, 1, *[fids.shape[a] for a in axes])
         data = data.reshape(data.shape[: 4 + len(tags)])
         notes = ["stored as the conjugate (FID-A convention); conjugated"]
         keys = {"ResonantNucleus": ([str(out.get("nucleus") or self.NUCLEUS)], f"{var}/nucleus")}
         if "txfrq" in out:
             keys["SpectrometerFrequency"] = ([float(out["txfrq"]) / 1e6], f"{var}/txfrq")
-        else:
+        elif "Bo" in out:
             gamma = float(out.get("gamma", self.GAMMA))
             keys["SpectrometerFrequency"] = ([float(out["Bo"]) * gamma / 1e6], f"{var}/Bo")
             notes.append(f"frequency from Bo x gamma ({gamma:.6g} Hz/T)")

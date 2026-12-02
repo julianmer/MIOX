@@ -52,7 +52,9 @@ from miox.sniff import Format, Kind, Sniff, Sniffer
 # own DICOM export. Spectroscopy reconstructions take the echo and repetition time from the method #
 # file where visu_pars states 0 or none (as for STEAM), as the fid of the same scan reads them. A  #
 # scan folder without a file named method takes its one file named <name>_method instead, with a   #
-# note.                                                                                            #
+# note. A rawdata.jobN file other than job0 is read by BrukerRaw for an imaging method and refused #
+# for spectroscopy, whose further jobs are not laid out. Where BrukerMrs turns a working offset    #
+# back, it states ReferencePPM itself (PVM_FrqWorkPpm less that offset).                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerReader(Reader):
@@ -130,10 +132,8 @@ class BrukerReader(Reader):
         return self._spectroscopy(sniff)
 
     def _imaging_raw(self, path: Path, sniff: Sniff) -> bool:
-        """A fid or rawdata.jobN file of an imaging method, or any job beyond the first."""
-        if path.name.startswith("rawdata.job") and path.name != "rawdata.job0":
-            return True
-        if path.name not in ("fid", "rawdata.job0"):
+        """A fid or rawdata.jobN file of an imaging method."""
+        if path.name != "fid" and not path.name.startswith("rawdata.job"):
             return False
         header = self._header(path)
         method = header.get("method", {}).get("Method") or sniff.detail.get("method")
@@ -143,6 +143,9 @@ class BrukerReader(Reader):
 
     def _spectroscopy(self, sniff: Sniff) -> list[MRSData]:
         path = self._data_file(sniff.path)
+        if path.name.startswith("rawdata.job") and path.name != "rawdata.job0":
+            raise ReaderError(f"{path}: further acquisition jobs of a spectroscopy scan are not "
+                              "laid out")
         header = self._header(path)
         if "method" not in header:
             raise ReaderError(f"{path}: the scan folder has no method file")
@@ -161,7 +164,8 @@ class BrukerReader(Reader):
         data, tags = self.without_zero_indices(spectrum.data, tags, notes)
         d = self.dataset(sniff, data, spectrum.dwelltime, spectrum.values, header, spectrum.name,
                          notes, self.SPECTROSCOPY_SOURCE, spectrum.affine, tags)
-        self._reference(d)
+        if "ReferencePPM" not in d.meta:  # BrukerMrs states it where it turns an offset back
+            self._reference(d)
         return [d]
 
     @staticmethod
@@ -204,7 +208,7 @@ class BrukerReader(Reader):
             else:
                 pack = arr if spatial == 3 else arr[:, :, np.newaxis]
                 dims = tuple(names)
-            first = self._first_frame(dataset, start, slice_axis, counts)
+            first = self._first_frame(start, slice_axis, counts)
             geometry: list[str] = []
             affine = self._affine(dataset, first, count if slice_axis is not None else None,
                                   geometry)
@@ -224,9 +228,7 @@ class BrukerReader(Reader):
         return images
 
     @staticmethod
-    def _first_frame(
-        dataset: Bruker2dseq, start: int, slice_axis: int | None, counts: list[int]
-    ) -> int:
+    def _first_frame(start: int, slice_axis: int | None, counts: list[int]) -> int:
         """Number of the frame at slice ``start`` with every other group at its first index."""
         if slice_axis is None:
             return 0
@@ -289,6 +291,9 @@ class BrukerReader(Reader):
                 value = value.strip("<>")
             if factor is not None and isinstance(value, (int, float)):
                 value = value * factor
+            elif factor is not None and isinstance(value, list) and \
+                    all(isinstance(v, (int, float)) for v in value):
+                value = [v * factor for v in value]
             if key in self.LIST_KEYS and not isinstance(value, list):
                 value = [value]
             meta.set(key, value, f"{self.SOURCE}: {field}", f"visu_pars/{field}")
@@ -382,13 +387,16 @@ class BrukerReader(Reader):
             data = np.moveaxis(data, -1, 3)  # points first after space
             affine = self._voxel_affine(header)
             notes = ["magnitude spectrum of a single voxel: no phase, so no FID"]
-        else:  # (groups..., y, x, points) -> (x, y, 1, points, groups...)
+        elif spatial in (2, 3):  # (groups..., [z,] y, x, points) -> (x, y, z, points, groups...)
             data = np.moveaxis(arr, -1, 0)  # points first
             data = np.moveaxis(data, -1, 0)  # x
             data = np.moveaxis(data, -1, 1)  # y
-            data = data[:, :, np.newaxis]
+            data = np.moveaxis(data, -1, 2) if spatial == 3 else data[:, :, np.newaxis]
             affine = self._affine(dataset, 0, None)
             notes = ["magnitude spectra of a CSI grid: no phase, so no FID"]
+        else:
+            raise ReaderError(f"{dataset.path}: a spectroscopic 2dseq of {spatial} spatial "
+                              "dimensions has no known layout")
         dims = ("frequency",) + tuple(reversed(names))
         meta = self._image_meta(header, dataset, 0)
         self._method_timing(meta, header)
@@ -451,7 +459,7 @@ class BrukerReader(Reader):
                 meta.set(key, value * self.MS, source, f"method/{field}")
 
     def _data_file(self, path: Path) -> Path:
-        if path.name in self.MODES:
+        if path.name in self.MODES or path.name.startswith("rawdata.job"):
             return path
         folder = path if path.is_dir() else path.parent
         for name in self.MODES:

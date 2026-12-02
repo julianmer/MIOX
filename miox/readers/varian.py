@@ -158,7 +158,7 @@ class VarianReader(Reader):
         notes: list[str] = []
         blocks, file_header, _ = VarianRaw(folder, header, self.provenance(sniff))._blocks(notes)
         procpar = header["procpar"]
-        receivers = sum(1 for flag in procpar["rcvrs"][0] if flag == "y")
+        receivers = max(1, (procpar.get("rcvrs") or [""])[0].count("y"))
         transients = float(procpar["arraydim"][0]) / receivers
         if not transients.is_integer():
             raise ReaderError(f"{folder}: arraydim {procpar['arraydim'][0]} is not a multiple of "
@@ -179,16 +179,16 @@ class VarianReader(Reader):
         values = {
             "SpectrometerFrequency": ([float(procpar["sfrq"][0])], "procpar/sfrq"),
             "ResonantNucleus": ([self.NUCLEUS.sub(r"\2\1", procpar["tn"][0])], "procpar/tn"),
-            "RepetitionTime": (float(procpar["tr"][0]), "procpar/tr"),
             "Manufacturer": ("Varian", None),
             "ProtocolName": (procpar["seqfil"][0], "procpar/seqfil"),
-            "PatientName": (procpar["comment"][0], "procpar/comment"),
+            "PatientName": ((procpar.get("comment") or [""])[0], "procpar/comment"),
             "ConversionMethod": (f"miox {__version__}", None),
             "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
             "OriginalFile": ([folder.name], None),
             "kSpace": ([False, False, False], None),
         }
-        for key, name, kind in (("SoftwareVersions", "parver", str), ("TxCoil", "rfcoil", str),
+        for key, name, kind in (("RepetitionTime", "tr", float),
+                                ("SoftwareVersions", "parver", str), ("TxCoil", "rfcoil", str),
                                 ("RxCoil", "rfcoil", str), ("InversionTime", "ti", float),
                                 ("ExcitationFlipAngle", "flip1", float)):
             if name in procpar:

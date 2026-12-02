@@ -36,7 +36,10 @@ from miox.sniff import Format, Sniff
 # frequency) are turned into FIDs: SIVIC orders points from the highest frequency down, which is   #
 # the order of fftshift(fft(fid)) in the NIfTI-MRS convention: fid = ifft(ifftshift(spectrum)).    #
 # The geometry is LPS (toplc is the centre of the first voxel) and becomes a RAS affine. "ppm      #
-# reference" is ReferencePPM: SIVIC reads and writes it as the DICOM Chemical Shift Reference.     #
+# reference" is ReferencePPM: SIVIC reads and writes it as the DICOM Chemical Shift Reference. The #
+# dimensions are the first "number of dimensions" dimension lines (a header can follow the first); #
+# the dwell time is "dwelltime(ms)", else 1 / "sweepwidth(Hz)"; only complex data (2 components)   #
+# are read.                                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class SivicDdfReader(Reader):
@@ -50,6 +53,10 @@ class SivicDdfReader(Reader):
     def read(self, sniff: Sniff) -> list[MRSData]:
         ddf, cmplx = self._pair(sniff)
         header, dims = self._header(ddf)
+        components = header.get("DATA DESCRIPTOR FILE", {}).get("number of components", "2")
+        if components != "2":
+            raise ReaderError(f"{ddf.name}: {components} components per value; complex data (2) "
+                              "are read")
         values = np.fromfile(cmplx, dtype=">f4")
         points = dims[0][1]
         grid = [n for _, n, _ in dims[1:4]] + [1] * (3 - len(dims[1:4]))
@@ -70,8 +77,9 @@ class SivicDdfReader(Reader):
                 [float(mr["transmitter frequency(MHz)"])],
                 "MR Parameters/transmitter frequency(MHz)",
             ),
-            "ResonantNucleus": ([mr["isotope"]], "MR Parameters/isotope"),
         }
+        if mr.get("isotope"):
+            keys["ResonantNucleus"] = ([mr["isotope"]], "MR Parameters/isotope")
         for key, name, factor in (
             ("EchoTime", "echo time(ms)", 1e-3),
             ("RepetitionTime", "repetition time(ms)", 1e-3),
@@ -83,7 +91,14 @@ class SivicDdfReader(Reader):
         if spec.get("ppm reference"):
             reference = "Spectroscopy Parameters/ppm reference"
             keys["ReferencePPM"] = (float(spec["ppm reference"]), reference)
-        dwelltime = float(spec["dwelltime(ms)"]) * 1e-3
+        field = "Spectroscopy Parameters/dwelltime(ms)"
+        if spec.get("dwelltime(ms)"):
+            dwelltime, how = float(spec["dwelltime(ms)"]) * 1e-3, field
+        elif spec.get("sweepwidth(Hz)"):
+            field = "Spectroscopy Parameters/sweepwidth(Hz)"
+            dwelltime, how = 1 / float(spec["sweepwidth(Hz)"]), f"1 / {field}"
+        else:
+            raise ReaderError(f"{ddf.name}: neither dwelltime(ms) nor sweepwidth(Hz) is stated")
         tags = ("DIM_DYN",) if frames > 1 else ()
         d = self.dataset(
             sniff,
@@ -97,8 +112,7 @@ class SivicDdfReader(Reader):
             affine=self.affine(header, dims),
             dim_tags=tags,
         )
-        field = "Spectroscopy Parameters/dwelltime(ms)"
-        d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: {field}", field)
+        d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: {how}", field)
         return [d]
 
     def affine(self, header: dict, dims: list[tuple]) -> np.ndarray:
@@ -125,7 +139,7 @@ class SivicDdfReader(Reader):
         """Header lines by section (sections are separated by lines of '='), and the dimensions."""
         lines = path.read_text(errors="replace").splitlines()
         header, section, dims = {}, lines[0].strip(), []
-        expect_title = False
+        expect_title, count = False, None
         for line in lines[1:]:
             if line.startswith("==="):
                 expect_title = True
@@ -134,12 +148,15 @@ class SivicDdfReader(Reader):
                 section, expect_title = line.strip(), False
                 continue
             expect_title = False
-            if match := self.DIMENSION.match(line.strip()):
-                number, kind, n, spacing = match.groups()
+            match = self.DIMENSION.match(line.strip())
+            if match and (count is None or len(dims) < count):  # not those of an appended header
+                _, kind, n, spacing = match.groups()
                 dims.append((kind, int(n), float(spacing) if spacing else 1.0))
             key, colon, value = line.partition(":")
             if colon:
                 header.setdefault(section, {})[key.strip()] = value.strip()
+            if key.strip() == "number of dimensions" and count is None:
+                count = int(value)
         if not dims:
             raise ReaderError(f"{path.name}: no dimension lines")
         return header, dims
