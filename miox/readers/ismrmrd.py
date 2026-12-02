@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from typing import Any
 
 import h5py
@@ -52,6 +53,8 @@ class IsmrmrdReader(Reader):
     SOURCE = "ISMRMRD header"
     TABLES = ("xml", "data", "waveforms", "config", "config_file")
     GAMMA_H1 = 42.577478518  # MHz/T
+    BLOCK_BYTES = 1 << 20  # samples of the acquisition table read at a time
+    BLOCK_ROWS = 64  # rows of the table read at a time at least: every read has a fixed cost
 
     # standard key: (header path, divisor to the key's unit); None keeps the value as it is
     KEYS = {
@@ -314,18 +317,31 @@ class IsmrmrdReader(Reader):
     def _raw(
         self, sniff: Sniff, group: h5py.Group, header: dict, name: str, notes: list[str]
     ) -> RawData:
-        table = group["data"][()].reshape(-1)  # older writers store the table as (n, 1)
-        heads = np.ascontiguousarray(table["head"])
-        n = len(heads)
+        table = group["data"]
+        n = table.size
         if n == 0:
             raise ReaderError(f"{sniff.path.name}: {name}/data holds no acquisitions")
+        heads = np.empty(n, dtype=table.dtype["head"])
+        data = np.zeros((n, 0, 0), dtype=np.complex64)
+        trajectories = []
+        i = 0
+        for block in self._blocks(table):
+            heads[i : i + len(block)] = block["head"]
+            shape = (n, max(data.shape[1], int(block["head"]["active_channels"].max())),
+                     max(data.shape[2], int(block["head"]["number_of_samples"].max())))
+            if shape != data.shape:  # more channels or samples than the readouts before
+                grown = np.zeros(shape, dtype=np.complex64)
+                grown[:, : data.shape[1], : data.shape[2]] = data
+                data = grown
+            for head, row, traj in zip(block["head"], block["data"], block["traj"], strict=True):
+                c, s = int(head["active_channels"]), int(head["number_of_samples"])
+                values = np.asarray(row, dtype=np.float32).view(np.complex64)
+                data[i, :c, :s] = values.reshape(c, s)
+                trajectories.append(traj)
+                i += 1
         samples = heads["number_of_samples"].astype(int)
         channels = heads["active_channels"].astype(int)
-        data = np.zeros((n, int(channels.max()), int(samples.max())), dtype=np.complex64)
-        for i, row in enumerate(table["data"]):
-            values = np.asarray(row, dtype=np.float32).view(np.complex64)
-            data[i, : channels[i], : samples[i]] = values.reshape(channels[i], samples[i])
-        trajectory = self._trajectory(table["traj"], heads, samples, notes)
+        trajectory = self._trajectory(trajectories, heads, samples, notes)
         if (samples != samples[0]).any():
             notes.append(f"readouts of {len(set(samples.tolist()))} lengths, zero-padded")
         if (channels != channels[0]).any():
@@ -395,9 +411,22 @@ class IsmrmrdReader(Reader):
         notes.clear()
         return datasets
 
+    def _blocks(self, table: h5py.Dataset) -> Iterator[np.ndarray]:
+        """The rows of the table in blocks of about BLOCK_BYTES of samples, the first row alone
+        giving the size, flat: older writers store the table as (n, 1)."""
+        if table.ndim == 0:
+            yield table[()].reshape(-1)
+            return
+        block = table[0:1].reshape(-1)
+        yield block
+        size = sum(row.nbytes for row in block["data"])
+        rows = max(self.BLOCK_ROWS, self.BLOCK_BYTES // max(1, size))
+        for start in range(1, table.shape[0], rows):
+            yield table[start : start + rows].reshape(-1)
+
     @staticmethod
     def _trajectory(
-        rows: np.ndarray, heads: np.ndarray, samples: np.ndarray, notes: list[str]
+        rows: list, heads: np.ndarray, samples: np.ndarray, notes: list[str]
     ) -> np.ndarray | None:
         dims = heads["trajectory_dimensions"].astype(int)
         if dims.max() == 0:

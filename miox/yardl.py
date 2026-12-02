@@ -18,6 +18,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import re
 import struct
 from collections.abc import Callable
@@ -136,7 +138,9 @@ class YardlSchema:
 # (tag, value), optionals as the value or None, enums as their symbol, flags as integers, complex  #
 # numbers as complex, dates as datetime64[D], times as timedelta64[ns] since midnight and          #
 # datetimes as datetime64[ns]. A float32 outside an array is the shortest decimal that rounds to   #
-# the stored value (1.17, not 1.1699999570846558); arrays keep their dtype.                        #
+# the stored value (1.17, not 1.1699999570846558); arrays keep their dtype. The binary encoding's  #
+# arrays of fixed-size numbers are views of the file's bytes, which are read once; such an array   #
+# keeps them all in memory.                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class YardlFile:
@@ -146,7 +150,9 @@ class YardlFile:
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
-        raw = self.path.read_bytes()
+        with self.path.open("rb") as fh:  # read once into a buffer the arrays can share
+            raw = bytearray(os.fstat(fh.fileno()).st_size)
+            del raw[fh.readinto(raw) :]
         if raw.startswith(self.MAGIC):
             self.encoding = "binary"
             self.version, schema, self.steps = YardlBinary(raw).read()
@@ -188,6 +194,7 @@ class YardlBinary:
     }
     UNSIGNED = {"uint16": np.uint16, "uint32": np.uint32, "uint64": np.uint64, "size": np.uint64}
     SIGNED = {"int16": np.int16, "int32": np.int32, "int64": np.int64}
+    FEW_VARINTS = 16  # up to this many, varints are read one by one: faster than at once
 
     def __init__(self, raw: bytes):
         self.raw = raw
@@ -245,6 +252,12 @@ class YardlBinary:
         """``count`` varints from ``pos`` at once, as uint64."""
         if count == 0:
             return np.zeros(0, np.uint64), pos
+        if count <= self.FEW_VARINTS:
+            values = []
+            for _ in range(count):
+                value, pos = self.uvarint(pos)
+                values.append(value & 0xFFFFFFFFFFFFFFFF)  # wrapped as the uint64 sums below
+            return np.array(values, dtype=np.uint64), pos
         window = np.frombuffer(self.raw, np.uint8, min(len(self.raw) - pos, 10 * count), pos)
         ends = np.flatnonzero(window < 0x80)[:count]
         if len(ends) < count:
@@ -363,7 +376,7 @@ class YardlBinary:
             dtype = self.FIXED[items]
             if pos + count * dtype.itemsize > len(self.raw):
                 raise YardlError("array: the stream ends early")
-            values = np.frombuffer(self.raw, dtype, count, pos).copy()
+            values = np.frombuffer(self.raw, dtype, count, pos)
             return values, pos + count * dtype.itemsize
         if items in self.UNSIGNED:
             values, pos = self.uvarints(pos, count)
@@ -403,10 +416,11 @@ class YardlBinary:
         if isinstance(dimensions, list) and all("length" in d for d in dimensions):
             fixed = tuple(int(d["length"]) for d in dimensions)
         ndim = len(dimensions) if isinstance(dimensions, list) else dimensions
+        fixed_total = None if fixed is None else math.prod(fixed)
 
         def array(pos: int) -> tuple[np.ndarray, int]:
             if fixed is not None:
-                shape = fixed
+                shape, total = fixed, fixed_total
             else:
                 count = ndim
                 if count is None:
@@ -416,7 +430,7 @@ class YardlBinary:
                     size, pos = self.uvarint(pos)
                     shape.append(size)
                 shape = tuple(shape)
-            total = int(np.prod(shape, dtype=np.int64))
+                total = math.prod(shape)
             numbers = self._numbers(items, total, pos)
             if numbers is not None:
                 return numbers[0].reshape(shape), numbers[1]

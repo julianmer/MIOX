@@ -50,43 +50,76 @@ from miox.sniff import Format, Sniff
 class MiraDecoder:
     CHUNK = struct.Struct("<HHI")
     TRAILER = 8
-    POWERS = {n: 1 << np.arange(n - 1, -1, -1, dtype=np.int64) for n in range(1, 33)}
 
     @classmethod
     def block(cls, raw: np.ndarray, start: int, data_size: int) -> tuple[np.ndarray, int]:
         """The values of the block at ``start`` and the position after its chunks."""
         out = np.zeros(data_size // 4, dtype=np.int32)
         pos, decoded = start, 0
+        places, coded, counts = [], [], []
         while decoded < data_size:
-            size, coded, offset = cls.CHUNK.unpack_from(raw, pos)
+            size, length, offset = cls.CHUNK.unpack_from(raw, pos)
             pos += cls.CHUNK.size
-            out[offset // 4 : (offset + size) // 4] = cls.chunk(raw[pos : pos + coded], size // 4)
-            pos += coded
+            places.append((offset // 4, (offset + size) // 4))
+            coded.append(raw[pos : pos + length])
+            counts.append(size // 4)
+            pos += length
             decoded += size
+        for (first, last), values in zip(places, cls.chunks(coded, counts), strict=True):
+            out[first:last] = values
         return out, pos
 
     @classmethod
     def chunk(cls, coded: np.ndarray, n: int) -> np.ndarray:
-        padded = np.concatenate([coded, np.zeros(-len(coded) % 4 + 4, dtype=np.uint8)])
-        bits = np.unpackbits(padded.view("<u4").byteswap().view(np.uint8))
-        out = np.zeros(n, dtype=np.int64)
-        pos = idx = 0
-        while idx < n:
-            resolution = int(bits[pos : pos + 5] @ cls.POWERS[5])
-            shift = int(bits[pos + 5 : pos + 10] @ cls.POWERS[5])
-            pos += 10
-            count = min(16, n - idx)
-            if resolution:
-                values = bits[pos : pos + count * resolution].reshape(count, resolution)
-                values = values @ cls.POWERS[resolution]
-                negative = values >= 1 << (resolution - 1)
-                values = np.where(negative, values - (1 << resolution), values)
-                pos += count * resolution
-            else:
-                values = np.zeros(count, dtype=np.int64)
-            out[idx : idx + count] = (values << shift) + (1 << shift >> 1)
-            idx += count
-        return out
+        return cls.chunks([coded], [n])[0]
+
+    @classmethod
+    def chunks(cls, coded: list[np.ndarray], counts: list[int]) -> list[np.ndarray]:
+        """The values of several chunks, decoded together: the group headers of all chunks are
+        walked in step, one group of each per pass, then every value is read at once."""
+        zeros = np.zeros(8, dtype=np.uint8)
+        parts = []
+        for c in coded:
+            parts += [c, zeros[: -len(c) % 4 + 4]]
+        lengths = np.array([len(p) for p in parts], dtype=np.int64).reshape(-1, 2).sum(axis=1)
+        stream = np.concatenate(parts + [zeros]).view("<u4").byteswap().view(np.uint8)
+        ends = np.cumsum(lengths) * 8
+        pos = ends - lengths * 8
+        counts = np.array(counts, dtype=np.int64)
+        groups = -(-counts // 16)
+        found = []  # per pass: chunk, group start, resolution, shift, value count
+        for k in range(int(groups.max(initial=0))):
+            live = np.flatnonzero(groups > k)
+            header = cls._bits(stream, pos[live], np.full(len(live), 10))
+            resolution, shift = header >> 5, header & 31
+            count = np.minimum(16, counts[live] - 16 * k)
+            found.append((live, 16 * k, pos[live] + 10, resolution, shift, count))
+            pos[live] += 10 + count * resolution
+            if (pos[live] > ends[live]).any():
+                raise ValueError("bit-packed chunk: its groups run past its coded bytes")
+        firsts = np.cumsum(counts) - counts
+        out = np.zeros(int(counts.sum()), dtype=np.int64)
+        for live, index, start, resolution, shift, count in found:
+            n = int(count.sum())
+            j = np.arange(n) - np.repeat(np.cumsum(count) - count, count)
+            resolution, shift = np.repeat(resolution, count), np.repeat(shift, count)
+            values = cls._bits(stream, np.repeat(start, count) + j * resolution, resolution)
+            negative = (resolution > 0) & (values >= 1 << np.maximum(resolution - 1, 0))
+            values = np.where(negative, values - (1 << resolution), values)
+            out[np.repeat(firsts[live] + index, count) + j] = (values << shift) + (1 << shift >> 1)
+        return [out[a:b] for a, b in zip(firsts.tolist(), (firsts + counts).tolist(), strict=True)]
+
+    @staticmethod
+    def _bits(stream: np.ndarray, start: np.ndarray, width: np.ndarray) -> np.ndarray:
+        """The unsigned fields of ``width`` bits (up to 32) at the bit positions ``start`` of
+        ``stream``, most significant bit first."""
+        byte = start >> 3
+        window = np.zeros(len(start), dtype=np.uint64)
+        for k in range(5):
+            window = window << np.uint64(8) | stream[byte + k]
+        shift = (40 - (start & 7) - width).astype(np.uint64)
+        mask = (np.uint64(1) << width.astype(np.uint64)) - np.uint64(1)
+        return (window >> shift & mask).astype(np.int64)
 
     @classmethod
     def valid(cls, raw: np.ndarray, start: int, data_size: int, coded_size: int) -> bool:

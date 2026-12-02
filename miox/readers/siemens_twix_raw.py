@@ -101,6 +101,7 @@ class SiemensTwixRaw:
         ("channel_id", "<H", 124, None), ("ptab_pos_neg", "<H", 126, None),
     )
     MDH_BYTES = {"vb": 128, "vd": 192}
+    NUMPY_CODES = {"I": "<u4", "i": "<i4", "H": "<u2", "Q": "<u8", "f": "<f4"}  # of struct's
     KEPT = {  # MDH fields the ISMRMRD layout does not hold, per readout in the vendor header
         "vb": ("free_para", "coil_select", "channel_id"),
         "vd": ("ice_program_para", "reserved_para", "application_counter", "application_mask",
@@ -267,61 +268,64 @@ class SiemensTwixRaw:
                  shape: tuple[int, ...]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
         """The ISMRMRD headers and the KEPT fields, one row per readout."""
         n, channels, samples = shape
-        headers = np.zeros(n, dtype=self.HEADER)
         size = self.MDH_BYTES[self.version]
-        offset_index = 2 if self.version == "vb" else 3
-        kept: dict[str, list] = {name: [] for name in self.KEPT[self.version]}
-        for i, position in enumerate(positions):
+        raw = []
+        for position in positions:
             fh.seek(int(position))
-            raw = fh.read(size)
-            fields = {}
-            for name, fmt, *offsets in self.MDH:
-                offset = offsets[offset_index - 2]
-                if offset is None:
-                    continue
-                value = struct.unpack_from(fmt, raw, offset)
-                fields[name] = value[0] if len(value) == 1 else value
-            self._fill(headers[i], fields, channels, samples)
-            for name, values in kept.items():
-                values.append(fields[name])
-        return headers, {name: np.asarray(values, dtype=np.uint16)
-                         for name, values in kept.items()}
-
-    def _fill(self, header: np.void, fields: dict[str, Any], channels: int, samples: int) -> None:
-        header["flags"] = fields["eval_info_mask"]
-        header["measurement_uid"] = fields["meas_uid"] & 0xFFFFFFFF
-        header["scan_counter"] = fields["scan_counter"]
-        header["acquisition_time_stamp"] = fields["time_stamp"]
-        header["physiology_time_stamp"] = (fields["pmu_time_stamp"], 0, 0)
-        header["number_of_samples"] = fields["samples_in_scan"]
-        header["available_channels"] = channels
-        header["active_channels"] = fields["used_channels"]
-        header["discard_pre"], header["discard_post"] = fields["cut_off"]
-        header["center_sample"] = fields["kspace_centre_column"]
-        header["position"] = fields["slice_pos"]
-        w, x, y, z = fields["quaternion"]
-        header["phase_dir"], header["read_dir"], header["slice_dir"] = self.directions(x, y, z, w)
-        if "ptab_pos" in fields:
-            header["patient_table_position"] = fields["ptab_pos"]
+            raw.append(fh.read(size))
+        mdh = np.frombuffer(b"".join(raw), dtype=self._mdh_dtype(), count=len(positions))
+        headers = np.zeros(n, dtype=self.HEADER)
+        headers["flags"] = mdh["eval_info_mask"]
+        headers["measurement_uid"] = mdh["meas_uid"].astype(np.uint32)
+        headers["scan_counter"] = mdh["scan_counter"]
+        headers["acquisition_time_stamp"] = mdh["time_stamp"]
+        headers["physiology_time_stamp"][:, 0] = mdh["pmu_time_stamp"]
+        headers["number_of_samples"] = mdh["samples_in_scan"]
+        headers["available_channels"] = channels
+        headers["active_channels"] = mdh["used_channels"]
+        headers["discard_pre"], headers["discard_post"] = mdh["cut_off"].T
+        headers["center_sample"] = mdh["kspace_centre_column"]
+        headers["position"] = mdh["slice_pos"]
+        w, x, y, z = mdh["quaternion"].astype(np.float64).T
+        headers["phase_dir"], headers["read_dir"], headers["slice_dir"] = (
+            np.stack(direction, axis=-1) for direction in self.directions(x, y, z, w))
+        if "ptab_pos" in mdh.dtype.names:
+            headers["patient_table_position"] = mdh["ptab_pos"]
         else:  # VB: the table position along z only
-            header["patient_table_position"][2] = fields["ptab_pos_neg"]
-        counters = fields["loop_counters"]
-        for (_, field), value in zip(self.COUNTERS, counters, strict=True):
+            headers["patient_table_position"][:, 2] = mdh["ptab_pos_neg"]
+        for (_, field), values in zip(self.COUNTERS, mdh["loop_counters"].T, strict=True):
             if field.startswith("user"):
-                header["idx"]["user"][int(field[4:])] = value
+                headers["idx"]["user"][:, int(field[4:])] = values
             else:
-                header["idx"][field] = value
-        header["idx"]["user"][5] = fields["kspace_centre_line"]
-        header["idx"]["user"][6] = fields["kspace_centre_partition"]
-        ice = fields["ice_program_para"]
-        header["user_int"] = list(ice[:8]) + [0] * (8 - len(ice[:8]))
-        header["user_float"][:2] = (fields["readout_offcentre"], fields["time_since_last_rf"])
+                headers["idx"][field] = values
+        headers["idx"]["user"][:, 5] = mdh["kspace_centre_line"]
+        headers["idx"]["user"][:, 6] = mdh["kspace_centre_partition"]
+        ice = mdh["ice_program_para"][:, :8]
+        headers["user_int"][:, : ice.shape[1]] = ice
+        headers["user_float"][:, 0] = mdh["readout_offcentre"]
+        headers["user_float"][:, 1] = mdh["time_since_last_rf"]
+        return headers, {name: np.array(mdh[name], dtype=np.uint16)
+                         for name in self.KEPT[self.version]}
+
+    def _mdh_dtype(self) -> np.dtype:
+        """The MDH fields of this version as one structured dtype."""
+        column = 0 if self.version == "vb" else 1
+        names, formats, offsets = [], [], []
+        for name, fmt, *at in self.MDH:
+            if at[column] is None:
+                continue
+            count, code = int(fmt[1:-1] or 1), self.NUMPY_CODES[fmt[-1]]
+            names.append(name)
+            formats.append((code, (count,)) if count > 1 else code)
+            offsets.append(at[column])
+        return np.dtype({"names": names, "formats": formats, "offsets": offsets,
+                         "itemsize": self.MDH_BYTES[self.version]})
 
     @staticmethod
-    def directions(a: float, b: float, c: float, d: float) -> tuple[tuple, tuple, tuple]:
+    def directions(a: Any, b: Any, c: Any, d: Any) -> tuple[tuple, tuple, tuple]:
         """The three direction cosines of a unit quaternion (a, b, c, d), as ISMRMRD derives
         them; called with the Siemens quaternion reordered to (x, y, z, w), the first result is
-        the phase direction and the second the read direction."""
+        the phase direction and the second the read direction (numbers or arrays alike)."""
         first = (1 - 2 * (b * b + c * c), 2 * (a * b + c * d), 2 * (a * c - b * d))
         second = (2 * (a * b - c * d), 1 - 2 * (a * a + c * c), 2 * (b * c + a * d))
         third = (2 * (a * c + b * d), 2 * (b * c - a * d), 1 - 2 * (a * a + b * b))

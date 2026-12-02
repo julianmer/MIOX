@@ -161,7 +161,7 @@ class MrdReader(IsmrmrdReader):
 
     def _noise_covariance(self, sniff: Sniff, stream: YardlFile) -> NoiseCovariance:
         value = stream.steps["noiseCovariance"]
-        matrix = value["matrix"]
+        matrix = value["matrix"].copy()  # a view would keep the file's bytes
         if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
             raise ReaderError(f"{sniff.path.name}: noise covariance of shape {matrix.shape}")
         labels = [{"number": c["coilNumber"], "name": c["coilName"]} for c in value["coilLabels"]]
@@ -290,7 +290,8 @@ class MrdReader(IsmrmrdReader):
                 extra[name].append(values)
                 self._fit(file_name, name.replace("idx_", "idx."), values[:8], target.dtype)
                 target[i, : min(len(values), 8)] = values[:8]
-            extra["phase"].append(acquisition["phase"])
+            phase = acquisition["phase"]  # copied: a view would keep the file's bytes
+            extra["phase"].append(None if phase is None else phase.copy())
             trajectory, flipped = self._trajectory_of(acquisition["trajectory"], samples[i])
             if trajectory.size and trajectory.shape[1] != samples[i]:
                 trajectory, flipped, unmatched = np.zeros((0, 0), np.float32), False, unmatched + 1
@@ -399,7 +400,7 @@ class MrdReader(IsmrmrdReader):
     @staticmethod
     def _waveform(waveform: dict) -> dict:
         """A waveform under the ISMRMRD waveform header names, plus the ns values."""
-        data = waveform["data"]
+        data = waveform["data"].copy()  # a view would keep the file's bytes
         return {
             "flags": waveform["flags"], "measurement_uid": waveform["measurementUid"],
             "scan_counter": waveform["scanCounter"],
@@ -535,7 +536,7 @@ class MrdReader(IsmrmrdReader):
         }
         shapes = {}
         for shape in items.get("pulseqShape", []):
-            values = np.asarray(shape["data"], dtype=np.float64)
+            values = np.array(shape["data"], dtype=np.float64)  # a copy, not a view of the file
             if len(values) != shape["numSamples"]:
                 values = PulseqReader.decompress(values)
                 if len(values) != shape["numSamples"]:
