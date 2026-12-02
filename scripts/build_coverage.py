@@ -7,7 +7,8 @@
 # Created: 01/10/26                                                                                #
 #                                                                                                  #
 # Purpose: Writes docs/coverage/<format>.md: the coverage audit of every public test file with a   #
-#          reader, one page per format.                                                            #
+#          reader, one page per format. A file that cannot be audited stops the run unless its     #
+#          read record is an error.                                                                #
 #                                                                                                  #
 ####################################################################################################
 
@@ -49,11 +50,16 @@ class CoverageBuilder:
     def run(self) -> int:
         self.DOCS.mkdir(parents=True, exist_ok=True)
         pages = defaultdict(list)
-        for path in ReadRecords().targets():
+        records = ReadRecords()
+        errors = {k for k, v in records.expected().items() if records.is_error(v)}
+        for path in records.targets():
+            relpath = path.relative_to(PUBLIC_DATA).as_posix()
             try:
                 coverage = self.auditor.audit(path)
-            except Exception:
-                continue  # files that cannot be read are listed in the read records
+            except Exception as e:
+                if relpath in errors:
+                    continue  # its error is in the read records
+                raise RuntimeError(f"{relpath}: not audited, and no read error recorded") from e
             pages[coverage.format].append(coverage)
         for fmt, coverages in sorted(pages.items()):
             out = self.DOCS / f"{fmt}.md"

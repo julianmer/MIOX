@@ -55,7 +55,8 @@ from tests.conftest import PUBLIC_DATA, RECORDS
 #                                                                                                  #
 # Builds, stores and compares the read records. Floats compare with a relative tolerance; every    #
 # other value must be equal. Data are pinned by their norm and by a probe of where the values lie  #
-# (see probe), spectroscopy and images also by their affine.                                       #
+# (see probe), spectroscopy and images also by their affine; the arrays and tables of the other    #
+# kinds (samples, waveforms, meshes, streamlines, matrices, events, curves, peaks) by a probe too. #
 #                                                                                                  #
 #**************************************************************************************************#
 class ReadRecords:
@@ -65,6 +66,9 @@ class ReadRecords:
     PROBE_TOLERANCE = 1e-7  # absolute: the probe is a ratio of at most 1
     BRUKER_DATA = {"fid", "fid_proc.64", "2dseq", "rawdata.job0"}  # Bruker files that hold data
     TOPSPIN_DATA = {"fid", "ser", "1r", "2rr", "3rrr"}  # one file per experiment or pdata folder
+    FOLDER_FORMATS = {  # formats of a whole folder: the folder is read, not its files
+        Format.BASIS_FOLDER, Format.NIFTI_ZARR, Format.FSL_MRS_DYNAMIC, Format.SPINWIZARD_BASIS,
+    }
 
     def __init__(self):
         self.loader = Loader()
@@ -83,10 +87,15 @@ class ReadRecords:
         return [self._dataset(d) for d in datasets]
 
     def targets(self) -> Iterator[Path]:
-        """Public files whose format has a reader."""
+        """Public files whose format has a reader, and folders of a folder format."""
         for path in sorted(q for top in PUBLIC_DATA.iterdir() for q in top.rglob("*")):
-            if not path.is_file() or ".git" in path.parts or self.is_lfs_pointer(path) \
-                    or "augmentrum_reference" in path.parts:  # arrays derived by a script
+            if ".git" in path.parts or "augmentrum_reference" in path.parts:  # derived arrays
+                continue
+            if path.is_dir():
+                if self.sniffer.sniff(path).format in self.FOLDER_FORMATS:
+                    yield path
+                continue
+            if not path.is_file() or self.is_lfs_pointer(path):
                 continue
             if path.suffix == ".part":  # a download in progress
                 continue
@@ -113,8 +122,7 @@ class ReadRecords:
                 for d in self.differences(e, g, f"{where}[{i}]")
             ]
         if isinstance(expected, float) or isinstance(got, float):
-            if self._close(expected, got, self.PROBE_TOLERANCE if "/data_probe" in where
-                           else 1e-12):
+            if self._close(expected, got, self.PROBE_TOLERANCE if "_probe" in where else 1e-12):
                 return []
         elif expected == got:
             return []
@@ -132,8 +140,15 @@ class ReadRecords:
 
     @staticmethod
     def is_lfs_pointer(path: Path) -> bool:
+        if path.is_dir():
+            return False
         with open(path, "rb") as fh:
             return fh.read(30).startswith(b"version https://git-lfs")
+
+    @staticmethod
+    def is_error(record: Any) -> bool:
+        """A record of a file that cannot be read."""
+        return isinstance(record, dict) and "error" in record
 
     def _child(self, expected: dict, got: dict, key: str, where: str) -> list[str]:
         if key not in expected:
@@ -164,6 +179,25 @@ class ReadRecords:
         if not scale:
             return [0.0, 0.0]
         return [total.real / scale, total.imag / scale]
+
+    @classmethod
+    def numbers(cls, value: Any) -> np.ndarray:
+        """The numbers in ``value`` in their order, for a probe of a table: keys and values of a
+        dict, items of a list or an array, a structured array column after column. Text and None
+        are left out."""
+        if isinstance(value, np.ndarray) and value.dtype.names:
+            parts = [cls.numbers(value[name]) for name in value.dtype.names]
+        elif isinstance(value, np.ndarray) and value.dtype.kind in "biufc":
+            return value.reshape(-1).astype(np.complex128)
+        elif isinstance(value, (bool, int, float, complex, np.number, np.bool_)):
+            return np.array([value], dtype=np.complex128)
+        elif isinstance(value, dict):
+            parts = [cls.numbers(v) for item in value.items() for v in item]
+        elif isinstance(value, (list, tuple, np.ndarray)):
+            parts = [cls.numbers(v) for v in value]
+        else:
+            return np.zeros(0, dtype=np.complex128)
+        return np.concatenate(parts) if parts else np.zeros(0, dtype=np.complex128)
 
     def _close(self, a: Any, b: Any, abs_tol: float = 1e-12) -> bool:
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b)):
@@ -201,6 +235,8 @@ class ReadRecords:
                 "space": d.space,
                 "points_head": None if d.points is None else d.points[:2].tolist(),
                 "points_sum": None if d.points is None else float(np.sum(d.points)),
+                "points_probe": None if d.points is None else self.probe(d.points),
+                "offsets_probe": self.probe(d.offsets),
                 "point_data": {k: list(v.shape) for k, v in d.point_data.items()},
                 "streamline_data": {k: list(v.shape) for k, v in d.streamline_data.items()},
                 "reference": d.reference,
@@ -215,8 +251,11 @@ class ReadRecords:
                 "space": d.space,
                 "vertices_head": None if d.vertices is None else d.vertices[:2].tolist(),
                 "vertices_sum": None if d.vertices is None else float(np.sum(d.vertices)),
+                "vertices_probe": None if d.vertices is None else self.probe(d.vertices),
+                "faces_probe": None if d.faces is None else self.probe(d.faces),
                 "vertex_data": {k: [list(v.shape), float(np.nansum(v))]
                                 for k, v in d.vertex_data.items()},
+                "vertex_data_probe": {k: self.probe(v) for k, v in d.vertex_data.items()},
                 "labels": {k: len(v["table"]) for k, v in d.labels.items()},
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
@@ -244,6 +283,7 @@ class ReadRecords:
                 "events": {k: len(v) for k, v in d.events.items()},
                 "data_head": d.data[:3].tolist(),
                 "data_sum": float(np.nansum(d.data)),
+                "data_probe": self.probe(d.data),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
             return json.loads(json.dumps(record, default=str))
@@ -256,6 +296,8 @@ class ReadRecords:
                 "amplitude_head": d.amplitude[:3].tolist(),
                 "amplitude_sum": float(np.sum(d.amplitude)),
                 "phase_sum": float(np.sum(d.phase)),
+                "amplitude_probe": self.probe(d.amplitude),
+                "phase_probe": self.probe(d.phase),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
             return json.loads(json.dumps(record, default=str))
@@ -267,6 +309,8 @@ class ReadRecords:
                 "times_head": d.times[:3].tolist(),
                 "signal_head": [[c.real, c.imag] for c in d.curves[0, :3]],
                 "signal_norm": float(np.linalg.norm(d.signal)),
+                "times_probe": self.probe(d.times),
+                "signal_probe": self.probe(d.signal),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
             return json.loads(json.dumps(record, default=str))
@@ -279,6 +323,7 @@ class ReadRecords:
                 "dwell_time": d.dwell_time,
                 "sample_count": d.sample_count,
                 "trace": float(np.trace(d.matrix).real),
+                "matrix_probe": self.probe(d.matrix),
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
             return json.loads(json.dumps(record, default=str))
@@ -289,6 +334,9 @@ class ReadRecords:
                 "n_blocks": d.n_blocks,
                 "duration": d.duration,
                 "events": {name: len(table) for name, table in d.events.items()},
+                "blocks_probe": self.probe(self.numbers(d.blocks)),
+                "events_probe": {name: self.probe(self.numbers(table))
+                                 for name, table in d.events.items()},
                 "shapes": len(d.shapes),
                 "definitions": d.definitions,
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
@@ -333,6 +381,7 @@ class ReadRecords:
                 "diagnostics": d.diagnostics,
                 "meta": dict(d.meta),
                 "curves": {k: [len(v), float(np.sum(v))] for k, v in d.curves.items()},
+                "curves_probe": {k: self.probe(v) for k, v in d.curves.items()},
             }
             return json.loads(json.dumps(record, default=str))
         if isinstance(d, PriorSet):
@@ -342,6 +391,7 @@ class ReadRecords:
                 "n_lines": len(d.lines),
                 "meta": dict(d.meta),
                 "lines_head": d.lines[:3],
+                "lines_probe": self.probe(self.numbers(d.lines)),
             }
             return json.loads(json.dumps(record, default=str))
         first_fid = d.data.reshape(d.shape[:4] + (-1,))[0, 0, 0, :, 0]

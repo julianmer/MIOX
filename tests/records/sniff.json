@@ -34,8 +34,253 @@
   "vendor": null,
   "kind": "unknown"
  },
+ "basis_toolbox/sample_basis_sets/FIDA": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Asc.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Asp.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Cho.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Cr391.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/CrNo391.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/GABA.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/GPC.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/GSH.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Glc.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Gln.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Glu.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Gly.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Lac.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/MM.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/MM09.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/NAA.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/NAAG.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/PCr393.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/PCrNo393.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/PE.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/Tau.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/mI.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FIDA/sI.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Asc.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Asp.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Cho.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Cr391.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/CrNo39.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/GABA.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/GPC.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/GSH.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Gln.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Glu.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Gly.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Lac.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/MM.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/MM09.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/NAA.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/NAAG.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/PCr393.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/PCrNo3.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/PE.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/Tau.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/mI.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/FSL-MRS/sI.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "basis_toolbox/sample_basis_sets/GAVA/gava_priors.txt": {
   "format": "gava_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/INSPECTOR/Basis_sLASER_26.mat": {
+  "format": "inspector_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/JET/from_marss_converted": {
+  "format": "spinwizard_basis",
   "vendor": null,
   "kind": "basis_set"
  },
@@ -168,6 +413,11 @@
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/JET/from_spinwizard_mouse": {
+  "format": "spinwizard_basis",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "basis_toolbox/sample_basis_sets/JET/from_spinwizard_mouse/2HG": {
   "format": "text_fid",
@@ -439,6 +689,11 @@
   "vendor": null,
   "kind": "spectroscopy"
  },
+ "basis_toolbox/sample_basis_sets/JMRUI": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "basis_toolbox/sample_basis_sets/JMRUI/Asc.txt": {
   "format": "jmrui_text",
   "vendor": null,
@@ -564,6 +819,11 @@
   "vendor": null,
   "kind": "basis_set"
  },
+ "basis_toolbox/sample_basis_sets/LCModel/raw_files": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "basis_toolbox/sample_basis_sets/LCModel/raw_files/Asc.raw": {
   "format": "lcmodel_raw",
   "vendor": null,
@@ -678,6 +938,131 @@
   "format": "lcmodel_raw",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Asc.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Asp.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Cho.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Cr391.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/CrNo391.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/GABA.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/GPC.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/GSH.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Glc.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Gln.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Glu.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Gly.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Lac.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/MM.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/MM09.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/NAA.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/NAAG.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/PCr393.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/PCrNo393.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/PE.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/Tau.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/mI.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/basis_functions_metab_mm_mat/sI.mat": {
+  "format": "marss_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MARSS/raw_basis_functions": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "basis_toolbox/sample_basis_sets/MARSS/raw_basis_functions/Asc.raw": {
   "format": "lcmodel_raw",
@@ -796,6 +1181,141 @@
  },
  "basis_toolbox/sample_basis_sets/MIDAS/midas_priors.xml": {
   "format": "midas_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/BASIS_Siemens_UnEdited_sLASER_105_wMM.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Ace.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Ala.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Asc.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Asp.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Cr.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_CrCH2.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_EA.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_GABA.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_GPC.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_GSH.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Gln.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Glu.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Gly.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_H2O.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Lac.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_NAA.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_NAAG.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_PCh.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_PCr.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_PE.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Ser.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Tau.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_Val.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_mI.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/MRSCLOUD/Siemens_UnEdited_sLASER_TE105_sI.mat": {
+  "format": "fida_mat",
+  "vendor": null,
+  "kind": "spectroscopy"
+ },
+ "basis_toolbox/sample_basis_sets/NIFTI-MRS": {
+  "format": "basis_folder",
   "vendor": null,
   "kind": "basis_set"
  },
@@ -1029,10 +1549,30 @@
   "vendor": null,
   "kind": "spectroscopy"
  },
+ "basis_toolbox/sample_basis_sets/OSPREY/ospreybasis_marss_to_cows_26.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "basis_toolbox/sample_basis_sets/OXSA/run_oxsa_amares.m": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "basis_toolbox/sample_basis_sets/PROFIT/profit_struct.mat": {
+  "format": "profit_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/PYAMARES/pyamares_prior_knowledge_from_basis.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "basis_toolbox/sample_basis_sets/SPINWIZARD": {
+  "format": "spinwizard_basis",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "basis_toolbox/sample_basis_sets/SPINWIZARD/Asc": {
   "format": "text_fid",
@@ -2227,6 +2767,21 @@
  "bidsphysio/bidsphysio.base/tests/data/test_nan_TR_physio.tsv.gz": {
   "format": "bids_physio",
   "vendor": null,
+  "kind": "physio"
+ },
+ "bidsphysio/bidsphysio.dcm2bids/tests/data/Physio_Info.log": {
+  "format": "cmrr_physio",
+  "vendor": "siemens",
+  "kind": "physio"
+ },
+ "bidsphysio/bidsphysio.dcm2bids/tests/data/Physio_PULS.log": {
+  "format": "cmrr_physio",
+  "vendor": "siemens",
+  "kind": "physio"
+ },
+ "bidsphysio/bidsphysio.dcm2bids/tests/data/Physio_RESP.log": {
+  "format": "cmrr_physio",
+  "vendor": "siemens",
   "kind": "physio"
  },
  "bidsphysio/bidsphysio.dcm2bids/tests/data/dcm_cardiac.tsv": {
@@ -14784,6 +15339,11 @@
   "vendor": null,
   "kind": "protocol"
  },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/design.mat": {
+  "format": "fsl_vest",
+  "vendor": null,
+  "kind": "protocol"
+ },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/design2.fts": {
   "format": "fsl_vest",
   "vendor": null,
@@ -14794,20 +15354,45 @@
   "vendor": null,
   "kind": "protocol"
  },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/design_groupmean.mat": {
+  "format": "fsl_vest",
+  "vendor": null,
+  "kind": "protocol"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub0/ctrl": {
+  "format": "fsl_mrs_dynamic",
+  "vendor": null,
+  "kind": "fit_result"
+ },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub0/ctrl/options.txt": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub0/stim": {
+  "format": "fsl_mrs_dynamic",
+  "vendor": null,
+  "kind": "fit_result"
  },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub0/stim/options.txt": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
  },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub1/ctrl": {
+  "format": "fsl_mrs_dynamic",
+  "vendor": null,
+  "kind": "fit_result"
+ },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub1/ctrl/options.txt": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub1/stim": {
+  "format": "fsl_mrs_dynamic",
+  "vendor": null,
+  "kind": "fit_result"
  },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/fmrs_tools/sim_fmrs/sub1/stim/options.txt": {
   "format": "unknown",
@@ -14818,6 +15403,151 @@
   "format": "jmrui_text",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Ala.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Asc.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Asp.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Cr.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/GABA.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/GPC.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/GSH.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Glc.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Gln.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Glu.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Gly.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Ins.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Lac.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Mac.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/NAA.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/NAAG.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/PCh.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/PCr.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/PE.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Scyllo.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Tau.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_nuc": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_nuc/Ala.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_nuc/Asc.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_seq_nuc": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_seq_nuc/Ala.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL_seq_nuc/Asc.json": {
+  "format": "fsl_mrs_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_JMRUI": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_JMRUI/Ala.txt": {
   "format": "jmrui_text",
@@ -14944,6 +15674,11 @@
   "vendor": null,
   "kind": "basis_set"
  },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_LCModel_raw": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_LCModel_raw/Ala.RAW": {
   "format": "lcmodel_raw",
   "vendor": null,
@@ -15054,6 +15789,11 @@
   "vendor": null,
   "kind": "unknown"
  },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/fittingChallengePRESS.json": {
+  "format": "fsl_mrs_sim",
+  "vendor": null,
+  "kind": "sequence"
+ },
  "fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/gamma_press_te20_3t_v1.basis": {
   "format": "lcmodel_basis",
   "vendor": null,
@@ -15083,6 +15823,11 @@
   "format": "lcmodel_basis",
   "vendor": null,
   "kind": "basis_set"
+ },
+ "fsl_mrs_testdata/fsl_mrs/tests/testdata/sim/example.json": {
+  "format": "fsl_mrs_sim",
+  "vendor": null,
+  "kind": "sequence"
  },
  "gadgetron/T2W/generic_grappa_T2W_ref_20220817_klk.mrd": {
   "format": "ismrmrd",
@@ -16029,6 +16774,11 @@
   "vendor": null,
   "kind": "unknown"
  },
+ "komamri/KomaMRIFiles/test/test_files/phantom/brain_mrilab.mat": {
+  "format": "mrilab_phantom",
+  "vendor": null,
+  "kind": "phantom"
+ },
  "komamri/KomaMRIFiles/test/test_files/phantom/column1d.h5": {
   "format": "jemris_phantom",
   "vendor": null,
@@ -16413,6 +17163,36 @@
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "marge/FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.csv": {
+  "format": "marge_csv",
+  "vendor": "marge",
+  "kind": "protocol"
+ },
+ "marge/FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.mat": {
+  "format": "marge_mat",
+  "vendor": "marge",
+  "kind": "raw"
+ },
+ "marge/FENCE_InVivoSNR/FENCE/Spectrum/Localizer.972.csv": {
+  "format": "marge_csv",
+  "vendor": "marge",
+  "kind": "protocol"
+ },
+ "marge/FENCE_InVivoSNR/FENCE/Spectrum/Localizer.972.mat": {
+  "format": "marge_mat",
+  "vendor": "marge",
+  "kind": "raw"
+ },
+ "marge/FENCE_Phantom_OSIIcoil/NoShield/Imaging/Grounding_RARE.2025.11.07.15.38.47.924.csv": {
+  "format": "marge_csv",
+  "vendor": "marge",
+  "kind": "protocol"
+ },
+ "marge/FENCE_Phantom_OSIIcoil/NoShield/Imaging/Grounding_RARE.2025.11.07.15.38.47.924.mat": {
+  "format": "marge_mat",
+  "vendor": "marge",
+  "kind": "raw"
  },
  "minispec/2024-10-08 T-21C/08074045.mdt": {
   "format": "minispec_report",
@@ -17634,6 +18414,11 @@
   "vendor": null,
   "kind": "unknown"
  },
+ "mrs_fitting_challenge/Cr_water_scaling_JMRUI": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "mrs_fitting_challenge/Cr_water_scaling_JMRUI/Cr_10mM_test_water_scaling_WS.txt": {
   "format": "jmrui_text",
   "vendor": null,
@@ -17643,6 +18428,11 @@
   "format": "jmrui_text",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "mrs_fitting_challenge/Cr_water_scaling_LCModel": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "mrs_fitting_challenge/Cr_water_scaling_LCModel/Cr_10mM_test_water_scaling.H2O": {
   "format": "lcmodel_raw",
@@ -17663,6 +18453,11 @@
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "mrs_fitting_challenge/basisset_JMRUI": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "mrs_fitting_challenge/basisset_JMRUI/Ace.txt": {
   "format": "jmrui_text",
@@ -17773,6 +18568,11 @@
   "format": "jmrui_text",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "mrs_fitting_challenge/basisset_LCModel": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "mrs_fitting_challenge/basisset_LCModel/Ace.RAW": {
   "format": "lcmodel_raw",
@@ -17889,6 +18689,11 @@
   "vendor": null,
   "kind": "spectroscopy"
  },
+ "mrs_fitting_challenge/basisset_text": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "mrs_fitting_challenge/basisset_text/Ace.txt": {
   "format": "text_fid",
   "vendor": null,
@@ -17998,6 +18803,11 @@
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "mrs_fitting_challenge/basisset_text_noTMS": {
+  "format": "basis_folder",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "mrs_fitting_challenge/basisset_text_noTMS/Ace.txt": {
   "format": "text_fid",
@@ -18808,6 +19618,11 @@
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "mrs_sim/src/basis_sets/PRESS_30_GE_2000.mat": {
+  "format": "mrs_sim_basis",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "mrscloud/functions/FID-A/LICENSE.txt": {
   "format": "unknown",
@@ -20264,15 +21079,30 @@
   "vendor": null,
   "kind": "unknown"
  },
+ "nidmresults/spm_default/SPM.mat": {
+  "format": "spm_mat",
+  "vendor": null,
+  "kind": "protocol"
+ },
  "nidmresults/spm_default/batch.m": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
  },
+ "nidmresults/spm_full_example001/SPM.mat": {
+  "format": "spm_mat",
+  "vendor": null,
+  "kind": "protocol"
+ },
  "nidmresults/spm_full_example001/batch.m": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
+ },
+ "nidmresults/spm_full_example001/nidm_example001.mat": {
+  "format": "spm_mat",
+  "vendor": null,
+  "kind": "protocol"
  },
  "nifti_mrs_examples/example_01.nii.gz": {
   "format": "nifti_mrs",
@@ -20331,6 +21161,11 @@
  },
  "nifti_zarr_py/tests/data/example4d.nii.gz": {
   "format": "nifti",
+  "vendor": null,
+  "kind": "imaging"
+ },
+ "nifti_zarr_py/tests/data/example4d.nii.zarr": {
+  "format": "nifti_zarr",
   "vendor": null,
   "kind": "imaging"
  },
@@ -20446,6 +21281,11 @@
  },
  "nifti_zarr_py/tests/data/example_nifti2.nii.gz": {
   "format": "nifti",
+  "vendor": null,
+  "kind": "imaging"
+ },
+ "nifti_zarr_py/tests/data/example_nifti2.nii.zarr": {
+  "format": "nifti_zarr",
   "vendor": null,
   "kind": "imaging"
  },
@@ -49699,8 +50539,108 @@
   "vendor": "siemens",
   "kind": "raw"
  },
+ "osprey/fit/basissets/3T/ge/hercules-press/basis_ge_hercules-press.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/hermes/gabagsh/basis_ge_hermes.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/mega/press/gaba68/basis_ge_megapress_gaba68.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/mega/press/gaba80/basis_ge_megapress_gaba80.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/unedited/press/144/basis_ge_press144.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/unedited/press/30/basis_ge_press30.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "osprey/fit/basissets/3T/ge/unedited/press/35/3T_PRESS_GE_35ms_noMM.BASIS": {
   "format": "lcmodel_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/ge/unedited/press/35/basis_ge_press35.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/hercules-press/basis_philips_hercules-press.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/hercules-slaser/basis_philips_hercules-slaser.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/hermes/gabagsh/basis_philips_hermes.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/gaba68/basis_philips_megapress_gaba68.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/gaba80/basis_philips_megapress_gaba80.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/gsh120/basis_philips_megapress_gsh120.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/pe110/PE110_322.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/pe110/PE110_398.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/pe90/PE90_322.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/mega/press/pe90/PE90_398.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/press/140/basis_philips_press140.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/press/20/basis_philips_press20.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/press/30/basis_philips_press30.mat": {
+  "format": "osprey_basis",
   "vendor": null,
   "kind": "basis_set"
  },
@@ -49709,8 +50649,108 @@
   "vendor": null,
   "kind": "basis_set"
  },
+ "osprey/fit/basissets/3T/philips/unedited/press/35/basis_philips_press35.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/press/40/basis_philips_press40.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/press/80/basis_philips_press80.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/slaser/30/basis_philips_slaser30.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/philips/unedited/slaser/35/basis_philips_slaser35.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/hercules-press/basis_siemens_hercules-press.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/hermes/gabagsh/basis_siemens_hermes.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/hermes/gabagshetoh/basis_siemens_hermes.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/hermes/gabalac/basis_siemens_hermes.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/mega/press/gaba120/basis_siemens_megapress_gsh120.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/mega/press/gaba68/basis_siemens_megapress_gaba68.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/mega/press/gaba80/basis_siemens_megapress_gaba80.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/mega/press/gsh120/basis_siemens_megapress_gsh120.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/mega/press/lac140/basis_siemens_megapress_lac140.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/press/30/basis_siemens_press30.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "osprey/fit/basissets/3T/siemens/unedited/press/35/3T_PRESS_Siemens_35ms_noMM.BASIS": {
   "format": "lcmodel_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/press/35/basis_siemens_press35.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/press/40/basis_siemens_press40.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/press/97/basis_siemens_press97.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/slaser/30/basis_siemens_slaser30.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "osprey/fit/basissets/3T/siemens/unedited/slaser/40/basis_siemens_slaser40.mat": {
+  "format": "osprey_basis",
   "vendor": null,
   "kind": "basis_set"
  },
@@ -49723,6 +50763,11 @@
   "format": "lcmodel_control",
   "vendor": null,
   "kind": "protocol"
+ },
+ "osprey/fit/basissets/7T/siemens/mega/slaser/gaba74/basis_siemens_megapress_gaba74.mat": {
+  "format": "osprey_basis",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "osprey/fit/basissets/7T/siemens/unedited/special/9/basis_siemens_special9.basis": {
   "format": "lcmodel_basis",
@@ -49779,25 +50824,70 @@
   "vendor": "siemens",
   "kind": "physio"
  },
+ "profit/sampleBasisSet/sLASER_7ppm_Water_TE24_basis.mat": {
+  "format": "profit_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "profit/sampleBasisSet/sLASER_7ppm_moiety_UF_basis_TE24.mat": {
+  "format": "profit_basis",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "pyamares/pyAMARES/examples/example_human_brain_31P_7T.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "pyamares/pyAMARES/examples/fid.txt": {
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "pyamares/pyAMARES/examples/human_brain_31P_7T.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "pyamares/pyAMARES/examples/simple_example.csv": {
+  "format": "pyamares_result",
+  "vendor": null,
+  "kind": "fit_result"
  },
  "pyamares/pyAMARES/examples/simple_example.svg": {
   "format": "unknown",
   "vendor": null,
   "kind": "unknown"
  },
+ "pyamares/tests/FigS2A.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
+ "pyamares/tests/Table1.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "pyamares/tests/a_voxel_Xe.txt": {
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
  },
+ "pyamares/tests/example_human_brain_31P_7T.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
+ },
  "pyamares/tests/fid.txt": {
   "format": "text_fid",
   "vendor": null,
   "kind": "spectroscopy"
+ },
+ "pyamares/tests/singlet.csv": {
+  "format": "pyamares_prior",
+  "vendor": null,
+  "kind": "basis_set"
  },
  "pyamares/tests/step1_download.ipynb": {
   "format": "unknown",
@@ -50189,20 +51279,40 @@
   "vendor": null,
   "kind": "spectroscopy"
  },
+ "scanphyslog2bids/scanphyslog2bids/data/example_for_gradient_log.log": {
+  "format": "philips_physlog",
+  "vendor": "philips",
+  "kind": "physio"
+ },
  "scanphyslog2bids/scanphyslog2bids/data/example_for_gradient_log.nii.gz": {
   "format": "nifti",
   "vendor": null,
   "kind": "imaging"
+ },
+ "scanphyslog2bids/scanphyslog2bids/data/example_for_interpolation.log": {
+  "format": "philips_physlog",
+  "vendor": "philips",
+  "kind": "physio"
  },
  "scanphyslog2bids/scanphyslog2bids/data/example_for_interpolation.nii.gz": {
   "format": "nifti",
   "vendor": null,
   "kind": "imaging"
  },
+ "scanphyslog2bids/scanphyslog2bids/data/example_for_vol_markers.log": {
+  "format": "philips_physlog",
+  "vendor": "philips",
+  "kind": "physio"
+ },
  "scanphyslog2bids/scanphyslog2bids/data/example_for_vol_markers.nii.gz": {
   "format": "nifti",
   "vendor": null,
   "kind": "imaging"
+ },
+ "simpleitk_ants/B1_fixed_B2_moving0GenericAffine.mat": {
+  "format": "transform_itk",
+  "vendor": null,
+  "kind": "transform"
  },
  "simpleitk_ants/B1_fixed_B2_movingComposite.h5": {
   "format": "transform_itk",
@@ -54259,6 +55369,66 @@
   "vendor": null,
   "kind": "fit_result"
  },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S01_S01_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S02_S02_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S03_S03_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S04_S04_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S05_S05_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S06_S06_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S07_S07_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S08_S08_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S09_S09_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S10_S10_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S11_S11_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/GE/TarquinOutput/G1_P_S12_S12_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
  "specvis/examples/data/Philips/LCModelOutput/P03_P_S01_S01_PRESS_35_act_LCM_A.coord": {
   "format": "lcmodel_coord",
   "vendor": null,
@@ -54319,6 +55489,66 @@
   "vendor": null,
   "kind": "fit_result"
  },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S01_S01_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S02_S02_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S03_S03_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S04_S04_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S05_S05_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S06_S06_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S07_S07_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S08_S08_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S09_S09_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S10_S10_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S11_S11_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Philips/TarquinOutput/Philips_P03_P_S12_S12_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
  "specvis/examples/data/Siemens/LCModelOutput/S5_P_S01_S01_PRESS_35_LCM_A.coord": {
   "format": "lcmodel_coord",
   "vendor": null,
@@ -54371,6 +55601,61 @@
  },
  "specvis/examples/data/Siemens/LCModelOutput/S5_P_S12_S12_PRESS_35_LCM_A.coord": {
   "format": "lcmodel_coord",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S01_S01_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S02_S02_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S03_S03_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S04_S04_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S05_S05_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S06_S06_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S07_S07_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S08_S08_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S09_S09_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S10_S10_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "specvis/examples/data/Siemens/TarquinOutput/Siemens_S5_P_S12_S12_PRESS_35_A.csv": {
+  "format": "tarquin_csv",
   "vendor": null,
   "kind": "fit_result"
  },
@@ -62266,6 +63551,11 @@
  },
  "suspect/tests/test_data/lcmodel/svs_97.COORD": {
   "format": "lcmodel_coord",
+  "vendor": null,
+  "kind": "fit_result"
+ },
+ "suspect/tests/test_data/lcmodel/svs_97.CSV": {
+  "format": "lcmodel_csv",
   "vendor": null,
   "kind": "fit_result"
  },
