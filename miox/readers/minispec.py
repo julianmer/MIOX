@@ -56,8 +56,8 @@ class Report:
     GAUSS = re.compile(rf"^(Ampl|Center|Width)\[(\d+)\]\s*:\s*(-?{N})\s*\+/-\s*({N})\s*(\S*)",
                        re.M)
     INTEGRAL = re.compile(rf"^Integral\s*:\s*(-?{N})", re.M)
-    SEPARATION = re.compile(rf"(-?{N})\s*(ms|us|s)")
-    SCALE = {"ms": 1e-3, "us": 1e-6, "s": 1.0}
+    SEPARATION = re.compile(rf"(-?{N})\s*(ms|us|\u00b5s|\u03bcs|s)")  # micro sign, Greek mu
+    SCALE = {"ms": 1e-3, "us": 1e-6, "\u00b5s": 1e-6, "\u03bcs": 1e-6, "s": 1.0}
 
     @staticmethod
     def number(text: str) -> float:
@@ -119,9 +119,10 @@ class Report:
 #**************************************************************************************************#
 #                                                                                                  #
 # A .dps decay as RelaxationData: times in seconds, the echo amplitudes in % as stored, sequence   #
-# CPMG. The fit report of the folder that names the file gives the fit (the latest report when     #
-# several do), the pulse separation (EchoTime = 2 tau) and the sample id; the CONTIN export        #
-# beside the file gives the T2 distribution. A CONTIN export on its own is read through its decay. #
+# CPMG (T1, the sequence not stated, when the report fits T1). The fit report of the folder that   #
+# names the file gives the fit (the latest report when several do), the pulse separation (EchoTime #
+# = 2 tau) and the sample id; the CONTIN export beside the file gives the T2 distribution. A       #
+# CONTIN export on its own is read through its decay.                                              #
 #                                                                                                  #
 #**************************************************************************************************#
 class MinispecReader(Reader):
@@ -150,7 +151,7 @@ class MinispecReader(Reader):
                 blocks += Report(companion).named(sniff.path.stem)
         contins = [b for b in blocks if b["kind"] == "contin"]
         blocks = [b for b in blocks if b["kind"] == "fit"]
-        fit = None
+        fit, sequence, named = None, "CPMG", bool(blocks or contins)
         if contins:
             latest = sorted(contins, key=lambda b: b["date"] or datetime.min)[-1]
             meta.vendor["contin_results"] = {
@@ -165,10 +166,13 @@ class MinispecReader(Reader):
                 notes.append(f"{len(blocks)} fit reports name this file; the latest "
                              f"({block['report']}) is used, not {others}")
             fit = self.fit(block)
+            key = "T2" if "T2" in block["values"] else "T1"
+            if key == "T1":
+                sequence = "T1 (sequence not stated)"
             meta.set("SampleID", block["sample"], f"report {block['report']}: SampleId")
             meta.set("RelaxationFitAmplitude", fit["amplitude"],
                      f"report {block['report']}: Amplitude")
-            meta.set("RelaxationFitTime", fit["time"], f"report {block['report']}: T2")
+            meta.set("RelaxationFitTime", fit["time"], f"report {block['report']}: {key}")
             meta.set("RelaxationFitOffset", fit["offset"], f"report {block['report']}: Offset")
             tau = Report.pulse_separation(block["settings"])
             if tau is not None:
@@ -177,7 +181,9 @@ class MinispecReader(Reader):
                                 "date": block["date"].isoformat() if block["date"] else None})
         if "EchoTime" not in meta and spacing:
             meta.set("EchoTime", spacing, "mean spacing of the stored echoes")
-            notes.append("no fit report names this file: echo time from the data")
+            notes.append("no fit report names this file: echo time from the data" if not named
+                         else "no pulse separation in the reports that name this file: echo time "
+                         "from the data")
         distribution = None
         contin = [c for c in sniff.companions if "_CONTIN_" in c.name]
         if contin:
@@ -188,7 +194,7 @@ class MinispecReader(Reader):
             if len(contin) > 1:
                 notes.append(f"{len(contin)} CONTIN exports beside the file; {contin[0].name} "
                              "is used")
-        return [RelaxationData(times, signal, "CPMG", meta, self.provenance(sniff, tuple(notes)),
+        return [RelaxationData(times, signal, sequence, meta, self.provenance(sniff, tuple(notes)),
                                sniff.path.stem, fit, distribution)]
 
     @staticmethod
@@ -196,7 +202,7 @@ class MinispecReader(Reader):
         """The report's numbers in the object's units: amplitudes and offset in %, times in s."""
         v = block["values"]
         time_key = "T2" if "T2" in v else "T1"
-        scale = {"ms": 1e-3, "us": 1e-6, "s": 1.0}.get(v[time_key][1], 1e-3)
+        scale = Report.SCALE.get(v[time_key][1], 1e-3)
         return {
             "amplitude": [v["Amplitude"][0]] if "Amplitude" in v else [],
             "amplitude_error": [v["Amplitude"][2]] if "Amplitude" in v else [],
@@ -244,7 +250,7 @@ class MinispecReportReader(Reader):
             fit = MinispecReader.fit(block)
             meta.set("SampleID", block["sample"], "SampleId")
             meta.set("RelaxationFitAmplitude", fit["amplitude"], "Amplitude")
-            meta.set("RelaxationFitTime", fit["time"], "T2")
+            meta.set("RelaxationFitTime", fit["time"], "T2" if "T2" in block["values"] else "T1")
             meta.set("RelaxationFitOffset", fit["offset"], "Offset")
             tau = Report.pulse_separation(block["settings"])
             if tau is not None:

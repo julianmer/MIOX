@@ -47,7 +47,9 @@ from miox.sniff import Format, Sniff, Sniffer
 # rows it allocated). The first GroupDelay points of a digitally filtered FID hold the filter's    #
 # delay; the FIDs are stored as acquired, integers unscaled (acqus NC). Processed spectra are      #
 # scaled by 2^NC_proc as TopSpin shows them and keep TopSpin's order: the chemical shift falls     #
-# with the index (frequency rises), the centre point (index SI / 2) lies at ReferencePPM.          #
+# with the index (frequency rises), the centre point (index SI / 2) lies at ReferencePPM. qf and   #
+# qseq FIDs (AQ_mod 0, 2) hold TD real samples 1 / (2 SW_h) apart. A ser holding fewer rows than   #
+# acqu2s TD (an acquisition stopped early) gives the whole rows it holds.                          #
 #                                                                                                  #
 #**************************************************************************************************#
 class TopSpinReader(Reader):
@@ -98,9 +100,15 @@ class TopSpinReader(Reader):
     # --- FIDs ------------------------------------------------------------------------------------
 
     def _fid(self, sniff: Sniff, folder: Path) -> MRSData:
-        notes = []
-        with self.captured(notes):
-            dic, data = ng.bruker.read(str(folder), read_procs=False)
+        notes, said = [], []
+        shape, note = self._stored_rows(folder)
+        with self.captured(said):
+            dic, data = ng.bruker.read(str(folder), read_procs=False, **shape)
+        if shape and np.ndim(data) == 1:  # a part row after the whole ones: nmrglue gives up
+            data = np.asarray(data)[:int(np.prod(shape["shape"]))].reshape(shape["shape"])
+            said = [s for s in said if "cannot be shaped" not in s]
+            note += ", the part row after them left out"
+        notes += said + ([note] if note else [])
         acqus = [dic[name] for name in self.ACQUS if name in dic]
         direct = acqus[0]
         mode = int(direct.get("AQ_mod", 3))
@@ -130,7 +138,8 @@ class TopSpinReader(Reader):
         delay = self._group_delay(direct)
         if delay:
             values["GroupDelay"] = delay
-        dwelltime = 1.0 / float(direct["SW_h"])
+        real = mode in (0, 2)  # qf, qseq: TD real samples at twice the rate
+        dwelltime = 1.0 / (float(direct["SW_h"]) * (2 if real else 1))
         tags = tuple(
             (self.INDIRECT[i], self._dimension_info(acqus, i + 1), None)
             for i in range(data.ndim - 4)
@@ -140,8 +149,26 @@ class TopSpinReader(Reader):
         source = "TopSpin acquisition parameters"
         d = self.dataset(sniff, data, dwelltime, values, vendor, name, notes, source,
                          dim_tags=tags)
-        d.meta.set("DwellTime", dwelltime, "acqus: 1 / SW_h", "acqus/SW_h")
+        d.meta.set("DwellTime", dwelltime, "acqus: 1 / (2 SW_h)" if real else "acqus: 1 / SW_h",
+                   "acqus/SW_h")
         return d
+
+    def _stored_rows(self, folder: Path) -> tuple[dict[str, Any], str | None]:
+        """The shape of a ser file holding fewer rows than acqu2s TD (an acquisition stopped
+        early), which nmrglue cannot guess: the whole rows in the file, each padded to 1024 bytes
+        as Bruker stores them; nothing to pass for any other file."""
+        if (folder / "fid").is_file() or not (folder / "acqu2s").is_file():
+            return {}, None
+        dic = ng.bruker.read_acqus_file(str(folder))
+        direct, rows = dic["acqus"], int(dic["acqu2s"].get("TD", 0))
+        size = 8 if int(direct.get("DTYPA", 0)) == 2 else 4  # float64 or int32
+        row = -(-int(direct.get("TD", 1024)) * size // 1024) * 1024 // size
+        stored = (folder / "ser").stat().st_size // (row * size)
+        if not 0 < stored < rows:
+            return {}, None
+        complex_ = int(direct.get("AQ_mod", 0)) in (1, 3)
+        return ({"shape": (stored, row // 2 if complex_ else row), "cplex": complex_},
+                f"{stored} of acqu2s TD {rows} rows stored")
 
     def _acquisition(self, dic: dict, acqus: list[dict], ndim: int) -> dict[str, tuple]:
         """Standard keys from the acquisition parameters; frequencies and nuclei per dimension
@@ -220,6 +247,9 @@ class TopSpinReader(Reader):
         if axis >= len(acqus):
             return f"no {self.ACQUS[axis]}"
         a = acqus[axis]
+        if "SW" not in a or "SFO1" not in a:
+            return (f"{self.ACQUS[axis]}: {a.get('NUC1')}, no SW or SFO1, FnMODE "
+                    f"{a.get('FnMODE')}, rows as acquired")
         width = float(a["SW"]) * float(a["SFO1"])
         return (f"{self.ACQUS[axis]}: {a['NUC1']}, SW {width:.6g} Hz at SFO1 "
                 f"{float(a['SFO1']):.9g} MHz, FnMODE {a.get('FnMODE')}, rows as acquired")

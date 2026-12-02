@@ -156,7 +156,8 @@ class BrukerShapeReader(Reader):
             elif points and (match := self.SAMPLE.match(line)):
                 samples.append((float(match[1]), float(match[2])))
         if not samples:
-            raise ReaderError(f"{sniff.path.name}: no XYPOINTS samples")
+            raise ReaderError(f"{sniff.path.name}: gradient shape (XYDATA), not an RF pulse"
+                              if "XYDATA" in header else f"{sniff.path.name}: no XYPOINTS samples")
         amplitude, phase = np.array(samples).T
         notes = ("duration not stored (set by the experiment)",)
         if isinstance(header.get("NPOINTS"), float) and int(header["NPOINTS"]) != len(samples):

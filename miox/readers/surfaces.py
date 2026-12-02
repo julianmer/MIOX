@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import gzip
+import re
 import struct
 
 import nibabel as nib
@@ -126,7 +127,8 @@ class GiftiReader(Reader):
 # A morphometry file (curv, sulc, thickness, area, ...) gives one value per vertex, an annotation  #
 # per-vertex indices into its colour table (-1 where a vertex has no entry; colours as RGBA from 0 #
 # to 1, alpha = 1 - transparency / 255), a label file (text) the vertices it holds with their      #
-# coordinates (tkr or scanner RAS, as its first line states), indices and values.                  #
+# coordinates (tkr RAS, scanner RAS or voxel coordinates, as vox2ras on its first line states; tkr #
+# RAS when it states none), indices and values.                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class FreeSurferReader(Reader):
@@ -135,6 +137,7 @@ class FreeSurferReader(Reader):
     PACKAGES = ("miox", "nibabel")
     TKR = "FreeSurfer tkr RAS (mm)"
     SCANNER = "FreeSurfer scanner RAS (mm)"
+    SPACES = {"tkreg": TKR, "scanner": SCANNER, "voxel": "FreeSurfer voxel coordinates"}
     TRIANGLE_MAGIC = b"\xff\xff\xfe"
 
     def read(self, sniff: Sniff) -> list[Surface]:
@@ -188,12 +191,18 @@ class FreeSurferReader(Reader):
     def _label(self, sniff: Sniff, notes: list[str]) -> Surface:
         lines = sniff.path.read_text().splitlines()
         rows = np.array([[float(v) for v in line.split()] for line in lines[2:] if line.strip()])
+        if rows.size == 0:
+            rows = np.empty((0, 5))
+            notes.append("empty label: no vertices")
         if rows.ndim != 2 or rows.shape[1] != 5:
             raise ReaderError(f"{sniff.path}: label rows of 5 numbers expected")
         count = int(lines[1].split()[0])
         if count != rows.shape[0]:
             notes.append(f"header states {count} vertices, {rows.shape[0]} rows found")
-        space = self.SCANNER if "vox2ras=scanner" in lines[0].lower() else self.TKR
+        stated = re.search(r"vox2ras=(\S+)", lines[0])
+        space = self.SPACES.get(stated.group(1).lower(), "not stated") if stated else self.TKR
+        if space == "not stated":
+            notes.append(f"vox2ras={stated.group(1)}: coordinate space not known")
         vertex_data = {"vertex_index": rows[:, 0].astype(np.int64), "value": rows[:, 4]}
         meta = Meta({"comment": lines[0], "count": count})
         notes.append("vertices of the label only")

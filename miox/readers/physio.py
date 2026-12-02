@@ -48,7 +48,9 @@ from miox.sniff import Format, Sniff
 # time is LogStartMDHTime, on the clock of the scanner's DICOM times. ECG files may hold several   #
 # leads; they are read as one channel (no sample was at hand). A 6002 without its 5002 closes a    #
 # text section whose start is missing: the samples end before its words, the values after it are   #
-# kept in the vendor header (bidsphysio reads such a file's samples up to there as well).          #
+# kept in the vendor header (bidsphysio reads such a file's samples up to there as well). A 5002   #
+# without its 6002 starts a text section that runs to its last word that is no integer; the        #
+# integers after that word are samples.                                                            #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensPmuReader(Reader):
@@ -72,6 +74,7 @@ class SiemensPmuReader(Reader):
         words = self.SECTION.sub(" ", body).split()
         notes: list[str] = []
         after = self._unopened(words, sections, notes)
+        self._unclosed(words, sections, notes)
         tokens = [int(t) for t in words if self.INTEGER.fullmatch(t)]
         if any(not self.INTEGER.fullmatch(t) for t in words):
             notes.append("words outside the text sections passed over")
@@ -114,6 +117,19 @@ class SiemensPmuReader(Reader):
         notes.append(f"text section end 6002 without its start 5002: the samples end before "
                      f"it, the {len(after)} values after it are in the vendor header")
         return after
+
+    def _unclosed(self, words: list[str], sections: list[str], notes: list[str]) -> None:
+        """Takes out of ``words`` a text section that starts (5002) without its end: it runs to
+        its last word that is no integer, the integers after it are samples."""
+        if "5002" not in words:
+            return
+        start = words.index("5002")
+        end = max((i for i in range(start + 1, len(words))
+                   if not self.INTEGER.fullmatch(words[i])), default=start)
+        sections.append(" ".join(words[start + 1:end + 1]))
+        del words[start:end + 1]
+        notes.append("text section start 5002 without its end 6002: the section taken to run to "
+                     "its last word that is no integer, the integers after it as samples")
 
     def _footer(self, text: str) -> dict:
         footer: dict = {}
@@ -163,10 +179,12 @@ class SiemensPmuReader(Reader):
 # files in element 7FE1,1010: chunks of AcquisitionNumber x 1024 bytes, each starting with the     #
 # data length and the file name, the text from byte 1024). A log has "key = value" lines           #
 # (LogDataType, SampleTime in tics) and rows of time in 2.5 ms tics, channel, value and signal     #
-# (e.g. PULS_TRIGGER, kept as events). The samples are placed on the grid of SampleTime tics from  #
-# the first row; missing rows stay NaN and are counted in a note. The Info log (volume, slice,     #
-# start and finish tics, echo of every slice acquisition) becomes a table without sampling         #
-# frequency, its volume starts the event "volume" of the signals of the same UUID.                 #
+# (e.g. PULS_TRIGGER, kept as events), placed by the line naming the columns (a log without        #
+# CHANNEL holds the one signal its LogDataType names). The samples are placed on the grid of       #
+# SampleTime tics from the first row; missing rows stay NaN and are counted in a note. The Info    #
+# log (volume, slice, start and finish tics, echo of every slice acquisition, or the columns its   #
+# line names) becomes a table without sampling frequency, its volume starts the event "volume" of  #
+# the signals of the same UUID.                                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class CmrrPhysioReader(Reader):
@@ -238,6 +256,8 @@ class CmrrPhysioReader(Reader):
                 header[key.strip()] = value.strip()
             elif line.strip() and line.split()[0].lstrip("-").isdigit():
                 rows.append(line.split())
+            elif re.fullmatch(r"\s*[A-Z_]+(\s+[A-Z_]+)*\s*", line):  # the names of the columns
+                header["_columns"] = line.split()
         return header, rows
 
     def _volume_starts(self, rows: list[list[str]]) -> dict[int, int]:
@@ -253,42 +273,52 @@ class CmrrPhysioReader(Reader):
         notes: list[str] = []
         if "_cut" in header:
             notes.append(f"last line cut off in the file, not read: {header.pop('_cut')!r}")
+        columns = header.pop("_columns", None)
         meta = Meta({"header": header, "file": name})
         stem = Path(name).stem.rsplit("_", 1)[-1] if "_" in name else Path(name).stem
         if kind == "ACQUISITION_INFO":
-            table = np.array([[float(v) for v in row[:5]] for row in rows]).reshape(-1, 5)
+            names = tuple(c.lower() for c in columns) if columns else self.INFO_COLUMNS
+            table = np.array([[float(v) for v in row[:len(names)]] for row in rows]).reshape(
+                -1, len(names))
             starts = self._volume_starts(rows)
             first_rows = [next(i for i, r in enumerate(rows) if int(r[0]) == v and int(r[2]) == s)
                           for v, s in sorted(starts.items())]
             start = table[0, 2] * self.TIC if len(table) else None
             return PhysioData(
-                table, self.INFO_COLUMNS, None, start, "s since midnight, scanner clock (tics)",
+                table, names, None, start, "s since midnight, scanner clock (tics)",
                 {"volume": np.asarray(first_rows, dtype=np.int64)}, meta,
                 self.provenance(sniff, tuple(notes)), stem,
             )
         step = int(header.get("SampleTime", "1") or 1)
-        tics = np.array([int(r[0]) for r in rows], dtype=np.int64)
+        columns = columns or ["ACQ_TIME_TICS", "CHANNEL", "VALUE", "SIGNAL"]
+        tic, value = columns.index("ACQ_TIME_TICS"), columns.index("VALUE")
+        signal = columns.index("SIGNAL") if "SIGNAL" in columns else len(columns)
+        if "CHANNEL" in columns:
+            channel = [r[columns.index("CHANNEL")] for r in rows]
+        else:  # one channel, named by LogDataType
+            channel = [kind] * len(rows)
+        tics = np.array([int(r[tic]) for r in rows], dtype=np.int64)
         if len(tics) == 0:
             raise ReaderError(f"{name}: no samples")
         phase = int(np.bincount(tics % step).argmax())  # the grid most rows lie on
         first = int(tics.min()) - (int(tics.min()) - phase) % step
         offset = (tics - first) / step
         index = np.ceil(offset - 0.5).astype(np.int64)  # off-grid rows to the nearest point
-        names = list(dict.fromkeys(r[1] for r in rows))
+        names = list(dict.fromkeys(channel))
         channels = tuple(self.CHANNELS.get(n, n.lower()) for n in names)
         data = np.full((int(index.max()) + 1, len(names)), np.nan)
         events: dict[str, list[int]] = {}
-        for row, i in zip(rows, index, strict=True):
-            data[i, names.index(row[1])] = float(row[2])
-            if len(row) > 3:
-                events.setdefault(row[3].lower(), []).append(int(i))
+        for row, c, i in zip(rows, channel, index, strict=True):
+            data[i, names.index(c)] = float(row[value])
+            if len(row) > signal:
+                events.setdefault(row[signal].lower(), []).append(int(i))
         missing = int(np.isnan(data).any(axis=1).sum())
         if missing:
             notes.append(f"{missing} samples missing in the log, NaN")
         off = int(((tics - first) % step != 0).sum())
         if off:
             notes.append(f"{off} rows off the SampleTime grid, placed at the nearest grid point")
-        pairs = {(int(i), r[1]) for i, r in zip(index, rows, strict=True)}
+        pairs = {(int(i), c) for i, c in zip(index, channel, strict=True)}
         if len(pairs) < len(rows):
             notes.append(f"{len(rows) - len(pairs)} rows on an occupied grid point; the last kept")
         uuid = header.get("UUID")
@@ -320,7 +350,8 @@ class CmrrPhysioReader(Reader):
 # external trigger, 0x0080 calibration, 0x0100 manual start, 0x0200 volume, 0x8000 reference ECG   #
 # trigger). The file does not state its sampling frequency; it is 500 Hz (2 ms): the volume        #
 # markers of the test data are 658 samples apart at a TR of 1.317 s. ppu and resp are named        #
-# cardiac and respiratory.                                                                         #
+# cardiac and respiratory. Rows of another column count or with a value that is no number are left #
+# out and counted in a note.                                                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsPhyslogReader(Reader):
@@ -350,7 +381,15 @@ class PhilipsPhyslogReader(Reader):
         marks = [i for i, c in enumerate(columns) if c.startswith("mark")]
         values = [i for i in range(len(columns)) if i not in marks]
         width = len(columns)
-        rows = [r for r in rows if len(r) == width]
+        notes = ["sampling frequency 500 Hz: not stated in the file"]
+        if other := sum(len(r) != width for r in rows):
+            notes.append(f"{other} rows of another column count than {width}, not read")
+        kept = [r for r in rows if len(r) == width and self._readable(r, marks)]
+        if unreadable := len(rows) - other - len(kept):
+            notes.append(f"{unreadable} rows with a value that is no number, not read")
+        rows = kept
+        if not rows:
+            raise ReaderError(f"{sniff.path.name}: no readable samples")
         data = np.array([[float(r[i]) for i in values] for r in rows])
         events: dict[str, list[int]] = {}
         for i in marks:
@@ -364,12 +403,21 @@ class PhilipsPhyslogReader(Reader):
                 else:
                     events[f"{columns[i]}_0x{1 << bit:04x}"] = hits
         meta = Meta({"header": header, "columns": columns})
-        notes = ["sampling frequency 500 Hz: not stated in the file"]
         channels = tuple(self.NAMES.get(columns[i], columns[i]) for i in values)
         return [PhysioData(
             data, channels, self.RATE, None, "", {k: np.asarray(v) for k, v in events.items()},
             meta, self.provenance(sniff, tuple(notes)), sniff.path.stem,
         )]
+
+    @staticmethod
+    def _readable(row: list[str], marks: list[int]) -> bool:
+        """Whether every value of ``row`` is a number, the marks hexadecimal ones."""
+        try:
+            for i, v in enumerate(row):
+                _ = int(v, 16) if i in marks else float(v)
+        except ValueError:
+            return False
+        return True
 
 
 #**************************************************************************************************#

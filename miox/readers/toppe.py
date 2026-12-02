@@ -89,7 +89,7 @@ class ToppeReader(Reader):
         elif sniff.format == Format.TOPPE_LOOP:
             definitions["loop"], blocks = self.loop(sniff.path, notes)
         else:
-            modules = {1: {"file": sniff.path.name, **self.mod(sniff.path, notes)}}
+            modules = {1: {"file": sniff.path.name, **self.mod(sniff.path)}}
         version = str(definitions.get("loop", {}).get("version", ""))
         meta = Meta({"definitions": {k: v for k, v in definitions.items() if k != "raster"}})
         duration = definitions.get("loop", {}).get("scandur_us")
@@ -119,7 +119,7 @@ class ToppeReader(Reader):
                 module["trigger_position"] = values[3]
             mod = path.parent / fields[0]
             if mod.is_file():
-                module.update(self.mod(mod, notes))
+                module.update(self.mod(mod))
             else:
                 notes.append(f"{fields[0]} not found beside {path.name}")
             modules[number] = module
@@ -141,7 +141,7 @@ class ToppeReader(Reader):
             notes.append(f"{path.name} states {header['nt']} rows, holds {len(rows)}")
         return header, blocks
 
-    def mod(self, path: Path, notes: list[str]) -> dict:
+    def mod(self, path: Path) -> dict:
         blob = path.read_bytes()
         size = struct.unpack_from(">h", blob, 0)[0]
         description = blob[2 : 2 + size].decode("latin-1")

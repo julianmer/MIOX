@@ -73,7 +73,8 @@ def test_fid_and_processed_spectrum(tmp_path):
 
 def test_two_dimensional_fid(tmp_path):
     rows = np.stack([FID * (k + 1) for k in range(3)])  # (2D, 1D) as stored
-    folder = experiment(tmp_path / "hsqc" / "17", rows, MATRIX_DIMENSION_2D=3)
+    folder = experiment(tmp_path / "hsqc" / "17", rows, MATRIX_DIMENSION_2D=3,
+                        TRANSMIT_FREQ_2=100.6e6)
     [d] = miox.load(folder)
     assert d.shape == (1, 1, 1, 8, 3) and d.dim_tags[0] == "DIM_INDIRECT_0"
     assert np.array_equal(d.data[0, 0, 0, :, 2], 3 * FID.conj())

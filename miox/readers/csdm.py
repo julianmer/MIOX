@@ -37,7 +37,10 @@ from miox.sniff import Format, Sniff
 # The file's dimensions are listed fastest first; every dependent variable is one MRImage with its #
 # dimensions in that order (the first, fastest, is taken as the direct axis). Linear dimensions    #
 # only: coordinates offset + increment x index, from -N/2 when complex_fft is set; a frequency     #
-# dimension with an origin_offset (the reference frequency) gives the spectrometer frequency.      #
+# dimension with an origin_offset (the reference frequency) gives the spectrometer frequency. A    #
+# rising axis is flipped with the data, so that the frequency falls with the index as the other    #
+# NMR spectra are stored; with origin_offsets the coordinate of point N / 2 over origin_offset     #
+# gives ReferencePPM (IndirectReferencePPM), without them a note gives it in Hz.                   #
 # Components are internal, base64 or plain lists, in the stated numeric type, little endian; a     #
 # variable of several components (vector, pixel) has them on the last axis. Time-domain data,      #
 # external components and non-linear dimensions are refused (no sample to read them against).      #
@@ -60,20 +63,23 @@ class CsdmReader(Reader):
         dimensions = csdm.get("dimensions", [])
         axes = [self._axis(d, sniff) for d in dimensions]
         counts = [len(a) for a in axes]
+        rising = tuple(i for i, a in enumerate(axes) if len(a) > 1 and a[1] > a[0])
+        axes = [a[::-1] if i in rising else a for i, a in enumerate(axes)]
         images = []
         for n, variable in enumerate(csdm.get("dependent_variables", [])):
             data = self._components(variable, counts, sniff)  # (fastest, ..., slowest, comps)
+            data = np.flip(data, axis=rising)  # the frequency falls with the index
             if data.shape[-1] == 1:
                 data = data[..., 0]
             meta = Meta({key: value for key, value in csdm.items() if key != "dependent_variables"}
                         | {"dependent_variable": {k: v for k, v in variable.items()
                                                   if k != "components"}})
-            self._keys(meta, dimensions, axes)
+            notes = self._keys(meta, dimensions, axes)
             name = variable.get("name") or (sniff.path.stem if n == 0 else f"{sniff.path.stem}_{n}")
             names = ("frequency",) + tuple(f"frequency_indirect_{i}" for i in range(len(axes) - 1))
             names += ("component",) if data.ndim > len(axes) else ()
             images.append(MRImage(data.reshape((1, 1, 1) + data.shape), self.NO_GEOMETRY, meta,
-                                  self.provenance(sniff), name, names))
+                                  self.provenance(sniff, notes), name, names))
         if not images:
             raise ReaderError(f"{sniff.path.name}: no dependent variables")
         return images
@@ -117,8 +123,9 @@ class CsdmReader(Reader):
             raise ReaderError(f"{sniff.path.name}: a dependent variable without components")
         return np.stack(arrays, axis=-1)
 
-    def _keys(self, meta: Meta, dimensions: list[dict], axes: list[np.ndarray]) -> None:
-        increments = [float(a[1] - a[0]) if len(a) > 1 else 0.0 for a in axes]
+    def _keys(self, meta: Meta, dimensions: list[dict], axes: list[np.ndarray]) -> tuple[str, ...]:
+        """Standard keys from the dimensions and their axes (as stored); the notes they give."""
+        increments = [abs(float(a[1] - a[0])) if len(a) > 1 else 0.0 for a in axes]
         source = "CSDM dimensions"
         meta.set("NumberOfPoints", len(axes[0]), f"{source}: count", "dimensions/0/count")
         meta.set("SpectralWidth", increments[0] * len(axes[0]), f"{source}: increment x count",
@@ -129,7 +136,18 @@ class CsdmReader(Reader):
                      f"{source}: increment x count of each indirect axis", "dimensions/1/increment")
         origins = [d.get("origin_offset") for d in dimensions]
         if all(origins):
-            meta.set("SpectrometerFrequency",
-                     [float(self.QUANTITY.match(o).group(1)) * self.HERTZ.get(
-                         self.QUANTITY.match(o).group(2), 1.0) / 1e6 for o in origins],
-                     f"{source}: origin_offset", "dimensions/0/origin_offset")
+            frequencies = [float(self.QUANTITY.match(o).group(1)) * self.HERTZ.get(
+                self.QUANTITY.match(o).group(2), 1.0) / 1e6 for o in origins]  # MHz
+            meta.set("SpectrometerFrequency", frequencies, f"{source}: origin_offset",
+                     "dimensions/0/origin_offset")
+            shifts = [float(a[a.size // 2]) / f for a, f in zip(axes, frequencies, strict=True)]
+            meta.set("ReferencePPM", shifts[0],
+                     f"{source}: coordinate of point N / 2 / origin_offset * 1e6",
+                     "dimensions/0/origin_offset")
+            if len(axes) > 1:
+                meta.set("IndirectReferencePPM", shifts[1:],
+                         f"{source}: coordinate of point N / 2 / origin_offset * 1e6 of each "
+                         "indirect axis", "dimensions/1/origin_offset")
+            return ()
+        centres = ", ".join(f"{float(a[a.size // 2]):g} Hz" for a in axes)
+        return (f"no origin_offset, no chemical shift: point N / 2 at {centres}",)

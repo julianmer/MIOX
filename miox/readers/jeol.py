@@ -110,10 +110,10 @@ class JeolReader(Reader):
             data = self._complex(sections, kinds[0], notes)
             tags = ()
         else:
-            data, tags = self._rows(sections, kinds, header, notes)
+            data, tags = self._rows(sections, kinds, header)
         dwelltime = self._step(header, 0, data.shape[-1])
         data = data.T.reshape((1, 1, 1) + data.T.shape)
-        values = self._keys(header, parameters, len(kinds))
+        values = self._keys(header, parameters, len(kinds), notes)
         if parameters.get("digital_filter") == "TRUE":
             notes.append("digital filter: the first points hold the filter's ramp; the file "
                          "states no group delay")
@@ -134,8 +134,8 @@ class JeolReader(Reader):
             return sections[0].astype(np.complex128)
         raise ReaderError(f"axis type {kind!r} with {len(sections)} sections is not supported")
 
-    def _rows(self, sections: list[np.ndarray], kinds: list[str], header: dict,
-              notes: list[str]) -> tuple[np.ndarray, tuple]:
+    def _rows(self, sections: list[np.ndarray], kinds: list[str],
+              header: dict) -> tuple[np.ndarray, tuple]:
         """The rows of a 2D FID (indirect, direct) and the indirect dimension's tag."""
         n = header["data_offset_stop"][1] - header["data_offset_start"][1] + 1
         times = np.linspace(header["data_axis_start"][1], header["data_axis_stop"][1], n)
@@ -176,7 +176,7 @@ class JeolReader(Reader):
         step = float(abs(ppm[1] - ppm[0]))
         meta = Meta(self._vendor(dic))
         source = "JEOL parameters"
-        for key, (value, field) in self._keys(header, parameters, 1).items():
+        for key, (value, field) in self._keys(header, parameters, 1, notes).items():
             meta.set(key, value, f"{source}: {field}", field)
         meta.set("NumberOfPoints", int(n), "data shape")
         meta.set("SpectralWidth", step * frequency * n, "JEOL header: data axis range * points",
@@ -203,8 +203,11 @@ class JeolReader(Reader):
         span = header["data_axis_stop"][axis] - header["data_axis_start"][axis]
         return span * self._scale(header, axis) / (n - 1)
 
-    def _keys(self, header: dict, parameters: dict, dimensions: int) -> dict[str, tuple]:
-        """Standard keys; frequencies and nuclei of the first ``dimensions`` axes (x, y)."""
+    def _keys(self, header: dict, parameters: dict, dimensions: int,
+              notes: list[str]) -> dict[str, tuple]:
+        """Standard keys; frequencies and nuclei of the first ``dimensions`` axes (x, y). The
+        offset and the temperature in the units nmrglue reads for them (ppm, degrees Celsius or
+        kelvin); in any other, the key is left out with a note."""
         values: dict[str, tuple] = {"Manufacturer": ("JEOL", "file format")}
         axes = "xy"[:dimensions]
         nuclei = [self._nucleus(parameters.get(f"{a}_domain")) for a in axes]
@@ -214,19 +217,39 @@ class JeolReader(Reader):
         if None not in nuclei:
             values["ResonantNucleus"] = (nuclei, "x_domain")
         if "x_offset" in parameters:
-            values["ReferencePPM"] = (float(parameters["x_offset"]), "x_offset")
+            if (unit := self._unit(parameters, "x_offset", "ppm")) == "ppm":
+                values["ReferencePPM"] = (float(parameters["x_offset"]), "x_offset")
+            else:
+                notes.append(f"x_offset in {unit}, not ppm: no ReferencePPM")
+        unit = self._unit(parameters, "temp_get", "celsius")
+        kelvin = {"celsius": 273.15, "kelvin": 0.0}.get(unit)
+        if kelvin is None and parameters.get("temp_get") not in (None, ""):
+            notes.append(f"temp_get in {unit}: no SampleTemperature")
         for key, field, convert in (
             ("NumberOfAverages", "scans", int),
-            ("SampleTemperature", "temp_get", lambda c: float(c) + 273.15),
+            ("SampleTemperature", "temp_get", lambda t: float(t) + kelvin),
             ("Solvent", "solvent", str),
             ("SequenceName", "experiment", str),
             ("FieldStrength", "field_strength", float),
             ("ManufacturersModelName", "inst_model_number", str),
             ("DeviceSerialNumber", "inst_serial_number", str),
         ):
+            if field == "temp_get" and kelvin is None:
+                continue
             if parameters.get(field) not in (None, ""):
                 values[key] = (convert(parameters[field]), field)
         return values
+
+    @staticmethod
+    def _unit(parameters: dict, field: str, default: str) -> str:
+        """The unit nmrglue reads for a parameter, with its prefix and power when not plain;
+        ``default`` when it reads none."""
+        info = parameters.get("info", {}).get(field)
+        units = info.get("units") if isinstance(info, dict) else None
+        if not units or units[0][2] is None:
+            return default
+        prefix, power, unit = units[0]
+        return unit if (prefix, power) == ("none", 1) else f"{prefix} {unit}^{power}"
 
     def _nucleus(self, name: Any) -> str | None:
         """A nucleus as NIfTI-MRS spells it (1H, 13C) from JEOL's Proton, Carbon13 or 13C."""

@@ -93,11 +93,12 @@ class LtaReader(Reader):
 
     @staticmethod
     def _matrices(lines: list[str], count: int, path: Path) -> list[np.ndarray]:
-        start = next((i for i, line in enumerate(lines) if re.fullmatch(r"\d+\s+4\s+4", line)),
-                     None)
-        if start is None:
+        starts = [i for i, line in enumerate(lines) if re.fullmatch(r"\d+\s+4\s+4", line)]
+        if not starts:
             raise ReaderError(f"{path}: no '<n> 4 4' matrix block")
-        rows = [line for line in lines[start + 1:] if line][:4 * count]
+        rows = []
+        for start in starts[:count]:  # each transform has its own '<n> 4 4' line
+            rows += [line for line in lines[start + 1:] if line][:4]
         values = np.array([[float(v) for v in row.split()] for row in rows])
         if values.shape != (4 * count, 4):
             raise ReaderError(f"{path}: matrix block of shape {values.shape}")

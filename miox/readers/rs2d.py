@@ -43,8 +43,10 @@ from miox.sniff import Format, Sniff
 # processed spectrum (a header with STATE, in Proc/<n>) runs with the shift falling, its centre    #
 # point at the carrier, and is kept as stored. The carrier lies at (OBSERVED_FREQUENCY -           #
 # BASE_FREQ_1) / BASE_FREQ_1, OFFSET_FREQ_1 in ppm; SPECTRAL_WIDTH is in ppm of the observed       #
-# frequency. DIGITAL_FILTER_SHIFT is kept in the vendor header only: the samples' filter ramp does #
-# not peak where a group delay of that many points would put it.                                   #
+# frequency. The frequencies of the indirect axes are their carriers TRANSMIT_FREQ_2, ...; a       #
+# header without them gives the nucleus of the direct axis alone. DIGITAL_FILTER_SHIFT is kept in  #
+# the vendor header only: the samples' filter ramp does not peak where a group delay of that many  #
+# points would put it.                                                                             #
 #                                                                                                  #
 #**************************************************************************************************#
 class Rs2dReader(Reader):
@@ -161,6 +163,12 @@ class Rs2dReader(Reader):
         }
         nuclei = [self._nucleus(self._first(header, f"NUCLEUS_{n}", "")) for n in
                   range(1, indirect + 2)]
+        carriers = [self._first(header, f"TRANSMIT_FREQ_{n}", None) for n in range(2, indirect + 2)]
+        if None in carriers:  # the frequencies of the indirect axes not stated: the direct alone
+            nuclei = nuclei[:1]
+        else:
+            values["SpectrometerFrequency"] = ([observed] + [float(c) / 1e6 for c in carriers],
+                                               "OBSERVED_FREQUENCY, TRANSMIT_FREQ_2, ...")
         if None not in nuclei:
             values["ResonantNucleus"] = (nuclei, "NUCLEUS_1")
         for key, field, convert in (

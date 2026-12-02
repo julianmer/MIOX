@@ -156,7 +156,8 @@ class PhilipsExamCardReader(Reader):
 
     def _keys(self, meta: Meta, parameters: dict, general: dict) -> None:
         actual = parameters.get("IF_act_rep_time_echo_time")
-        numbers = re.findall(r"\d+(?:\.\d+)?", actual) if isinstance(actual, str) else []
+        numbers = re.findall(r"\d+(?:[.,]\d+)?", actual) if isinstance(actual, str) else []
+        numbers = [n.replace(",", ".") for n in numbers]  # a decimal comma
         field = "parameters/IF_act_rep_time_echo_time"
         if numbers:
             meta.set("RepetitionTime", float(numbers[0]) / 1000,

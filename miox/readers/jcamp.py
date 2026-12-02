@@ -20,6 +20,8 @@
 from __future__ import annotations
 
 import re
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -48,7 +50,9 @@ from miox.sniff import Format, Sniff
 # the point when X is not counted from 0 ppm (Bruker's NTUPLES run X from the spectral width down  #
 # to 0). The carrier of an FID lies at (SFO1 - SF) / SF when the export carries those parameters   #
 # (their $OFFSET and $SW_p may belong to another processing), else at the centre of its spectrum   #
-# (point N / 2 + 1) on the .SHIFT REFERENCE axis.                                                  #
+# (point N / 2 + 1) on the .SHIFT REFERENCE axis. A comment after the values of a data line is     #
+# taken out before nmrglue reads the file (it would join the line with the next); (XY..XY) tables  #
+# are X, Y pairs; NTUPLES pages that repeat a page value are further rows.                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class JcampReader(Reader):
@@ -58,6 +62,8 @@ class JcampReader(Reader):
     SPECTRA = ("NMRSPECTRUM", "NDNMRSPECTRUM")
     NUCLEUS = re.compile(r"\^?(\d+)([A-Za-z]+)|([A-Za-z]+)(\d+)")
     COMMENT = re.compile(r"\$\$.*")
+    # a comment after the values of a line that holds no label and is no comment itself
+    DATA_COMMENT = re.compile(r"^(?![ \t]*(?:##|\$\$))([^\n]*?\S)[ \t]*\$\$[^\n]*", re.M)
     PAGE = re.compile(r"^\s*(\w+)\s*=\s*(\S+)")
     PLAIN = re.compile(r"[\s,0-9.eE+-]*")  # the characters of an AFFN table
     PACKED = re.compile(r"[0-9.][+-]")  # a sign right after a digit: PAC form
@@ -73,8 +79,13 @@ class JcampReader(Reader):
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage]:
         notes = []
-        with self.captured(notes):
-            raw = jcampdx._readrawdic(str(sniff.path))
+        text = sniff.path.read_text(encoding="utf-8-sig", errors="replace")
+        with tempfile.TemporaryDirectory() as folder, self.captured(notes):
+            path = sniff.path
+            if self.DATA_COMMENT.search(text):  # nmrglue joins such a line with the next one
+                path = Path(folder) / sniff.path.name
+                path.write_text(self.DATA_COMMENT.sub(r"\1", text), encoding="utf-8")
+            raw = jcampdx._readrawdic(str(path))
         notes = list(dict.fromkeys(notes))  # nmrglue warns once per occurrence of a label
         datasets = []
         for label, blocks in raw.items():
@@ -190,6 +201,11 @@ class JcampReader(Reader):
             n = values.shape[-1]
             first, last = self._number(block, "FIRST", direct), self._number(block, "LAST", direct)
             return np.linspace(first, last, n), values
+        for label in ("XYDATA", "XYPOINTS"):  # X and Y pairs, each scaled by its factor
+            if label in block and "XY..XY" in block[label][0].partition("\n")[0]:
+                x, y = self._pairs(block[label][0])
+                return (x * float(self._first(block, "XFACTOR") or 1),
+                        y * float(self._first(block, "YFACTOR") or 1))
         if "XYDATA" in block:
             values, _ = jcampdx._parse_data(block["XYDATA"][0])
             stated = self._first(block, "NPOINTS")
@@ -203,14 +219,19 @@ class JcampReader(Reader):
                            if v is None]
                 raise ReaderError(f"XYDATA without {' and '.join(missing)}")
             return np.linspace(float(ends[0]), float(ends[1]), values.size), values
-        if "PEAKTABLE" in block:  # X and Y pairs; a spectrum when X is evenly spaced
-            text = block["PEAKTABLE"][0].split("\n", 1)[1]
-            pairs = np.array(re.split(r"[,;\s]+", text.strip()), dtype=float).reshape(-1, 2)
-            x, y = pairs[:, 0], pairs[:, 1]
-            if not np.allclose(np.diff(x), x[1] - x[0], rtol=1e-4):
-                raise ReaderError("XY table with unevenly spaced X: a peak list, not a spectrum")
-            return x, y
+        if "PEAKTABLE" in block:
+            return self._pairs(block["PEAKTABLE"][0])
         raise ReaderError("no XYDATA, DATA TABLE or PEAK TABLE")
+
+    @staticmethod
+    def _pairs(text: str) -> tuple[np.ndarray, np.ndarray]:
+        """X and Y of a table of pairs; a spectrum when X is evenly spaced."""
+        values = text.split("\n", 1)[1]
+        pairs = np.array(re.split(r"[,;\s]+", values.strip()), dtype=float).reshape(-1, 2)
+        x, y = pairs[:, 0], pairs[:, 1]
+        if not np.allclose(np.diff(x), x[1] - x[0], rtol=1e-4):
+            raise ReaderError("XY table with unevenly spaced X: a peak list, not a spectrum")
+        return x, y
 
     def _ppm(self, block: dict, x: np.ndarray, frequency: float) -> np.ndarray:
         """Shift of each point from X in ppm or Hz and the shift reference."""
@@ -235,16 +256,23 @@ class JcampReader(Reader):
         block (empty for the numbered pages of a 1D block)."""
         symbols = self._columns(block, "SYMBOL")
         factors = self._columns(block, "FACTOR")
-        parts: dict[str, dict[str, np.ndarray]] = {}
+        parts: list[tuple[str, dict[str, np.ndarray]]] = []  # (page value, parts) in page order
+        by_page: dict[str, list[dict[str, np.ndarray]]] = {}
         for page, table in zip(block.get("PAGE", []), block["DATATABLE"], strict=True):
             values, part = self._table(table)
             if part in symbols and symbols.index(part) < len(factors):
                 values = values * float(factors[symbols.index(part)] or 1)
             label = self.PAGE.match(page)
             key = label.group(2) if label and label.group(1) != "N" else ""
-            parts.setdefault(key, {})["I" if part == "I" else "R"] = values
-        rows = [(p["R"], p.get("I")) for p in parts.values()]
-        pages = [float(k) for k in parts if k]
+            part = "I" if part == "I" else "R"
+            row = next((r for r in by_page.get(key, []) if part not in r), None)
+            if row is None:  # a page value may hold several rows
+                row = {}
+                parts.append((key, row))
+                by_page.setdefault(key, []).append(row)
+            row[part] = values
+        rows = [(p["R"], p.get("I")) for _, p in parts]
+        pages = [float(k) for k, _ in parts if k]
         return rows, pages
 
     @classmethod
@@ -325,6 +353,6 @@ class JcampReader(Reader):
 
     def _vendor(self, block: dict) -> dict[str, Any]:
         """Every label of the block except the data, values as written."""
-        skip = ("DATATABLE", "XYDATA", "PEAKTABLE")
+        skip = ("DATATABLE", "XYDATA", "XYPOINTS", "PEAKTABLE")
         return {k: v[0] if len(v) == 1 else v for k, v in block.items()
                 if k not in skip and isinstance(v, list)}
