@@ -55,8 +55,10 @@ jobs:
           path: tests/data
           key: test-data-subset-${{ hashFiles('scripts/fetch_test_data.py') }}
       - if: steps.data.outputs.cache-hit != 'true'
+        id: fetch
+        continue-on-error: true  # a source that is down: its tests skip, nothing is cached
         run: uv run python scripts/fetch_test_data.py
-      - if: steps.data.outputs.cache-hit != 'true'
+      - if: steps.data.outputs.cache-hit != 'true' && steps.fetch.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: tests/data
