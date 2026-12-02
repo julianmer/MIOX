@@ -680,7 +680,7 @@ class Result:
 # does (ecc_without_water=False leaves the step out, as FSL-MRS does). A water scan on its own     #
 # takes the water path (run_water). A water reference with coils beside data without is combined   #
 # with its own weights first. 1H data whose spectrum holds no point in 2.9-3.1 ppm are neither     #
-# shifted nor phased.                                                                              #
+# shifted nor phased; water (a scan or a reference) without one in 4.55-4.7 ppm is not phased.     #
 #                                                                                                  #
 #**************************************************************************************************#
 class RawPipeline:
@@ -772,8 +772,13 @@ class RawPipeline:
         if w is not None:
             wflat = ops.reshape(w, (-1, n))
             wlim = (4.55, 4.7) if self.proton else self.full()
-            wphase = Corrections.phase(wflat, self.sw, self.sf, wlim, self.reference)
-            w = ops.reshape(wflat * Backend.phasor(wphase)[..., None], ops.shape(w))
+            first, last = Spectral.window(4 * n, self.sw, self.sf, wlim, self.reference)
+            if first == last:
+                steps.append("water reference not phased: no point of its spectrum lies in "
+                             f"{wlim[0]:g}-{wlim[1]:g} ppm")
+            else:
+                wphase = Corrections.phase(wflat, self.sw, self.sf, wlim, self.reference)
+                w = ops.reshape(wflat * Backend.phasor(wphase)[..., None], ops.shape(w))
         return Result(x, w, weights, phi, eps, keep, combined, aligned, shift, phase, steps)
 
     def run_water(self, x) -> Result:
@@ -804,7 +809,13 @@ class RawPipeline:
         steps.append("eddy currents corrected (water itself, smoothed phase)")
         flat = ops.reshape(x, (-1, n))
         limits = (4.55, 4.7) if self.proton else self.full()
-        phase = Corrections.phase(flat, self.sw, self.sf, limits, self.reference)
-        x = ops.reshape(flat * Backend.phasor(phase)[..., None], ops.shape(x))
-        steps.append("zero-order phase on water")
+        phase = None
+        first, last = Spectral.window(4 * n, self.sw, self.sf, limits, self.reference)
+        if first == last:
+            steps.append(f"not phased: no point of the spectrum lies in {limits[0]:g}-"
+                         f"{limits[1]:g} ppm")
+        else:
+            phase = Corrections.phase(flat, self.sw, self.sf, limits, self.reference)
+            x = ops.reshape(flat * Backend.phasor(phase)[..., None], ops.shape(x))
+            steps.append("zero-order phase on water")
         return Result(x, None, weights, phi, eps, None, combined, aligned, None, phase, steps)

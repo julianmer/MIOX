@@ -156,14 +156,15 @@ class Prepared:
         full = values.reshape(*self.spatial, *values.shape[1:])[:, :, self.focus_index[2]]
         return full[self.columns[0]:self.columns[-1] + 1, self.rows[0]:self.rows[-1] + 1]
 
-    def condition(self, number: int) -> np.ndarray:
-        """One condition as the pipeline takes it (1, V, C, D, T), its transients pooled."""
+    def condition(self, number: int, *part) -> np.ndarray:
+        """One condition as the pipeline takes it (1, V, C, D, T), its transients pooled; with
+        ``part`` (e.g. 0, voxel, coil: (D, T)) only that part of it."""
         if self.pool == 1:
-            return self.conditions[number]
-        stored = self.conditions.parts[number]
-        starts = np.arange(0, stored.shape[3], self.pool)
-        counts = np.diff(np.append(starts, stored.shape[3]))
-        pooled = np.add.reduceat(stored, starts, axis=3, dtype=np.complex128)
+            return self.conditions[(number, *part)]
+        stored = self.conditions.parts[number][part]
+        starts = np.arange(0, stored.shape[-2], self.pool)
+        counts = np.diff(np.append(starts, stored.shape[-2]))
+        pooled = np.add.reduceat(stored, starts, axis=-2, dtype=np.complex128)
         return np.conjugate(pooled / counts[:, None])
 
     def alternation(self) -> int:
@@ -233,7 +234,9 @@ class Water:
         if (d.nucleus != "1H" or not Page.stated(d.dwelltime)
                 or not Page.stated(d.spectrometer_frequency)):
             return False
-        fids = prepared.conditions[0, 0, prepared.focus].mean(axis=1)  # (C, T)
+        c = prepared.conditions
+        fids = np.stack([c[0, 0, prepared.focus, k].mean(axis=0)
+                         for k in range(c.shape[3])])  # (C, T), coil by coil
         spec = np.abs(Spectral.fid_to_spec(Spectral.zero_fill(fids, 2))).sum(axis=0)
         x = Spectral.ppm_axis(spec.size, 1.0 / d.dwelltime, d.spectrometer_frequency)
         water, prominence = (x > 4.2) & (x < 5.1), []
@@ -624,25 +627,27 @@ class Page:
         r = self.results[0] if self.results else None
         if r is None or r.weights is None:
             return "<div class=empty>Not processed: no coil weights.</div>"
-        raw = self.prepared.condition(0)[0, self.prepared.focus]  # (C, D, T)
         weights = self.focus(r.weights)  # (C,) from water, (D, C) per transient
-        if weights.ndim == 1:
-            contributions = raw.mean(axis=1) * weights[:, None]
-            share = np.abs(weights)
-        else:
-            contributions = np.einsum("cdt,dc->ct", raw, weights) / raw.shape[1]
-            share = np.abs(weights).mean(axis=0)
+        lines = []
+        for c in range(coils):  # coil by coil: the condition is never copied whole
+            raw = self.prepared.condition(0, 0, self.prepared.focus, c)  # (D, T)
+            lines.append(raw.mean(axis=0) * weights[c] if weights.ndim == 1 else
+                         np.einsum("cdt,dc->ct", raw[None], weights[:, c:c + 1])[0] / len(raw))
+        contributions = np.stack(lines)
+        share = np.abs(weights) if weights.ndim == 1 else np.abs(weights).mean(axis=0)
         share = share / (share.sum() or 1.0)
         x, spec = self.spectrum(contributions * coils)
         _, combined = self.spectrum(contributions.sum(axis=0))
         thin = [(spec[c].real, "thin", f"coil {c + 1} · weight {share[c]:.1%}")
                 for c in range(coils)]
         xlim = self.xlim(x)
+        edit = (" (group A)" if self.prepared.groups > 1
+                else " (first edit condition)" if self.prepared.edited else "")
         return (self.scaled(lambda window: Plot.overlay(x, thin, combined[0].real, xlim, "ppm",
                                                         window, height=340))
-                + f"<div class=note>{coils} coils, each times its wSVD weight (in phase), mean of "
-                "its transients, real part; scaled so that their mean is the combined spectrum "
-                "(bold). Point at a line for its coil and weight.</div>")
+                + f"<div class=note>{coils} coils{edit}, each times its wSVD weight (in phase), "
+                "mean of its transients, real part; scaled so that their mean is the combined "
+                "spectrum (bold). Point at a line for its coil and weight.</div>")
 
     def averages_pane(self) -> str:
         """Every transient before and after alignment (thin; removed as unlike: dashed red),
@@ -769,7 +774,8 @@ class Page:
             facts.append(" x ".join(map(str, self.prepared.spatial)) + " voxels")
         facts += [f"{c.shape[3]} coils" if c.shape[3] > 1 else "",
                   f"{c.shape[4]} transients" if c.shape[4] > 1 else "",
-                  f"{c.shape[0]} edit conditions" if c.shape[0] > 1 else "",
+                  "" if c.shape[0] == 1 else f"{c.shape[0]} groups found"
+                  if self.prepared.groups > 1 else f"{c.shape[0]} edit conditions",
                   f"{d.n_points} points", str(d.provenance.format).replace("_", " ")]
         return " · ".join(f for f in facts if f)
 
@@ -848,11 +854,10 @@ class ImagePage:
         if data.ndim > 3:
             self.notes.append(f"first of {int(np.prod(data.shape[3:]))} volumes")
             data = data.reshape(*data.shape[:3], -1)[..., 0]
-        data = np.abs(data) if np.iscomplexobj(data) else data.astype(np.float64)
-        data = data.reshape(data.shape + (1,) * (3 - data.ndim))
+        data = data.reshape(data.shape + (1,) * (3 - data.ndim))  # as stored, shown() per plane
         self.volume, self.sizes = self.ras(data, np.asarray(image.affine, dtype=np.float64))
         step = max(1, int(np.ceil((self.volume.size / self.SAMPLE) ** (1 / 3))))
-        sample = self.volume[::step, ::step, ::step]
+        sample = self.shown(self.volume[::step, ::step, ::step])
         finite = sample[np.isfinite(sample)]
         self.window = (tuple(float(v) for v in np.percentile(finite, (0.5, 99.5)))
                        if finite.size else (0.0, 1.0))
@@ -875,11 +880,16 @@ class ImagePage:
                 data = np.flip(data, n)
         return data, sizes
 
+    @staticmethod
+    def shown(voxels: np.ndarray) -> np.ndarray:
+        """Stored voxels as drawn: the magnitude of complex values, others in double precision."""
+        return np.abs(voxels) if np.iscomplexobj(voxels) else voxels.astype(np.float64)
+
     def picture(self, plane: np.ndarray, across: float, down: float) -> str:
         """plane (rows top to bottom, columns left to right) with its pixel sizes in mm."""
         step = max(1, -(-max(plane.shape) // self.PIXELS))
         ratio = plane.shape[1] * across / (plane.shape[0] * down)
-        return (f'<img src="{Plot.grey(plane[::step, ::step], self.window)}" '
+        return (f'<img src="{Plot.grey(self.shown(plane[::step, ::step]), self.window)}" '
                 f'style="aspect-ratio:{ratio:.4f}">')
 
     def planes_pane(self) -> str:
@@ -1057,7 +1067,8 @@ class BasisPage:
         """The ppm axis in view, its limits and every metabolite's real spectra there
         (sub-spectra, points)."""
         b = self.basis
-        if b.dwelltime is None or b.spectrometer_frequency is None or not self.fids:
+        if (not Page.stated(b.dwelltime) or not Page.stated(b.spectrometer_frequency)
+                or not self.fids):
             return None
         proton = b.nucleus in (None, "1H")
         reference = float(b.meta.get("ReferencePPM", PROTON_REFERENCE if proton else 0.0))

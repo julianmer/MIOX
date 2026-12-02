@@ -20,6 +20,7 @@
 #*************#
 from __future__ import annotations
 
+import functools
 import html
 from pathlib import Path
 
@@ -284,7 +285,7 @@ class RawPage:
         if self.image is not None:
             stored = ImagePage(self.image, "").volume
             k = stored.shape[2] // 2
-            plane = stored[:, :, k].T[::-1]
+            plane = ImagePage.shown(stored[:, :, k].T[::-1])
             pictures += Panel.picture(Panel.grey(plane), f"{self.image.name.split('/')[-1]}, "
                                       "stored in the file", f"slice {k + 1} of {stored.shape[2]}",
                                       plane.shape[1] / plane.shape[0])
@@ -649,18 +650,29 @@ class TractogramPage:
     def __init__(self, tract: Tractogram, title: str):
         self.tract, self.title = tract, title
 
+    @functools.cached_property
     def segments(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Start, direction and RGB colour of every segment of the drawn streamlines."""
-        points, offsets = np.asarray(self.tract.points, dtype=np.float64), self.tract.offsets
+        """Start, direction and RGB colour of every segment of the drawn streamlines (only
+        their points in double precision, once for all views)."""
+        points, offsets = np.asarray(self.tract.points), self.tract.offsets
         n = self.tract.n_streamlines
         keep = np.arange(n) if n <= self.MOST else np.linspace(0, n - 1, self.MOST).astype(int)
         first = [np.arange(offsets[i], offsets[i + 1] - 1) for i in keep
                  if offsets[i + 1] - offsets[i] > 1]
         a = np.concatenate(first) if first else np.zeros(0, dtype=int)
-        start, direction = points[a], points[a + 1] - points[a]
+        start = points[a].astype(np.float64)
+        direction = points[a + 1].astype(np.float64) - start
         length = np.linalg.norm(direction, axis=1)
         colour = np.abs(direction) / np.maximum(length, 1e-9)[:, None]
         return start, direction, colour
+
+    @functools.cached_property
+    def bounds(self) -> tuple[np.ndarray, np.ndarray]:
+        """The lowest corner and the extent of all points (taken as stored, the extent in
+        double precision)."""
+        points = np.asarray(self.tract.points)
+        low = points.min(axis=0).astype(np.float64)
+        return low, points.max(axis=0).astype(np.float64) - low
 
     VIEWS = (("axial", 0, 1, ("L", "R"), "from above"), ("coronal", 0, 2, ("L", "R"),
              "from the front"), ("sagittal", 1, 2, ("P", "A"), "from the left"))
@@ -670,22 +682,23 @@ class TractogramPage:
 
     def picture(self, across: int, up: int) -> np.ndarray:
         """The projection on the plane (across, up) as RGB in 0-1 (rows top to bottom)."""
-        start, direction, colour = self.segments()
-        points = np.asarray(self.tract.points, dtype=np.float64)
-        low, size = points.min(axis=0), np.ptp(points, axis=0)
+        start, direction, colour = self.segments
+        low, size = self.bounds
         scale = self.SIZE / max(float(size.max()), 1e-9)
         w, h = int(np.ceil(size[across] * scale)) + 2, int(np.ceil(size[up] * scale)) + 2
         length = np.linalg.norm(direction, axis=1)
         steps = np.maximum(1, np.ceil(length * scale).astype(int))
         which = np.repeat(np.arange(len(start)), steps)
-        along = np.arange(which.size) - np.repeat(np.cumsum(steps) - steps, steps)
-        fraction = along / np.repeat(steps, steps)
-        q = start[which] + direction[which] * fraction[:, None]
-        x = ((q[:, across] - low[across]) * scale).astype(int)
-        y = h - 1 - ((q[:, up] - low[up]) * scale).astype(int)
-        image, count = np.zeros((h, w, 3)), np.zeros((h, w))
-        np.add.at(image, (y, x), colour[which])
-        np.add.at(count, (y, x), 1)
+        fraction = ((np.arange(which.size) - np.repeat(np.cumsum(steps) - steps, steps))
+                    / np.repeat(steps, steps))  # of the way along the segment
+        x = ((start[which, across] + direction[which, across] * fraction - low[across])
+             * scale).astype(int)
+        y = h - 1 - ((start[which, up] + direction[which, up] * fraction - low[up])
+                     * scale).astype(int)
+        pixel = y * w + x  # summed in the order of the samples
+        count = np.bincount(pixel, minlength=h * w).astype(np.float64).reshape(h, w)
+        image = np.stack([np.bincount(pixel, colour[which, c], h * w) for c in range(3)],
+                         axis=-1).reshape(h, w, 3)
         mean = image / np.maximum(count, 1)[..., None]
         busy = float(np.percentile(count[count > 0], 75)) if (count > 0).any() else 1.0
         bright = np.sqrt(np.minimum(1.0, count / max(busy, 1.0)))
