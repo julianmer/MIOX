@@ -169,7 +169,8 @@ class Prepared:
     def alternation(self) -> int:
         """The number of groups 1H transients alternate in, 1 when they do not."""
         d, coils, n = self.d, self.conditions.shape[3], self.conditions.shape[4]
-        if d.nucleus != "1H" or d.dwelltime is None or d.spectrometer_frequency is None:
+        if (d.nucleus != "1H" or not Page.stated(d.dwelltime)
+                or not Page.stated(d.spectrometer_frequency)):
             return 1
         spec = sum(np.abs(Spectral.fid_to_spec(self.conditions[0, 0, self.focus, c]))
                    for c in range(coils))  # (D, T), coil by coil
@@ -229,7 +230,8 @@ class Water:
     @classmethod
     def dominates(cls, prepared: Prepared) -> bool:
         d = prepared.d
-        if d.nucleus != "1H" or d.dwelltime is None or d.spectrometer_frequency is None:
+        if (d.nucleus != "1H" or not Page.stated(d.dwelltime)
+                or not Page.stated(d.spectrometer_frequency)):
             return False
         fids = prepared.conditions[0, 0, prepared.focus].mean(axis=1)  # (C, T)
         spec = np.abs(Spectral.fid_to_spec(Spectral.zero_fill(fids, 2))).sum(axis=0)
@@ -424,7 +426,8 @@ class Plot:
 # pipeline's water path; other data use the water reference in the file or, given the file's path, #
 # next to it; eddy currents are corrected only with water. Edit conditions are processed one by    #
 # one and stacked, two with their difference (first minus second, as stored). A file without dwell #
-# time or frequency is shown as stored: its spectrum on a point (or Hz) axis and its FID.          #
+# time or frequency (or with one that is not finite and positive), or whose processing fails,      #
+# is shown as stored: its spectrum on a point (or Hz) axis and its FID, the failure named.         #
 #                                                                                                  #
 #**************************************************************************************************#
 class Page:
@@ -454,12 +457,24 @@ class Page:
             self.water = self.partner(Path(source))
         self.blank = self.prepared.blank  # e.g. MRSI a converter left empty
         self.kspace = any(n.startswith(KSPACE) for n in d.provenance.notes)
-        self.unstated = d.dwelltime is None or not d.spectrometer_frequency
+        self.unstated = not (self.stated(d.dwelltime) and self.stated(d.spectrometer_frequency))
         self.processable = not self.unstated and not self.blank and not self.kspace
         self.proton = d.nucleus == "1H" and not nmr
         self.reference = float(d.meta.get("ReferencePPM", PROTON_REFERENCE if self.proton
                                           else 0.0))
-        self.results = self.process()
+        bad = int(np.size(d.data) - np.count_nonzero(np.isfinite(d.data)))
+        if bad:
+            self.notes.append(f"{bad} sample{'s' if bad > 1 else ''} not finite (NaN or infinite)")
+        self.failure = None  # what processing raised: the data are then shown as stored
+        try:
+            self.results = self.process()
+        except Exception as e:  # noqa: BLE001  whatever the pipeline trips over in unusual data
+            self.results, self.failure = [], f"{type(e).__name__}: {e}"
+
+    @staticmethod
+    def stated(value) -> bool:
+        """Whether a dwell time or frequency can be used: given, finite and positive."""
+        return value is not None and bool(np.isfinite(value)) and value > 0
 
     def matches(self, water: MRSData) -> bool:
         """Whether a water reference fits the data point for point."""
@@ -662,7 +677,8 @@ class Page:
         numbers = ", ".join(str(i + 1) for i in np.flatnonzero(removed))
         pool = self.prepared.pool
         pooled = f" (each the mean of a block of {pool} acquired ones)" if pool > 1 else ""
-        text = (f"{transients} transients{pooled} after coil combination{edit}, real part, "
+        combined = " after coil combination" if self.prepared.conditions.shape[3] > 1 else ""
+        text = (f"{transients} transients{pooled}{combined}{edit}, real part, "
                 "unphased; "
                 "bold: their mean (after alignment: of the kept ones). "
                 + (f"Removed as unlike (dashed, hollow): {numbers}." if removed.any()
@@ -768,33 +784,37 @@ class Page:
         dwell time), real part as stored."""
         x, spec, unit, note = self.unstated_spectrum()
         return (Plot.spectrum([(x, spec, "line accent")], (float(x.max()), float(x.min())), unit)
-                + f"<div class=note>{note}</div>" + self.reader_notes())
+                + f"<div class=note>{html.escape(note)}</div>" + self.reader_notes())
 
     def unstated_spectrum(self) -> tuple[np.ndarray, np.ndarray, str, str]:
         """The axis (centre 0), the real spectrum as stored, the axis' unit and what is shown."""
         d, fid = self.main, self.stored()
         spec = Spectral.fid_to_spec(Spectral.zero_fill(fid[None], 2))[0]
-        sw, unit = (1.0 / d.dwelltime, "Hz") if d.dwelltime is not None else (fid.size, "points")
+        sw, unit = ((1.0 / d.dwelltime, "Hz") if self.stated(d.dwelltime)
+                    else (fid.size, "points"))
         x = Spectral.ppm_axis(spec.size, sw, 1.0, 0.0)  # scaled by 1: Hz or points
         gone = " and ".join(name for name, value in (("dwell time", d.dwelltime),
                                                      ("spectrometer frequency",
-                                                      d.spectrometer_frequency)) if not value)
+                                                      d.spectrometer_frequency))
+                            if not self.stated(value))
+        reason = (f"The file states no {gone}" if gone
+                  else f"Processing failed ({self.failure})")
         shape = self.prepared.conditions.shape
         averaged = shape[0] * shape[3] * shape[4]
         mean = f", mean of {averaged} FIDs" if averaged > 1 else ""
-        return x, spec.real, unit, (f"The file states no {gone}: the spectrum on a {unit} axis "
+        return x, spec.real, unit, (f"{reason}: the spectrum on a {unit} axis "
                                     f"(centre 0), real part as stored{mean}, nothing processed.")
 
     def fid_pane(self) -> str:
         d, fid = self.main, self.stored().conj()  # as stored (the conditions are conjugated)
-        t, unit = ((np.arange(fid.size) * d.dwelltime * 1e3, "ms") if d.dwelltime is not None
+        t, unit = ((np.arange(fid.size) * d.dwelltime * 1e3, "ms") if self.stated(d.dwelltime)
                    else (np.arange(fid.size, dtype=np.float64), "points"))
         lines = [(t, fid.real, "line"), (t, fid.imag, "line")]
         return (Plot.spectrum(lines, (float(t.min()), float(t.max())), unit, height=380)
                 + "<div class=note>The FID as stored: real part (top) and imaginary part.</div>")
 
     def html(self) -> str:
-        if self.unstated and not self.blank and not self.kspace:
+        if (self.unstated or self.failure) and not self.blank and not self.kspace:
             return document(self.title, self.facts(), [
                 ("Spectrum", self.unstated_pane()), ("FID", self.fid_pane()),
                 ("Details", self.details_pane())])

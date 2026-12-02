@@ -111,7 +111,7 @@ class Preview:
         """The page's Spectrum tab in one panel; returns what was done to the data."""
         if small:
             ax.set_title(page.main.name, fontsize=8, loc="left")
-        if not page.processable:
+        if not page.processable or page.failure:
             return self._unprocessed(ax, page, small)
         curves = page.curves()
         xlim = page.xlim(curves[0][1])
@@ -215,10 +215,13 @@ def preview(path_or_datasets, save: str | Path | None = None, dpi: int = 100,
     """The quick-look picture of a spectroscopy file (or of loaded datasets); saved when
     ``save`` names a file (PNG, PDF, SVG by its suffix)."""
     if isinstance(path_or_datasets, (str, Path)):
-        from miox.quicklook import load
+        from miox.quicklook import Oversize, load
 
         path = Path(path_or_datasets)
         datasets, notes = load(path)
+        if any(isinstance(d, Oversize) for d in datasets):
+            raise ValueError(f"{path.name} is too large for a preview; to view it, run: "
+                             f"miox view {path}")
         shown = Preview(datasets, title or path.name, figure, path, notes)
     else:
         shown = Preview(list(path_or_datasets), title, figure)

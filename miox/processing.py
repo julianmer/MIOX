@@ -225,7 +225,7 @@ class CoilCombination:
         principal = eigenvectors[..., -1]  # largest eigenvalue last (ascending)
         amplitude = ops.matmul(u, (r * principal)[..., None])[..., 0]  # L v
         first = amplitude[..., :1]
-        rescale = Backend.norm(amplitude, -1, keepdims=True) * ops.conj(first) / ops.abs(first)
+        rescale = Backend.norm(amplitude, -1, keepdims=True) * Backend.phasor(-ops.angle(first))
         return ops.matmul(u, (principal / r)[..., None])[..., 0] * rescale  # L^-H v
 
     @classmethod
@@ -679,7 +679,8 @@ class Result:
 # tallest peak. Without water, eddy currents are corrected with the data itself, as Augmentrum     #
 # does (ecc_without_water=False leaves the step out, as FSL-MRS does). A water scan on its own     #
 # takes the water path (run_water). A water reference with coils beside data without is combined   #
-# with its own weights first.                                                                      #
+# with its own weights first. 1H data whose spectrum holds no point in 2.9-3.1 ppm are neither     #
+# shifted nor phased.                                                                              #
 #                                                                                                  #
 #**************************************************************************************************#
 class RawPipeline:
@@ -750,18 +751,24 @@ class RawPipeline:
             w = w * Backend.phasor(-ecc) if w is not None else None
             steps.append("eddy currents corrected (" + ("water" if w is not None else
                                                         "data itself") + ", smoothed phase)")
-        shift = None
+        shift = phase = None
         flat = ops.reshape(x, (-1, n))
-        if self.proton:
-            shift = Corrections.shift_hz(flat, self.sw, self.sf, (2.9, 3.1), 3.027,
-                                         self.reference)
-            flat = flat * Corrections.shift_phasor(shift, n, self.sw)
-            steps.append("shifted to creatine at 3.027 ppm")
         limits = (2.9, 3.1) if self.proton else self.full()
-        phase = Corrections.phase(flat, self.sw, self.sf, limits, self.reference)
-        flat = flat * Backend.phasor(phase)[..., None]
+        first, last = Spectral.window(4 * n, self.sw, self.sf, limits, self.reference)  # peak()'s
+        if first == last:
+            steps.append("not shifted to creatine nor phased: no point of the spectrum lies in "
+                         "2.9-3.1 ppm")
+        else:
+            if self.proton:
+                shift = Corrections.shift_hz(flat, self.sw, self.sf, (2.9, 3.1), 3.027,
+                                             self.reference)
+                flat = flat * Corrections.shift_phasor(shift, n, self.sw)
+                steps.append("shifted to creatine at 3.027 ppm")
+            phase = Corrections.phase(flat, self.sw, self.sf, limits, self.reference)
+            flat = flat * Backend.phasor(phase)[..., None]
+            steps.append("zero-order phase on " + ("creatine" if self.proton
+                                                   else "the tallest peak"))
         x = ops.reshape(flat, ops.shape(x))
-        steps.append("zero-order phase on " + ("creatine" if self.proton else "the tallest peak"))
         if w is not None:
             wflat = ops.reshape(w, (-1, n))
             wlim = (4.55, 4.7) if self.proton else self.full()

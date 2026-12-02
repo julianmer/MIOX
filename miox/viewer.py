@@ -245,7 +245,8 @@ class SpectrumView:
 
     def title(self) -> str:
         title = f"{self.d.name}: {self.d.acquisition()}"
-        if isinstance(self.d, BasisSet) and len(self.d.metabolites) == self.d.shape[4]:
+        if (isinstance(self.d, BasisSet) and len(self.d.shape) > 4
+                and len(self.d.metabolites) == self.d.shape[4]):
             title += f"\n{self.d.metabolites[self.index[4]]}"
         if self.mode == "processed":
             steps = ", ".join(self.page.results[self.condition].steps)
@@ -526,7 +527,8 @@ class FitView:
         ax.barh(positions, values, xerr=errors, color="C0", error_kw={"lw": 0.6})
         ax.set_yticks(positions, [r["metabolite"] for r in rows], fontsize=7)
         ax.set_ylim(len(rows) - 0.5, -0.5)
-        ax.set_xlim(0, (values + errors).max() * 1.05 if values.size and values.max() > 0 else 1)
+        ends = (values + errors)[np.isfinite(values + errors)]  # 0 times an infinite % is NaN
+        ax.set_xlim(0, ends.max() * 1.05 if ends.size and values.max() > 0 else 1)
         ax.set_xlabel("concentration", fontsize=8)
 
 

@@ -1155,15 +1155,15 @@ class RowsPage:
         xlim = (float(x.max()), float(x.min()))
         why, mixed = self.why_not(), self.mixed()
         each = f"every FID ({mixed})" if mixed else "every increment"
-        rows = (f"one row per FID, top to bottom: {mixed}, as stored, the last varying fastest; "
-                "nothing combined." if mixed else
+        rows = (f"one row per FID, top to bottom: {html.escape(mixed)}, as stored, the last "
+                "varying fastest; nothing combined." if mixed else
                 "the indirect dimension as acquired, one row per increment, top to bottom.")
         return (Panel.picture(raster, f"{each}: magnitude spectrum of its FID, high "
                               "shift left", f"{spectra.shape[0]} rows", self.RATIO)
                 + f'<svg viewBox="0 0 {WIDTH} 30" class="plot">{Plot.axis(xlim, "ppm", WIDTH, 4)}'
                 "</svg><div class=note>The direct dimension Fourier transformed row by row "
                 f"(magnitude, nothing else); {rows}"
-                + (f" No 2-D spectrum: {why}.</div>" if why else "</div>"))
+                + (f" No 2-D spectrum: {html.escape(why)}.</div>" if why else "</div>"))
 
     def facts(self) -> str:
         d = self.d
@@ -1367,7 +1367,7 @@ class RelaxationPage:
         stored = f"in {html.escape(str(unit))}" if unit else "as stored"
         tabs = [("Decay", self.decay_svg()
                  + f"<div class=note>Every stored point: amplitude {stored} against time. "
-                 f"{html.escape(self.fit_caption())}</div>"),
+                 f"{self.fit_caption()}</div>"),
                 ("Log", self.decay_svg(log=True)
                  + "<div class=note>The same on a logarithmic amplitude axis, where one "
                  "exponential is a straight line; points at or below zero are left out.</div>")]
@@ -1608,6 +1608,6 @@ class ProtocolPage:
     def html(self) -> str:
         n = len(self.protocols)
         facts = [f"{n} protocol{'s' if n > 1 else ''} in the file", Panel.format(self.protocols[0])]
-        tabs = [(html.escape(p.name)[:28] or f"protocol {i + 1}", details(p.meta))
+        tabs = [(p.name[:28] or f"protocol {i + 1}", details(p.meta))
                 for i, p in enumerate(self.protocols[:self.MOST])]
         return document(self.title, " · ".join(facts), tabs)
