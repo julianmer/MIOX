@@ -47,6 +47,7 @@ from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
 from miox.readers.siemens_twix import SiemensTwixReader, TwixCsi
 from miox.readers.uih_dicom_mrs import UihDicomMrs
+from tests.conftest import SUBSET
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -145,16 +146,23 @@ def test_spar_sdat_equals_spec2nii(public_data):
 
 @pytest.mark.data
 def test_private_spar_sdat_equals_spec2nii(private_roots):
-    assert _compare_all([sdat for root in private_roots for sdat in _pairs(root)]) > 0
+    pairs = [sdat for root in private_roots for sdat in _pairs(root)]
+    compared = _compare_all(pairs)
+    assert len(pairs) - compared <= 10 and compared >= 167  # spectroscopic imaging passed over
 
 
-def _compare_all(pairs: list[Path], compare=_compare) -> int:
-    """The number of pairs compared; those that cannot be (see _compare) are passed over."""
+def _compare_all(pairs: list[Path], compare=_compare, reasons: list[str] | None = None) -> int:
+    """The number of pairs compared; those that cannot be (see _compare) are passed over, their
+    reasons added to ``reasons``."""
     compared = 0
     for path in pairs:
-        with contextlib.suppress(pytest.skip.Exception):
+        try:
             compare(path)
-            compared += 1
+        except pytest.skip.Exception as e:
+            if reasons is not None:
+                reasons.append(e.msg)
+            continue
+        compared += 1
     return compared
 
 
@@ -173,6 +181,9 @@ def _compare_all(pairs: list[Path], compare=_compare) -> int:
 # what they state alike, spec2nii takes the one it is given.                                       #
 #                                                                                                  #
 #**************************************************************************************************#
+MIOX_UNREAD = "MIOX cannot read it"
+
+
 def _data_lists(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.suffix.lower() == ".data"
                   and not p.name.startswith("._") and p.with_suffix(".list").exists())
@@ -211,7 +222,7 @@ def _compare_data_list(data: Path) -> None:
         try:
             got = miox.load(data)
         except ReaderError as e:
-            pytest.skip(str(e))
+            pytest.skip(f"{MIOX_UNREAD}: {e}")
     expected = _spec2nii_data_list(data, aux)
     names = [d.name.removeprefix(f"{data.stem}_") for d in got]
     assert sorted(names) == sorted(expected)
@@ -278,17 +289,22 @@ def test_data_list_equals_spec2nii(public_data):
 def test_data_list_with_dicom_equals_spec2nii(public_data, tmp_path):
     """The HYPER data/list with the scan's DICOM as the only auxiliary file."""
     folder = public_data / "spec2nii_test_data" / "philips" / "hyper"
-    if not (folder / "converted_dcm.dcm").exists():
+    names = ("raw_226.data", "raw_226.list", "converted_dcm.dcm")
+    if not all((folder / name).exists() for name in names):
         pytest.skip("spec2nii test data not fetched")
-    for name in ("raw_226.data", "raw_226.list", "converted_dcm.dcm"):
+    for name in names:
         (tmp_path / name).symlink_to(folder / name)
     _compare_data_list(tmp_path / "raw_226.data")
 
 
 @pytest.mark.data
 def test_private_data_list_equals_spec2nii(private_roots):
-    files = [data for root in private_roots for data in _data_lists(root)]
-    assert _compare_all(files, _compare_data_list) > 0
+    files, reasons = [data for root in private_roots for data in _data_lists(root)], []
+    compared = _compare_all(files, _compare_data_list, reasons)
+    assert len(files) - compared <= 5 and compared >= 23
+    unread = [reason for reason in reasons if reason.startswith(MIOX_UNREAD)]
+    assert len(unread) <= 4  # spectroscopic imaging k-space, which MIOX does not reconstruct
+    assert all("spectroscopic imaging k-space" in reason for reason in unread)
 
 
 #**************************************************************************************************#
@@ -397,12 +413,14 @@ def test_philips_dicom_equals_spec2nii(public_data, tmp_path):
     if not series:
         pytest.skip("no Philips DICOM fetched")
     passed_over = len(series) - _compare_all_dicoms(series, tmp_path)
-    assert 0 <= passed_over <= 5 < len(series)  # 5 of 104 passed over
+    assert 0 <= passed_over <= 5 and passed_over < len(series)  # 5 of 104 passed over
 
 
 @pytest.mark.data
 def test_private_philips_dicom_equals_spec2nii(private_roots, tmp_path):
-    assert _compare_all_dicoms(_philips_dicoms(private_roots), tmp_path) > 0
+    series = _philips_dicoms(private_roots)
+    compared = _compare_all_dicoms(series, tmp_path)
+    assert len(series) - compared <= 14 and compared >= 48  # spec2nii cannot convert them
 
 
 #**************************************************************************************************#
@@ -476,7 +494,8 @@ def test_ge_rdb_header_equals_spec2nii(public_data):
 
 @pytest.mark.data
 def test_private_ge_rdb_header_equals_spec2nii(private_roots):
-    assert _compare_all(_all_pfiles(private_roots), _compare_ge_header) > 0
+    files = _all_pfiles(private_roots)
+    assert _compare_all(files, _compare_ge_header) == len(files) >= 100
 
 
 GE_KEYS = KEYS + ("ExcitationFlipAngle", "InversionTime", "ManufacturersModelName",
@@ -544,7 +563,8 @@ def test_ge_pfile_equals_spec2nii(public_data):
 
 @pytest.mark.data
 def test_private_ge_pfile_equals_spec2nii(private_roots):
-    assert _compare_all(_ge_pfiles(private_roots), _compare_ge) > 0
+    files = _ge_pfiles(private_roots)
+    assert _compare_all(files, _compare_ge) == len(files) >= 100
 
 
 #**************************************************************************************************#
@@ -836,7 +856,8 @@ def _compare_vendor_dicom(paths: list[Path], tmp_path: Path) -> None:
     for d, image in zip(got, expected, strict=True):
         np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
         affine = image.getAffine("voxel", "world")
-        if uih and d.data.shape[:3] == (1, 1, 1):  # SPEC2NII_FIXES 55: the slice axis rule
+        if uih and d.data.shape[:3] == (1, 1, 1):  # UIH single voxel: the slice axis rule,
+            # (0065,FF06) signs the slice axis and the position lies half a voxel in along it
             ds = pydicom.dcmread(paths[0], stop_before_pixels=True)
             if float(ds[UihDicomMrs.SLICE_SIGN].value[2]) < 0.0:
                 affine[:3, 2] *= -1
@@ -1004,12 +1025,15 @@ def test_bruker_equals_spec2nii(public_data, tmp_path):
     files = _bruker_files([public_data])
     if not files:
         pytest.skip("no Bruker data fetched")
-    assert _compare_all_bruker(files, tmp_path) == 21  # every spectroscopy dataset fetched
+    fetched = 7 if SUBSET else 21  # every spectroscopy dataset fetched
+    assert _compare_all_bruker(files, tmp_path) == fetched
 
 
 @pytest.mark.data
 def test_private_bruker_equals_spec2nii(private_roots, tmp_path):
-    assert _compare_all_bruker(_bruker_files(private_roots), tmp_path) > 0
+    files = _bruker_files(private_roots)
+    compared = _compare_all_bruker(files, tmp_path)
+    assert len(files) - compared <= 16 and compared >= 12  # magnitude reconstructions, imaging
 
 
 #**************************************************************************************************#

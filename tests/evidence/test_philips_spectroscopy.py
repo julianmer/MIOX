@@ -77,32 +77,23 @@ def test_private_raw_single_voxel_equals_the_scanner_export(private_roots):
 
 @pytest.mark.data
 def test_private_sdat_imaging_grid_equals_the_dicom(private_roots):
-    found = 0
+    grids = 0
     for spar in _files(private_roots, "*.[sS][pP][aA][rR]", Format.PHILIPS_SPAR_SDAT):
-        try:
-            [ours] = load(spar)
-        except Exception:  # SPAR files spec2nii cannot parse are another test's matter
-            continue
-        if np.prod(ours.data.shape[:3]) == 1:
-            continue
-        candidates = [p for p in spar.parent.parent.rglob("*") if p.is_file()
-                      and not p.name.startswith("._")
-                      and Sniffer().sniff(p).format == Format.DICOM_MRS]
-        matches = []
-        for path in candidates:
-            try:
-                datasets = load(path)
-            except Exception:  # spectroscopy DICOM no reader maps is another test's matter
+        for ours in load(spar):
+            if np.prod(ours.data.shape[:3]) == 1:
                 continue
-            for theirs in datasets:
-                if theirs.data.shape == ours.data.shape:
-                    matches.append((_corr(ours.data, theirs.data), theirs))
-        if not matches:
-            continue
-        best, theirs = max(matches, key=lambda m: m[0])
-        assert best > 0.9999
-        if not any("positions unknown" in n for n in ours.provenance.notes):
-            assert np.allclose(ours.affine, theirs.affine, atol=1e-3)
-        found += 1
-    if not found:
-        pytest.skip("no Philips SPAR/SDAT imaging with its DICOM in the private data")
+            candidates = [p for p in spar.parent.parent.rglob("*") if p.is_file()
+                          and not p.name.startswith("._")
+                          and Sniffer().sniff(p).format == Format.DICOM_MRS]
+            if not candidates:
+                continue
+            matches = [(_corr(ours.data, theirs.data), theirs) for path in candidates
+                       for theirs in load(path) if theirs.data.shape == ours.data.shape]
+            assert matches, "no spectroscopy DICOM beside the grid has its shape"
+            best, theirs = max(matches, key=lambda m: m[0])
+            assert best > 0.9999
+            if not any("positions unknown" in n for n in ours.provenance.notes):
+                assert np.allclose(ours.affine, theirs.affine, atol=1e-3)
+            grids += 1
+    if not grids:
+        pytest.skip("no Philips SPAR/SDAT imaging with spectroscopy DICOM in the private data")

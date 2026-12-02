@@ -23,6 +23,7 @@ import pytest
 
 # own
 from miox import Format, MRSData, load, sniff
+from miox.readers.ge_rdb import GeRdbHeader
 from tests.conftest import PUBLIC_DATA
 
 # one dataset with clear metabolite signal per format: (path, dataset name)
@@ -123,15 +124,11 @@ def test_private_hbcd_press_water_frames_are_the_reference(private_roots):
         for path in root.rglob("*"):
             if not path.is_file() or sniff(path).format != Format.GE_PFILE:
                 continue
-            try:
-                datasets = load(path)
-            except Exception:  # sequences no reader maps, e.g. concentric-ring MRSI
+            hdr = GeRdbHeader.from_file(path).hdr
+            if hdr.rhi_psdname.lower() != b"hbcd" or b"press" not in hdr.rhs_se_desc.lower():
                 continue
-            first = datasets[0]
-            if first.meta.get("SequenceName") != "hbcd" or len(datasets) != 2:
-                continue
-            if "press" not in str(first.meta.get("ProtocolName", "")).lower():
-                continue
+            datasets = load(path)
+            assert len(datasets) == 2
             metab, ref = (np.abs(d.data[0, 0, 0, :8]).mean(axis=(0, 1)) for d in datasets)
             assert ref.min() > 5 * metab.max()
             found += 1

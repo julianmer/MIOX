@@ -41,6 +41,16 @@ KNOWN_DIFFERENCES = {
     "AcquisitionMatrixPE": "the export swaps the acquisition matrix of transposed frames (it "
     "then states the 213 read points, not the 256 phase-encoding steps)",
 }
+STATED = (  # keys MIOX states wherever the export states them
+    "AcquisitionDateTime", "AcquisitionTime", "DeviceSerialNumber", "EchoTime", "EchoTrainLength",
+    "ExcitationFlipAngle", "FieldStrength", "ImageOrientationPatientDICOM",
+    "InPlanePhaseEncodingDirectionDICOM", "InstitutionName", "MRAcquisitionType", "Manufacturer",
+    "ManufacturersModelName", "Modality", "PatientDoB", "PatientID", "PatientName",
+    "PatientPosition", "PatientSex", "PatientWeight", "PhaseEncodingAxis", "PhaseEncodingSteps",
+    "PixelBandwidth", "ProtocolName", "ReconMatrixPE", "RepetitionTime", "SequenceName",
+    "SliceThickness", "SoftwareVersions", "SpacingBetweenSlices", "SpectrometerFrequency",
+    "SpoilingState",
+)
 
 
 def _magnitude(scan: str) -> MRImage:
@@ -68,6 +78,8 @@ def test_2dseq_image_equals_dicom_export(pdata):
         assert data.shape == reference.shape
         scale = float(np.abs(reference.data).max()) or 1.0
         assert np.allclose(data, reference.data, rtol=1e-4, atol=1e-3 * scale)
+        missing = [key for key in STATED if key in reference.meta and key not in image.meta]
+        assert not missing, f"{image.name}: {missing}"
         differ = []
         for key in sorted(set(image.meta) & set(reference.meta)):
             if key in KNOWN_DIFFERENCES:

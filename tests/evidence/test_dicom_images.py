@@ -92,6 +92,79 @@ KNOWN_DATA = {  # reference: (why its voxel values differ from MIOX's, what stil
         "most slices",
     ),
 }
+NOT_STATED = {  # set: keys dcm2niix writes that MIOX does not state for some of its images
+    "dcm_qa_nih": ("CoilString", "InstitutionalDepartmentName", "TablePosition"),
+    "dcm_qa_enh": (
+        "AcquisitionMatrixPE", "CoilString", "ConsistencyInfo", "EchoNumber",
+        "InstitutionalDepartmentName", "MatrixCoilMode", "PulseSequenceType", "ScanningSequence",
+        "SequenceVariant", "SpectrometerFrequency", "TablePosition", "Units",
+    ),
+    "dcm_qa_mosaic": ("WipMemBlock",),
+    "dcm_qa_ts": ("CoilString",),
+    "dcm_qa_12bit": (
+        "BaseResolution", "ConsistencyInfo", "DelayTime", "InstitutionalDepartmentName",
+        "MatrixCoilMode", "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane",
+        "PhaseResolution", "PulseSequenceDetails", "RxCoil", "ShimSetting", "SliceTiming",
+        "TxRefAmp",
+    ),
+    "dcm_qa_me": ("EchoNumber", "SliceTiming", "WipMemBlock"),
+    "dcm_qa_pdt2": ("EchoNumber",),
+    "dcm_qa_frag": (
+        "ConsistencyInfo", "InstitutionalDepartmentName", "MatrixCoilMode",
+        "ParallelReductionFactorOutOfPlane", "TablePosition",
+    ),
+    "dcm_qa": ("CoilString", "WipMemBlock"),
+    "dcm_qa_ge": ("CoilString", "InstitutionalDepartmentName", "SliceTiming", "TablePosition"),
+    "dcm_qa_xa30": (
+        "AcquisitionMatrixPE", "ConsistencyInfo", "DiffusionScheme", "EchoNumber", "InversionTime",
+        "MatrixCoilMode", "MultibandAccelerationFactor", "NumberOfAverages", "PartialFourier",
+        "PulseSequenceName", "SliceTiming", "SpectrometerFrequency", "TablePosition", "WipMemBlock",
+    ),
+    "dcm_qa_philips": (
+        "CoilString", "FrequencyEncodingSteps", "MTState", "NumberOfAverages",
+        "NumberOfKSpaceTrajectories", "ParallelAcquisitionTechnique",
+        "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane",
+        "PartialFourierDirection", "PhaseEncodingStepsOutOfPlane", "PulseSequenceType",
+        "ScanningSequence", "SequenceName", "SequenceVariant", "SpectrometerFrequency",
+        "SpoilingState", "TablePosition",
+    ),
+    "dcm_qa_philips_enh": (
+        "CoilString", "EchoNumber", "FrequencyEncodingSteps", "InversionTime", "MTState",
+        "NumberOfKSpaceTrajectories", "ParallelAcquisitionTechnique",
+        "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane",
+        "PartialFourierDirection", "PhaseEncodingStepsOutOfPlane", "PhilipsRWVIntercept",
+        "PhilipsRWVSlope", "PulseSequenceType", "ScanningSequence", "SequenceName",
+        "SequenceVariant", "SpectrometerFrequency", "SpoilingState", "SpoilingType",
+        "TablePosition",
+    ),
+    "dcm_qa_philips_asl": (
+        "CoilString", "FrequencyEncodingSteps", "MTState", "NumberOfKSpaceTrajectories",
+        "ParallelAcquisitionTechnique", "ParallelReductionFactorInPlane",
+        "ParallelReductionFactorOutOfPlane", "PhaseEncodingStepsOutOfPlane", "PhilipsRWVIntercept",
+        "PhilipsRWVSlope", "SequenceName", "SpoilingState", "TablePosition",
+    ),
+    "dcm_qa_uih": (
+        "AcquisitionTime", "InstitutionalDepartmentName", "NumberOfAverages", "TotalReadoutTime",
+    ),
+    "dcm_qa_canon_enh": ("CoilString", "InstitutionalDepartmentName", "SpectrometerFrequency"),
+    "dcm_qa_toshiba": ("CoilString",),
+    "dcm_qa_fmap": (
+        "CoilString", "EchoNumber", "InstitutionalDepartmentName", "MultibandAccelerationFactor",
+        "ScanningSequence", "SequenceVariant", "SpectrometerFrequency", "TablePosition", "Units",
+    ),
+    "dcm_qa_dti": (),
+    "dcm_qa_asl": (
+        "AcquisitionMatrixPE", "CoilString", "ConsistencyInfo", "InstitutionalDepartmentName",
+        "InversionTime", "MatrixCoilMode", "SpectrometerFrequency", "TablePosition",
+    ),
+    "dcm_qa_stc": (
+        "AcquisitionMatrixPE", "AcquisitionTime", "BaseResolution", "CoilString", "ConsistencyInfo",
+        "DelayTime", "InstitutionalDepartmentName", "MatrixCoilMode", "NumberOfAverages",
+        "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane", "PhaseResolution",
+        "PulseSequenceDetails", "RxCoil", "ShimSetting", "SliceTiming", "SpectrometerFrequency",
+        "TablePosition", "TotalReadoutTime", "TxRefAmp", "WipMemBlock",
+    ),
+}
 
 
 @functools.cache
@@ -247,6 +320,9 @@ def test_dicom_image_equals_dcm2niix(relpath):
             for k in range(data.shape[2])
         ]
         assert sum(equal) >= 0.8 * len(equal), KNOWN_DATA[relpath][0]
+    unstated = NOT_STATED[relpath.split("/")[0]]
+    missing = [key for key in reference.meta if key not in image.meta and key not in unstated]
+    assert not missing, f"keys dcm2niix states, MIOX not: {missing}"
     assert not differ, differ
 
 
