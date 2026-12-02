@@ -37,17 +37,18 @@ from miox.meta import Meta
 # file order with oversampling kept; the scan headers (MDH, 128 bytes in VB, 192 in VD and later)  #
 # are read again from the file at the positions the parser recorded, so every field is kept: the   #
 # evaluation mask, loop counters, time stamps, cut-offs, k-space centre, ICE and free parameters,  #
-# slice position and orientation quaternion, table position. The headers are stored in the         #
-# ISMRMRD acquisition layout with the same field mapping as siemens_to_ismrmrd (Siemens            #
-# quaternion (w, x, y, z) to the read, phase and slice directions; sLC counters to idx), so the    #
-# flags keep the Siemens evaluation-mask names. Protocol times are in µs, the dwell in ns.         #
-# PMU packets (VD and later: SYNCDATA scans whose packet id starts with PMU) hold, per             #
-# signal (ECG leads 1-4, PULS, RESP, EXT1, EXT2), a sampling period and samples of value           #
-# and trigger flags; they become ISMRMRD-style waveforms as siemens_to_ismrmrd makes them:         #
-# the ECG leads as one waveform (the leads, then the OR of their triggers), the others as          #
-# (value, trigger); ids 0-4 (ECG, PULS, RESP, EXT1, EXT2), +5 for the learning phase; the          #
-# sample time in µs from the packet duration (0.1 ms units); the time stamp in 2.5 ms ticks        #
-# on the MDH clock. VB files carry none in this layout.                                            #
+# slice position and orientation quaternion, table position. The headers are stored in the ISMRMRD #
+# acquisition layout with the same field mapping as siemens_to_ismrmrd (Siemens quaternion (w, x,  #
+# y, z) to the read, phase and slice directions; sLC counters to idx; VB: the table position along #
+# z), so the flags keep the Siemens evaluation-mask names; the fields the layout does not hold     #
+# (KEPT) are arrays of one row per readout in the vendor header's ``acquisitions``. Readouts are   #
+# as acquired (REFLECT ones not reversed). Protocol times are in µs, the dwell in ns. PMU packets  #
+# (VD and later: SYNCDATA scans whose packet id starts with PMU) hold, per signal (ECG leads 1-4,  #
+# PULS, RESP, EXT1, EXT2), a sampling period and samples of value and trigger flags; they become   #
+# ISMRMRD-style waveforms as siemens_to_ismrmrd makes them: the ECG leads as one waveform (the     #
+# leads, then the OR of their triggers), the others as (value, trigger); ids 0-4 (ECG, PULS, RESP, #
+# EXT1, EXT2), +5 for the learning phase; the sample time in µs from the packet duration (0.1 ms   #
+# units); the time stamp in 2.5 ms ticks on the MDH clock. VB files carry none in this layout.     #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensTwixRaw:
@@ -58,7 +59,7 @@ class SiemensTwixRaw:
         ("Repetition", "repetition"), ("Set", "set"), ("Seg", "segment"),
         ("Ida", "user0"), ("Idb", "user1"), ("Idc", "user2"), ("Idd", "user3"), ("Ide", "user4"),
     )  # idx.user[5] and [6] hold the k-space centre line and partition, as siemens_to_ismrmrd
-    SEX = {1: "M", 2: "F", 3: "O"}
+    SEX = {1: "F", 2: "M", 3: "O"}  # Meas PatientSex
     TEXT_KEYS = ("PatientDoB", "DeviceSerialNumber")
     INTEGER_KEYS = (
         "BaseResolution", "PhaseEncodingSteps", "PhaseEncodingStepsOutOfPlane",
@@ -100,6 +101,11 @@ class SiemensTwixRaw:
         ("channel_id", "<H", 124, None), ("ptab_pos_neg", "<H", 126, None),
     )
     MDH_BYTES = {"vb": 128, "vd": 192}
+    KEPT = {  # MDH fields the ISMRMRD layout does not hold, per readout in the vendor header
+        "vb": ("free_para", "coil_select", "channel_id"),
+        "vd": ("ice_program_para", "reserved_para", "application_counter", "application_mask",
+               "coil_select", "system_type", "ptab_pos_delay"),
+    }  # VD and later: all 24 ICE parameters, the first 8 also in user_int
     RAID_ENTRY = struct.Struct("<IIQQ64s64s")  # measurement id, file id, offset, length, names
     PMU_MAGIC = {0x01010000: "ECG1", 0x01020000: "ECG2", 0x01030000: "ECG3", 0x01040000: "ECG4",
                  0x01050000: "PULS", 0x01060000: "RESP", 0x01070000: "EXT1", 0x01080000: "EXT2"}
@@ -158,10 +164,12 @@ class SiemensTwixRaw:
     def _stream(self, fh, stream: str, waveforms: list[dict]) -> RawData:
         obj = self.twix[stream]
         obj.flagRemoveOS = False
+        obj.flagDisableReflect = True  # readouts as acquired, the REFLECT flag kept
         obj.flagDoRawDataCorrect = False
         data = np.ascontiguousarray(np.transpose(obj.unsorted(), (2, 1, 0)))  # (N, Cha, Col)
-        headers = self._headers(fh, np.asarray(obj.memPos).astype(np.int64), data.shape)
+        headers, kept = self._headers(fh, np.asarray(obj.memPos).astype(np.int64), data.shape)
         meta = self._meta(headers, data.shape)
+        meta.vendor = {**self.vendor, "acquisitions": {"count": len(headers), **kept}}
         matrix = [int(data.shape[-1]), int(obj.NLin), int(obj.NPar)]
         meta.set("EncodedMatrixSize", matrix, "readout length and the Lin and Par extents")
         name = self.path.stem if stream == "image" else f"{self.path.stem}_{stream}"
@@ -255,11 +263,14 @@ class SiemensTwixRaw:
 
     # --- scan headers ----------------------------------------------------------------------------
 
-    def _headers(self, fh, positions: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
+    def _headers(self, fh, positions: np.ndarray,
+                 shape: tuple[int, ...]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """The ISMRMRD headers and the KEPT fields, one row per readout."""
         n, channels, samples = shape
         headers = np.zeros(n, dtype=self.HEADER)
         size = self.MDH_BYTES[self.version]
         offset_index = 2 if self.version == "vb" else 3
+        kept: dict[str, list] = {name: [] for name in self.KEPT[self.version]}
         for i, position in enumerate(positions):
             fh.seek(int(position))
             raw = fh.read(size)
@@ -271,7 +282,10 @@ class SiemensTwixRaw:
                 value = struct.unpack_from(fmt, raw, offset)
                 fields[name] = value[0] if len(value) == 1 else value
             self._fill(headers[i], fields, channels, samples)
-        return headers
+            for name, values in kept.items():
+                values.append(fields[name])
+        return headers, {name: np.asarray(values, dtype=np.uint16)
+                         for name, values in kept.items()}
 
     def _fill(self, header: np.void, fields: dict[str, Any], channels: int, samples: int) -> None:
         header["flags"] = fields["eval_info_mask"]
@@ -289,6 +303,8 @@ class SiemensTwixRaw:
         header["phase_dir"], header["read_dir"], header["slice_dir"] = self.directions(x, y, z, w)
         if "ptab_pos" in fields:
             header["patient_table_position"] = fields["ptab_pos"]
+        else:  # VB: the table position along z only
+            header["patient_table_position"][2] = fields["ptab_pos_neg"]
         counters = fields["loop_counters"]
         for (_, field), value in zip(self.COUNTERS, counters, strict=True):
             if field.startswith("user"):

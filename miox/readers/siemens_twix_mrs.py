@@ -113,33 +113,33 @@ class SiemensGsl:
 # holds more than one voxel, unlocalised when the sequence is ``fid``, else a single voxel. A      #
 # stream (pyMapVBVD, squeezed, oversampling kept) is conjugated (NIfTI-MRS stores the conjugate of #
 # the scanner's FIDs) and tagged by its loop counters: Cha DIM_COIL, Ave, Set and Rep DIM_DYN, Eco #
-# DIM_EDIT (VB: Set and Rep DIM_DYN, Lin, Phs and Seg spatial), any other DIM_USER_n. The scan is  #
-# the first dataset, what is stored with it follows in stored order. A grid's stream is k-space:   #
-# returned as stored (_kspace; phase encodes x, y, z, kSpace true), with a note. A phase           #
-# correction stream is (points, coils, frames) for every sequence. XA product sequences (svs_se,   #
-# svs_st, svs_slaser) keep reference scans in the first Phs index: split off as _ref, unsuppressed #
-# water (their all-zero transients left out). Sequences laid out by their own                      #
-# rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or #
-# 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; #
-# HYPER / ISTHMUS into its two water references, short-TE PRESS and HERCULES blocks (XA50/60       #
-# smm_svs_isthmus_gls with its receiver phase corrected); svs_slaser(voi)_dkd(2) into the scan and #
-# its RF-off reference blocks by lAutoRefScanMode. Geometry: the VoI (grids: the slice) normal,    #
-# in-plane rotation, field of view and position plus the table offset, turned into DICOM           #
-# directions by the GSL rules; grids as the scanner's DICOM orders them (readout mirrored for      #
-# sagittal and transverse slices, read and phase swapped for transverse ones; the position at the  #
-# grid corner, half a voxel in). Keys from the Meas buffer (VB to VE) or MeasYaps and Dicom (XA),  #
-# times in s.                                                                                      #
+# DIM_EDIT (VB: Set and Rep DIM_DYN), any other DIM_USER_n. The scan is the first dataset, what is #
+# stored with it follows in stored order. A grid's stream is k-space: returned as stored (_kspace; #
+# phase encodes x, y, z, kSpace true), with a note. Any other stream than the scan (image: phase   #
+# correction, noise, ...) is (points, coils, frames) for every sequence; the rules below lay out   #
+# the scan. XA product sequences (svs_se, svs_st, svs_slaser) keep reference scans in the first    #
+# Phs index: split off as _ref, unsuppressed water (their all-zero transients left out). Sequences #
+# laid out by their own rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split    #
+# the transients into 2 or 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit    #
+# pulses of WIP adFree[8-11]; HYPER / ISTHMUS into its two water references, short-TE PRESS and    #
+# HERCULES blocks, of what is stored (XA50/60 smm_svs_isthmus_gls with its receiver phase          #
+# corrected); svs_slaser(voi)_dkd(2) into the scan and its RF-off reference blocks by              #
+# lAutoRefScanMode, kept whole (noted) where the stream does not hold the lAverages transients and #
+# the references. Geometry: the VoI (grids: the slice) normal, in-plane rotation, field of view    #
+# and position plus the table offset, turned into DICOM directions by the GSL rules; grids as the  #
+# scanner's DICOM orders them (readout mirrored for sagittal and transverse slices, read and phase #
+# swapped for transverse ones; the position at the grid corner, half a voxel in). Keys from the    #
+# Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s.                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
     TAGS = {
-        "vb": {"Lin": "x", "Phs": "y", "Seg": "z", "Cha": "DIM_COIL", "Set": "DIM_DYN",
-               "Rep": "DIM_DYN"},
-        "vd": {"Lin": "x", "Par": "y", "Seg": "z", "Cha": "DIM_COIL", "Ave": "DIM_DYN",
-               "Set": "DIM_DYN", "Rep": "DIM_DYN", "Eco": "DIM_EDIT"},
+        "vb": {"Cha": "DIM_COIL", "Set": "DIM_DYN", "Rep": "DIM_DYN"},
+        "vd": {"Cha": "DIM_COIL", "Ave": "DIM_DYN", "Set": "DIM_DYN", "Rep": "DIM_DYN",
+               "Eco": "DIM_EDIT"},
     }
+    SEX = {1.0: "F", 2.0: "M", 3.0: "O"}  # Meas PatientSex
     XA_PRODUCT = ("svs_se", "svs_st", "svs_slaser")
-    PLAIN = ("phasecor",)  # streams laid out as stored, whatever the sequence
     ENCODES = ("Lin", "Phs", "Par", "Seg")  # the phase-encoding counters of a grid
     KSPACE = ("k-space, not reconstructed: the spatial dimensions hold the phase-encoding steps "
               "as stored ({counters}), not voxels, the readout oversampled; the affine is the "
@@ -150,6 +150,7 @@ class TwixMrs:
         ("35ms PRESS", "_short_te"), ("80ms HERCULES", "_edited"))
     HYPER_EDITED_TE = 0.080
     HYPER_TX_OFFSET = -1.7  # ppm, the metabolite blocks
+    HYPER_TRANSIENTS = 264  # four cycles of 66
     ISTHMUS_PHASE = [0, 0, 0, 0, 180, 180, 180, 180, 0, 0, 0, 0, 180, 180, 180, 180,
                      180, 180, 180, 180, 0, 0, 0, 0, 180, 180, 180, 180, 0, 0, 0, 0]  # degrees
 
@@ -190,8 +191,8 @@ class TwixMrs:
         if self.sequence == "fid":
             return "fid"
         phase, read, slices = (self.matrix(k) for k in ("Phase", "Read", "Slice"))
-        voxels = slices * phase * read if phase and read else (slices or 1)
-        return "mrsi" if voxels > 1 else "svs" if voxels == 1 else "fid"
+        voxels = (slices or 1) * phase * read if phase and read else (slices or 1)
+        return "mrsi" if voxels > 1 else "svs"
 
     @property
     def grid(self) -> list[int]:
@@ -212,7 +213,7 @@ class TwixMrs:
         values = self.values(stream)
         if self.kind == "mrsi":
             spectra = [self._kspace(stream, affine, values)]
-        elif stream in self.PLAIN:
+        elif stream != "image":
             spectra = [self._plain(stream, affine, values)]
         else:
             spectra = self._single(stream, affine, values)
@@ -306,9 +307,14 @@ class TwixMrs:
             data, values, tags = self._edited(data, values, tags)
             order = order[:-1] + ["Edit"] + order[-1:]  # the conditions before the transients
         elif self._hyper():
-            return [one(suffix, block, block_values, block_tags)
-                          for suffix, block, block_values, block_tags
-                          in self._hyper_blocks(data, values, tags) if block.ndim <= 4] + ref
+            spectra = []
+            for suffix, block, block_values, block_tags in self._hyper_blocks(data, values, tags):
+                if block.ndim <= 4:
+                    spectra.append(one(suffix, block, block_values, block_tags))
+                else:
+                    self.notes.append(f"HYPER / ISTHMUS block {suffix} left out: "
+                                      f"{block.ndim - 1} dimensions after the points")
+            return spectra + ref
         elif re.search(r"svs_slaser(voi)?_dkd", file, re.IGNORECASE):
             return [TwixSpectrum(suffix, block, dwelltime, affine, values,
                                  tuple(tags[: block.ndim - 4]))
@@ -356,10 +362,13 @@ class TwixMrs:
         """MEGA (mode 0), HERMES (1, 2, 4) and HERCULES (3): the transients split into the edit
         conditions, the condition the faster index."""
         mode = self._wip("alFree", 7, 0.0)
+        if mode not in (0.0, 1.0, 2.0, 3.0, 4.0):
+            raise ReaderError(f"unknown edit sequence mode {mode}")
         duration = self._wip("alFree", 12, None)
         duration = duration / 1e6 if duration else duration
         off = self._wip("adFree", 11, [])
-        p1, p2, p3 = (self._wip("adFree", i) for i in (8, 9, 10))
+        p1 = self._wip("adFree", 8)
+        p2, p3 = (None, None) if mode == 0.0 else (self._wip("adFree", i) for i in (9, 10))
         abcd = ["A", "B", "C", "D"]
         modes = {
             0.0: ("MEGA-EDITED j-difference editing, two conditions", ["ON", "OFF"],
@@ -373,8 +382,6 @@ class TwixMrs:
             4.0: ("HERMES j-difference editing, GABA LAC, four conditions", abcd,
                   [p1, off, p2, [p1, p2]], 0.02),
         }
-        if mode not in modes:
-            raise ReaderError(f"unknown edit sequence mode {mode}")
         info, conditions, pulses, length = modes[mode]
         pulse = {c: {"PulseOffset": p, "PulseDuration": length}
                  for c, p in zip(conditions, pulses, strict=True)}
@@ -399,6 +406,9 @@ class TwixMrs:
         short_te = self._wip("alFree", 6) / 1e6
         duration = self._wip("alFree", 12) / 1e6
         p1, p2, p4 = (self._wip("adFree", i) for i in (8, 9, 11))
+        if data.shape[-1] < self.HYPER_TRANSIENTS:
+            self.notes.append(f"HYPER / ISTHMUS: {data.shape[-1]} of {self.HYPER_TRANSIENTS} "
+                              "transients stored, the blocks hold what is stored")
         mask = np.ones(data.shape[-1], dtype=bool)
         mask[::33], mask[:33] = False, False
         edited = data[..., mask]
@@ -419,15 +429,15 @@ class TwixMrs:
         metabolites = {"WaterSuppressed": (True, None), "TxOffset": (self.HYPER_TX_OFFSET, None)}
         te = "Phoenix/sWipMemBlock.alFree[6]"
         return [
-            (self.HYPER[2][1], data[:, :, 1:33],
+            (self.HYPER[2][1], data[..., 1:33],
              values | metabolites | {"EchoTime": (short_te, te)}, tags),
             (self.HYPER[3][1], edited,
              values | metabolites | {"EchoTime": (self.HYPER_EDITED_TE, None),
                                      "EditPulse": (pulse, "Phoenix/sWipMemBlock.adFree[8]")},
              edited_tags),
-            (self.HYPER[1][1], data[:, :, 0::66],
+            (self.HYPER[1][1], data[..., 0::66],
              values | water | {"EchoTime": (self.HYPER_EDITED_TE, None)}, tags),
-            (self.HYPER[0][1], data[:, :, 33::66], values | water | {"EchoTime": (short_te, te)},
+            (self.HYPER[0][1], data[..., 33::66], values | water | {"EchoTime": (short_te, te)},
              tags),
         ]
 
@@ -439,20 +449,22 @@ class TwixMrs:
         return any(v in version for v in ("XA50", "XA60")) and name == "smm_svs_isthmus_gls"
 
     def _isthmus_phase(self, data: np.ndarray) -> np.ndarray:
-        """(points, coils, transients): the HERCULES transients (34 to 263 but every 33rd) turned
-        back by the receiver phase pattern."""
+        """(points[, coils], transients): the HERCULES transients (34 to 263 but every 33rd, as far
+        as stored) turned back by the receiver phase pattern."""
         phase = np.tile(self.ISTHMUS_PHASE, 224 // len(self.ISTHMUS_PHASE)) * (np.pi / 180)
-        index = np.arange(34, 264)
+        index = np.arange(34, self.HYPER_TRANSIENTS)
         index = index[index % 33 != 0]
+        stored = index < data.shape[-1]
         data = data.copy()
-        data[:, :, index] *= np.exp(-1j * phase)[None, None, :]
+        data[..., index[stored]] *= np.exp(-1j * phase[stored])
         return data
 
     def _slaser_dkd(self, data: np.ndarray) -> list[tuple[str, np.ndarray]]:
         """svs_slaser(voi)_dkd(2): scan mode 8 places lAutoRefScanNo RF-off and then RF-, gradient-
         and OVS-off references before and after the lAverages transients, mode 2 (dkd2) RF-off
-        references with VAPOR and OVS off; mode 1 and others keep the stream whole."""
-        mode = self.yaps[("sSpecPara", "lAutoRefScanMode")]
+        references with VAPOR and OVS off; mode 1 and others, and a stream that does not hold
+        that many transients, keep the stream whole."""
+        mode = self.yaps.get(("sSpecPara", "lAutoRefScanMode"))  # the protocol leaves out a 0
         name = self.sequence_file.lower()
         whole = [("", data.reshape((1, 1, 1) + data.shape))]
         if mode == 1.0:
@@ -463,6 +475,13 @@ class TwixMrs:
             return whole
         refs = int(self.yaps[("sSpecPara", "lAutoRefScanNo")])
         transients = int(self.yaps[("lAverages",)])
+        blocks = 4 if mode == 8.0 else 2
+        expected = transients + blocks * refs
+        if data.shape[-1] != expected:
+            self.notes.append(f"{self.sequence_file}: {data.shape[-1]} transients stored, "
+                              f"{expected} expected ({transients} and {blocks} blocks of {refs} "
+                              "references): the stream kept whole, the references not split off")
+            return whole
         shape = (1, 1, 1) + data.shape[:2] + (-1,)
         if mode == 8.0:
             start = 2 * refs
@@ -557,10 +576,8 @@ class TwixMrs:
                                    "Dicom/DeviceSerialNumber"),
             "SoftwareVersions": (dicom["SoftwareVersions"], "Dicom/SoftwareVersions"),
             "InstitutionName": (dicom["InstitutionName"], "Dicom/InstitutionName"),
-            "InstitutionAddress": (dicom["InstitutionAddress"], "Dicom/InstitutionAddress"),
             "SequenceName": (meas["tSequenceString"], "Meas/tSequenceString"),
             "ProtocolName": (dicom["tProtocolName"], "Dicom/tProtocolName"),
-            "PatientDoB": (self._text(meas["PatientBirthDay"]), "Meas/PatientBirthDay"),
             "ConversionMethod": (f"miox {__version__}", None),
             "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
             "OriginalFile": ([Path(self.twix[stream].filename).name], None),
@@ -568,14 +585,20 @@ class TwixMrs:
             "PulseSequenceFile": ({"Value": config["SequenceFileName"],
                                    "Description": "Sequence binary path."},
                                   "Config/SequenceFileName"),
-            "IceProgramFile": ({"Value": meas["tICEProgramName"],
-                                "Description": "Reconstruction binary path."},
-                               "Meas/tICEProgramName"),
         }
+        if "InstitutionAddress" in dicom:
+            values["InstitutionAddress"] = (dicom["InstitutionAddress"],
+                                            "Dicom/InstitutionAddress")
+        if "PatientBirthDay" in meas:
+            values["PatientDoB"] = (self._text(meas["PatientBirthDay"]), "Meas/PatientBirthDay")
+        if "tICEProgramName" in meas:
+            values["IceProgramFile"] = ({"Value": meas["tICEProgramName"],
+                                         "Description": "Reconstruction binary path."},
+                                        "Meas/tICEProgramName")
         try:
             values["PatientWeight"] = (float(meas["flUsedPatientWeight"]),
                                        "Meas/flUsedPatientWeight")
-        except ValueError:
+        except (KeyError, ValueError):
             pass
         rx = (("sCoilSelectMeas", "aRxCoilSelectData", "0", "asList", "0", "sCoilElementID",
                "tCoilID"), ("asCoilSelectMeas", "0", "asList", "0", "sCoilElementID", "tCoilID"))
@@ -583,24 +606,32 @@ class TwixMrs:
         if key is not None:
             values["RxCoil"] = (str(self.yaps[key]).strip('"'), f"MeasYaps/{self._dotted(key)}")
         inversion = self.yaps.get(("alTI", "0"))
-        if isinstance(inversion, (int, float)):
+        if isinstance(inversion, (int, float)) and inversion > 0:  # 0: no inversion
             values["InversionTime"] = (inversion * 1e-6, "MeasYaps/alTI[0]")
         return values
 
     def _values_vx(self) -> dict:
+        """Frequency and nucleus from the Meas buffer (a KeyError where it holds neither), the
+        other keys where it states them."""
         meas = self.hdr["Meas"]
-        tr = "TR_Time" if "TR_Time" in meas else "TR"
         offset = meas.get("dDeltaFrequency", 0.0)
-        return {
+        values = {
             "SpectrometerFrequency": ([meas["Frequency"] / 1e6], "Meas/Frequency"),
             "ResonantNucleus": ([meas["ResonantNucleus"]], "Meas/ResonantNucleus"),
-            "RepetitionTime": (float(meas[tr] / 1e6), f"Meas/{tr}"),
-            "ExcitationFlipAngle": (float(meas["FlipAngle"]), "Meas/FlipAngle"),
             "TxOffset": (0.0 if offset == "" else offset, "Meas/dDeltaFrequency"),
-            "PatientPosition": (meas["PatientPosition"], "Meas/PatientPosition"),
-            "PatientName": (meas["PatientName"], "Meas/PatientName"),
-            "PatientSex": ({1: "M", 2: "F"}.get(meas["PatientSex"], "O"), "Meas/PatientSex"),
         }
+        tr = next((k for k in ("TR_Time", "TR") if k in meas), None)
+        if tr is not None:
+            values["RepetitionTime"] = (float(meas[tr] / 1e6), f"Meas/{tr}")
+        if "FlipAngle" in meas:
+            values["ExcitationFlipAngle"] = (float(meas["FlipAngle"]), "Meas/FlipAngle")
+        for key in ("PatientPosition", "PatientName"):
+            if key in meas:
+                values[key] = (meas[key], f"Meas/{key}")
+        sex = self.SEX.get(meas.get("PatientSex"))
+        if sex is not None:
+            values["PatientSex"] = (sex, "Meas/PatientSex")
+        return values
 
     def _values_xa(self) -> dict:
         meas = self.hdr["Meas"]
@@ -616,7 +647,7 @@ class TwixMrs:
             "PatientPosition": (meas["tPatientPosition"], "Meas/tPatientPosition"),
             "PatientName": (meas["tPatientName"], "Meas/tPatientName"),
         }
-        sex = {1: "M", 2: "F", 3: "O"}.get(meas.get("PatientSex"))
+        sex = self.SEX.get(meas.get("PatientSex"))
         if sex is not None:
             values["PatientSex"] = (sex, "Meas/PatientSex")
         tx = ("sCoilSelectMeas", "aTxCoilSelectData", "0", "asList", "0", "sCoilElementID",

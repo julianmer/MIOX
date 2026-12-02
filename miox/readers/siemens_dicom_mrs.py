@@ -48,18 +48,20 @@ from miox.sniff import open_dicom
 # the conjugate (the imaginary part is negated on reading). More than one voxel is a grid: (slices #
 # or frames, rows, columns, points) in the file, x the columns; VB to VE grids at the CSA          #
 # ImagePositionPatient shifted half a voxel in-plane, XA grids at the plane position; their VoI    #
-# box is VOI. A single voxel sits at the CSA VoiPosition, sized VoiPhaseFoV x VoiReadoutFoV x      #
-# VoiThickness (XA: plane position and pixel measures); the frames of an XA single voxel file      #
-# (NumberOfFrames) are its transients, DIM_DYN. syngo VA files (protocol MrProtocol) keep the      #
-# voxel in the protocol's sVoI and the dwell time in RealDwellTime (the protocol's is              #
-# oversampled). The files of a series are ordered by series and instance number and stacked along  #
-# DIM_DYN (files of several frames: their transients one after the other); the CMRR                #
-# svs_slaser(VOI)_dkd(2) and dkd_svs_(m)slaser_msspnav / moconav sequences keep                    #
-# reference transients at the start and end of the series (lAutoRefScanMode, lAutoRefScanNo),      #
-# which become their own datasets, and their metabolite-cycled (and MEGA-edited) transients are    #
-# laid out as DIM_METCYCLE (and DIM_EDIT). Keys from the CSA header and protocol (VB to VE: echo   #
-# time alTE[0], the one the CSA header states) or the functional groups (XA), times in s;          #
-# OriginalFile the file names.                                                                     #
+# box is VOI (XA: of three localisation slabs). A single voxel sits at the CSA VoiPosition, sized  #
+# VoiPhaseFoV x VoiReadoutFoV x VoiThickness (XA: plane position and pixel measures); the frames   #
+# of an XA single voxel file (NumberOfFrames) are its transients, DIM_DYN. syngo VA files          #
+# (protocol MrProtocol) keep the voxel in the protocol's sVoI and the dwell time in RealDwellTime  #
+# (the protocol's is oversampled). The files of a series are ordered by series and instance number #
+# and stacked along DIM_DYN (files of several frames: their transients one after the other; VB to  #
+# VE grid files of different slice positions kept apart, numbered as the names repeat); the CMRR   #
+# svs_slaser(VOI)_dkd(2) and dkd_svs_(m)slaser_msspnav / moconav sequences keep reference          #
+# transients at the start and end of the series (lAutoRefScanMode, lAutoRefScanNo), which become   #
+# their own datasets, and their metabolite-cycled (and MEGA-edited) transients are laid out as     #
+# DIM_METCYCLE (and DIM_EDIT). Keys from the CSA header and protocol (VB to VE: echo time alTE[0], #
+# the one the CSA header states, and sequence file; the CSA image header's echo time and sequence  #
+# name without a protocol) or the functional groups (XA; the echo time shared, else the first      #
+# frame's), times in s; OriginalFile the file names.                                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensDicomMrs:
@@ -99,8 +101,12 @@ class SiemensDicomMrs:
                 str(ds.SeriesInstanceUID).replace(".", ""))
             instance = ds.get("InstanceNumber")
             reference, suffix = self.reference(ds, instance)
+            position = None  # VB to VE grids of one slice each: their slice position
+            if kind == "csi" and self.software(ds) == "vx" and \
+                    not self.VIENNA_CRT.search(str(ds.get("ProtocolName", ""))):
+                position = tuple(self.csa(ds)["ImagePositionPatient"])
             files.append((series, int(instance) if instance is not None else index, reference,
-                          suffix, spectrum, path, ds))
+                          suffix, spectrum, path, ds, position))
         if not files:
             raise ReaderError("no Siemens spectroscopy file in the series")
         first = files[0][6]
@@ -110,8 +116,8 @@ class SiemensDicomMrs:
         for series in sorted({f[0] for f in files}):
             for reference in sorted({f[2] for f in files}):
                 group = [f for f in files if f[0] == series and f[2] == reference]
-                if group:
-                    spectra.append(self._combine(group, name))
+                for position in dict.fromkeys(f[7] for f in group):  # stacked where they share it
+                    spectra.append(self._combine([f for f in group if f[7] == position], name))
         names = [s.name for s in spectra]
         if len(set(names)) < len(names):
             counts: dict[str, int] = {}
@@ -277,7 +283,7 @@ class SiemensDicomMrs:
             dwelltime = 1 / ds.SpectralWidth
             values = self._values_xa(ds)
             slabs = ds.get("VolumeLocalizationSequence")
-            if slabs:
+            if slabs is not None and len(slabs) == 3:  # one slab: a slice-selective grid
                 voi = [slabs[1].SlabThickness, slabs[2].SlabThickness, slabs[0].SlabThickness]
                 box = SiemensRdaReader.grid_affine(orientation, slabs[0].MidSlabPosition, voi, 1,
                                                    False)
@@ -356,6 +362,12 @@ class SiemensDicomMrs:
         mode = protocol.get(("sSpecPara", "lAutoRefScanMode"))
         if mode not in (2.0, 8.0):
             return 0, ""
+        if instance is None:  # the references below are told apart by instance number
+            note = (f"{name}: files without InstanceNumber, the reference transients not told "
+                    "apart from the scan's")
+            if "dkd" in name and note not in self.notes:
+                self.notes.append(note)
+            return 0, ""
         refs = int(protocol[("sSpecPara", "lAutoRefScanNo")])
         transients = int(protocol[("lAverages",)])
         if re.search(r"svs_slaser(voi)?_dkd2?$", name) and mode == 8.0:
@@ -384,19 +396,31 @@ class SiemensDicomMrs:
     # --- keys ------------------------------------------------------------------------------------
 
     def _values_vx(self, ds: pydicom.Dataset, csa: dict) -> dict:
-        echo = self.protocol(ds)[("alTE", "0")]
+        """Echo time alTE[0] and sequence file of the protocol; without a CSA series header the
+        CSA image header's echo time and sequence name."""
+        protocol = self.protocol(ds)
         values = {
             "SpectrometerFrequency": ([csa["ImagingFrequency"][0]], "csa_image/ImagingFrequency"),
             "ResonantNucleus": ([csa["ImagedNucleus"][0]], "csa_image/ImagedNucleus"),
-            "EchoTime": (float(echo * 1e-6), "MrPhoenixProtocol/alTE[0]"),
             "RepetitionTime": (float(csa["RepetitionTime"][0] / 1e3), "csa_image/RepetitionTime"),
             "ExcitationFlipAngle": (float(csa["FlipAngle"][0]), "csa_image/FlipAngle"),
             "TxCoil": (csa["TransmittingCoil"][0], "csa_image/TransmittingCoil"),
             "SequenceName": (csa["SequenceName"][0], "csa_image/SequenceName"),
-            "PulseSequenceFile": ({"Value": csa["SequenceName"][0],
-                                   "Description": "Sequence binary path."},
-                                  "csa_image/SequenceName"),
         }
+        if protocol is not None:
+            values["EchoTime"] = (float(protocol[("alTE", "0")] * 1e-6),
+                                  "MrPhoenixProtocol/alTE[0]")
+        elif csa.get("EchoTime"):
+            values["EchoTime"] = (float(csa["EchoTime"][0]) * 1e-3, "csa_image/EchoTime")
+        sequence_file = None if protocol is None else protocol.get(("tSequenceFileName",))
+        if sequence_file is not None:
+            values["PulseSequenceFile"] = ({"Value": str(sequence_file).strip('"'),
+                                            "Description": "Sequence binary path."},
+                                           "MrPhoenixProtocol/tSequenceFileName")
+        else:
+            values["PulseSequenceFile"] = ({"Value": csa["SequenceName"][0],
+                                            "Description": "Sequence binary path."},
+                                           "csa_image/SequenceName")
         if csa.get("InversionTime") and float(csa["InversionTime"][0]):  # 0: no inversion
             values["InversionTime"] = (float(csa["InversionTime"][0]) * 1e-3,
                                        "csa_image/InversionTime")
@@ -414,17 +438,23 @@ class SiemensDicomMrs:
             "SpectrometerFrequency": ([float(ds.TransmitterFrequency)],
                                       "dicom/TransmitterFrequency"),
             "ResonantNucleus": ([str(ds.ResonantNucleus)], "dicom/ResonantNucleus"),
-            "EchoTime": (float(shared.MREchoSequence[0].EffectiveEchoTime * 1e-3),
-                         f"{group}/MREchoSequence/0/EffectiveEchoTime"),
             "RepetitionTime": (float(timing.RepetitionTime) / 1e3,
                                f"{group}/MRTimingAndRelatedParametersSequence/0/RepetitionTime"),
             "ExcitationFlipAngle": (float(timing.FlipAngle),
                                     f"{group}/MRTimingAndRelatedParametersSequence/0/FlipAngle"),
-            "TxCoil": (str(shared.MRTransmitCoilSequence[0].TransmitCoilName),
-                       f"{group}/MRTransmitCoilSequence/0/TransmitCoilName"),
-            "RxCoil": (str(shared.MRReceiveCoilSequence[0].ReceiveCoilName),
-                       f"{group}/MRReceiveCoilSequence/0/ReceiveCoilName"),
         }
+        frame = ("dicom/PerFrameFunctionalGroupsSequence/0", ds.PerFrameFunctionalGroupsSequence[0])
+        for path, groups in ((group, shared), frame):  # the shared echo, else the first frame's
+            if "MREchoSequence" in groups:
+                values["EchoTime"] = (float(groups.MREchoSequence[0].EffectiveEchoTime * 1e-3),
+                                      f"{path}/MREchoSequence/0/EffectiveEchoTime")
+                break
+        if "MRTransmitCoilSequence" in shared:
+            values["TxCoil"] = (str(shared.MRTransmitCoilSequence[0].TransmitCoilName),
+                                f"{group}/MRTransmitCoilSequence/0/TransmitCoilName")
+        if "MRReceiveCoilSequence" in shared:
+            values["RxCoil"] = (str(shared.MRReceiveCoilSequence[0].ReceiveCoilName),
+                                f"{group}/MRReceiveCoilSequence/0/ReceiveCoilName")
         if "PulseSequenceName" in ds:
             values["SequenceName"] = (str(ds.PulseSequenceName), "dicom/PulseSequenceName")
         return values | self._dicom_values(ds, patient_id=True)

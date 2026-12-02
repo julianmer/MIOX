@@ -230,7 +230,7 @@ def test_xa_reference_of_one_or_several_coils(coils):
 #**************************************************************************************************#
 #                                               keys                                               #
 #**************************************************************************************************#
-@pytest.mark.parametrize("sex, expected", [(1.0, "M"), (2.0, "F"), (3.0, "O"), (0.0, None),
+@pytest.mark.parametrize("sex, expected", [(1.0, "F"), (2.0, "M"), (3.0, "O"), (0.0, None),
                                            ("", None), (None, None)])
 def test_xa_unknown_sex_leaves_the_key_out(sex, expected):
     meas = {} if sex is None else {"PatientSex": sex}

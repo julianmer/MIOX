@@ -609,8 +609,10 @@ def test_private_rda_equals_spec2nii(private_roots):
 #                                                                                                  #
 # Against spec2nii's process_twix (oversampling kept, no dimension overrides), every stream of     #
 # every spectroscopy twix file. Differences named: DeviceSerialNumber and PatientDoB without the   #
-# '.0' of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s        #
-# (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), XA product reference scans not water #
+# '.0' of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s, none  #
+# where it is 0 (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), Meas PatientSex 1 as F #
+# and 2 as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product        #
+# reference scans not water                                                                        #
 # suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed); the order of the      #
 # datasets: MIOX gives the scan first and what is stored with it after, spec2nii a reference       #
 # first; they are compared by name. Grids hold data where spec2nii's are empty (zeros, _empty):    #
@@ -687,7 +689,8 @@ def _compare_twix(path: Path) -> None:
     assert "_ref" not in got[0].name.removeprefix(path.stem)
     assert {d.name for d in got if not d.name.endswith("_phasecor")} <= set(expected)
     assert set(expected) <= {d.name for d in got}
-    alti = _twix_measurement(path)["hdr"]["MeasYaps"].get(("alTI", "0"))
+    header = _twix_measurement(path)["hdr"]
+    alti, sex = header["MeasYaps"].get(("alTI", "0")), header["Meas"].get("PatientSex")
     for d in got:
         if d.name not in expected:
             continue
@@ -715,11 +718,13 @@ def _compare_twix(path: Path) -> None:
                 reference = reference.strip('"')
             elif key == "WaterSuppressed" and name.endswith("_ref"):
                 reference = False  # XA product reference scans: unsuppressed water
+            elif key == "PatientSex" and isinstance(reference, str):  # spec2nii: 1 M, 2 F
+                reference = {"M": "F", "F": "M"}.get(reference, "O" if sex == 3.0 else None)
             if isinstance(reference, float):
                 assert value == pytest.approx(reference, abs=1e-12), key
             else:
                 assert value == reference, key
-        inversion = alti * 1e-6 if isinstance(alti, (int, float)) else None
+        inversion = alti * 1e-6 if isinstance(alti, (int, float)) and alti > 0 else None
         assert d.meta.get("InversionTime") == inversion
 
 
@@ -767,7 +772,9 @@ def test_xa_reference_scans_are_unsuppressed(public_data):
 # test_dicom_bruker_items checks a made one);                                                      #
 # the CSA inversion time in s (spec2nii: ms), left out where the header states 0 (no inversion;    #
 # spec2nii writes the 0); the echo time the CSA header states, alTE[0]                             #
-# (spec2nii adds up every alTE entry, stale ones too); the references of svs_slaser_dkd2 (scan     #
+# (spec2nii adds up every alTE entry, stale ones too); PulseSequenceFile the protocol's            #
+# tSequenceFileName, as the twix files state it (spec2nii: the CSA SequenceName); the references   #
+# of svs_slaser_dkd2 (scan                                                                         #
 # mode 2) by instance numbers counted from 1 (spec2nii counts them from 0 and moves one transient: #
 # only the transients as a whole are compared, test_agreement checks the split against the twix    #
 # files). Files spec2nii cannot convert (syngo VA, an orientation of fewer than six values) are    #
@@ -850,6 +857,11 @@ def _compare_vendor_dicom(paths: list[Path], tmp_path: Path) -> None:
             if key == "EchoTime" and not uih and value != pytest.approx(reference, abs=1e-12):
                 csa = SiemensDicomMrs.csa(pydicom.dcmread(paths[0]))  # spec2nii: sum of alTE
                 reference = float(csa["EchoTime"][0]) * 1e-3
+            if key == "PulseSequenceFile" and not uih and isinstance(reference, dict):
+                protocol = SiemensDicomMrs().protocol(pydicom.dcmread(paths[0]))
+                if protocol is not None:  # spec2nii: the CSA SequenceName
+                    file = str(protocol[("tSequenceFileName",)]).strip('"')
+                    reference = dict(reference, Value=file)
             if isinstance(reference, float):
                 assert value == pytest.approx(reference, abs=1e-12), key
             elif key == "VOI" and reference is not None:
