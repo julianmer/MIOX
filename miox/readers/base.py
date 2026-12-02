@@ -27,6 +27,7 @@ from importlib.metadata import version
 from typing import Any
 
 import numpy as np
+from mrs_tools.constants import GYRO_MAG_RATIO
 from nifti_mrs.create_nmrs import gen_nifti_mrs_hdr_ext
 from nifti_mrs.hdr_ext import Hdr_Ext
 from nifti_mrs.nifti_mrs import NIFTI_MRS
@@ -154,6 +155,12 @@ class Reader:
         for key, (value, field) in values.items():
             d.meta.set(key, value, f"{source}: {field}" if field else source, field)
         self.correct(d)
+        stated = not {"SpectrometerFrequency", "ResonantNucleus"} & set(d.missing)
+        if "FieldStrength" not in d.meta and stated and d.nucleus in GYRO_MAG_RATIO:
+            field = d.spectrometer_frequency / GYRO_MAG_RATIO[d.nucleus]
+            d.meta.set(
+                "FieldStrength", field, "derived: SpectrometerFrequency / gyromagnetic ratio"
+            )
         return d
 
     @staticmethod
@@ -181,6 +188,7 @@ class Reader:
             described = {k: v for k, v in (("info", info), ("header", header)) if v is not None}
             if described:
                 dim_info[index + 5] = described
+        affine = np.array(affine, copy=True)  # the dataset's own: NO_GEOMETRY is shared
         return kind(data, dwelltime, affine, meta, provenance, tuple(dim_tags), dim_info, name)
 
     def basis_set(
@@ -198,6 +206,9 @@ class Reader:
     ) -> BasisSet:
         """BasisSet from ``fids`` (points, metabolites, ...), one column per name in
         ``metabolites``; ``dim_tags`` names the dimensions after the metabolites."""
+        columns = fids.shape[1] if fids.ndim > 1 else 1
+        if len(metabolites) != columns:
+            raise ReaderError(f"{sniff.path.name}: {len(metabolites)} names for {columns} FIDs")
         data = fids.reshape(1, 1, 1, *fids.shape)
         d = self.dataset(
             sniff,
@@ -290,7 +301,7 @@ class Reader:
                 continue
             value = fields[field]
             if kind is list:
-                value = [str(v) for v in value]
+                value = [str(v) for v in ([value] if isinstance(value, str) else value)]
             elif kind is str and isinstance(value, list):  # DICOM multi-value
                 value = "\\".join(str(v) for v in value)
             elif kind is str:
@@ -298,7 +309,7 @@ class Reader:
             else:
                 try:  # a decimal comma where the scanner's locale writes one
                     value = kind(float(str(value).replace(",", ".")))
-                except ValueError:
+                except (ValueError, OverflowError):  # no number, or an infinite one as int
                     continue
             d.meta.set(key, value, f"vendor header: {field}", field)
 

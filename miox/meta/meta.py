@@ -38,8 +38,9 @@ class Meta(dict):
         self.vendor: dict = vendor if vendor is not None else {}
 
     def set(self, key: str, value: Any, source: str, field: str | None = None) -> None:
-        """Store ``value`` under ``key`` and record where it came from. An empty text states
-        nothing: the key is left out (and dropped where it was set before)."""
+        """Store ``value`` under ``key`` and record where it came from (a value set again
+        without a field has none). An empty text states nothing: the key is left out (and
+        dropped where it was set before)."""
         if isinstance(value, str) and not value.strip():
             for store in (self, self.source, self.fields):
                 store.pop(key, None)
@@ -48,6 +49,8 @@ class Meta(dict):
         self.source[key] = source
         if field is not None:
             self.fields[key] = field
+        else:
+            self.fields.pop(key, None)
 
     def vendor_fields(self) -> dict[str, Any]:
         """Every leaf of the vendor header by its path, the parts joined with ``/``."""

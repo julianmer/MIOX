@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import bz2
 import dataclasses
+import glob
 import gzip
 import json
 import lzma
@@ -271,7 +272,7 @@ class Sniff:
     confidence: float = 0.0
     evidence: tuple[str, ...] = ()
     companions: tuple[Path, ...] = ()
-    detail: dict = field(default_factory=dict)
+    detail: dict = field(default_factory=dict, hash=False)
 
     def __str__(self) -> str:
         vendor = f" {self.vendor}" if self.vendor else ""
@@ -328,6 +329,7 @@ class Sniffer:
     SPAR_KEYS = (b"examination_name", b"scan_id", b"synthesizer_frequency", b"samples")
     SIN_LINE = re.compile(rb"^\s*\d+\s+\d+\s+\d+\s*:\s*[a-z_]+\s*:", re.M)  # Philips .sin parameter
     TWIX_VB_BUFFERS = (b"Config", b"Dicom", b"Meas", b"MeasYaps", b"Phoenix", b"Spice")
+    TWIX_VD_HEADER = 10240  # VD/VE/XA multi-measurement header: no measurement starts before it
     PFILE_REVISIONS = (7, 8, 9, 10, 11, 12, 14, 15, 16, 20, 24, 26, 27, 28, 30)
     PFILE_NAME = re.compile(r"^P\d{5}\.7$", re.I)
     PFILE_MIN_SIZE = 39984  # header bytes of revision 7, the smallest P-file header
@@ -346,12 +348,18 @@ class Sniffer:
         "scan_name": "ACQ_scan_name",
         "method": "ACQ_method",
     }
-    TEXT_MARKERS = (  # (markers, format, kind, evidence); first match wins, upper-case markers
-        ((b"$BASIS", b"&BASIS"), Format.LCMODEL_BASIS, Kind.BASIS_SET, "LCModel $BASIS namelist"),
-        ((b"$LCMODL", b"&LCMODL"), Format.LCMODEL_CONTROL, Kind.PROTOCOL, "LCModel $LCMODL"),
-        ((b"$NMALL", b"$NMEACH"), Format.LCMODEL_CONTROL, Kind.PROTOCOL, "MakeBasis $NMALL"),
-        ((b"$NMID", b"$SEQPAR"), Format.LCMODEL_RAW, Kind.SPECTROSCOPY, "LCModel $NMID/$SEQPAR"),
-        ((b";SIMULATION SPECTRAL RESULTS",), Format.GAVA_PRIOR, Kind.BASIS_SET, "GAVA prior"),
+    TEXT_MARKERS = (  # (pattern, format, kind, evidence) on the upper-cased text; first match
+        # wins; an LCModel namelist name starts its line
+        (re.compile(rb"^\s*[$&]BASIS", re.M), Format.LCMODEL_BASIS, Kind.BASIS_SET,
+         "LCModel $BASIS namelist"),
+        (re.compile(rb"^\s*[$&]LCMODL", re.M), Format.LCMODEL_CONTROL, Kind.PROTOCOL,
+         "LCModel $LCMODL"),
+        (re.compile(rb"^\s*\$(NMALL|NMEACH)", re.M), Format.LCMODEL_CONTROL, Kind.PROTOCOL,
+         "MakeBasis $NMALL"),
+        (re.compile(rb"^\s*\$(NMID|SEQPAR)", re.M), Format.LCMODEL_RAW, Kind.SPECTROSCOPY,
+         "LCModel $NMID/$SEQPAR"),
+        (re.compile(rb";SIMULATION SPECTRAL RESULTS"), Format.GAVA_PRIOR, Kind.BASIS_SET,
+         "GAVA prior"),
     )
     PYAMARES = re.compile(rb"^Index,[^\r\n]*\r?\nInitial Values,", re.M)  # prior table rows
     SPANT_CLASSES = ((b"fit_result", Kind.FIT_RESULT), (b"mrs_data", Kind.SPECTROSCOPY),
@@ -478,12 +486,20 @@ class Sniffer:
         """Identify the format of ``path`` (a file or a directory)."""
         path = Path(path)
         if path.is_dir():
-            return self.directory(path)
+            try:
+                return self.directory(path)
+            except Exception as e:  # noqa: BLE001  an unreadable or damaged file in the folder
+                return Sniff(path, Format.UNKNOWN, evidence=(f"{type(e).__name__}: {e}",))
         if not path.is_file():
             raise FileNotFoundError(path)
         if store := self._zarr_store(path):
             return Sniff(path, Format.UNKNOWN, evidence=(f"inside the zarr store {store.name}",))
-        head = self._head(path)
+        try:
+            head = self._head(path)
+        except OSError as e:
+            return Sniff(path, Format.UNKNOWN, evidence=(f"{type(e).__name__}: {e}",))
+        if not head:
+            return Sniff(path, Format.UNKNOWN, evidence=("empty file",))
         failed = []
         for rule in self.zip_rules if head.startswith(self.ZIP_MAGIC) else self.rules:
             try:
@@ -497,11 +513,30 @@ class Sniffer:
 
     def _zarr_store(self, path: Path) -> Path | None:
         """The zarr array or group folder ``path`` lies in: its files are chunks and metadata of
-        the store, not files of their own."""
-        for folder in path.parents[:self.ZARR_DEPTH]:
-            if any((folder / marker).is_file() for marker in self.ZARR_MARKERS):
-                return folder
+        the store, not files of their own. The nearest folder with zarr metadata holds ``path``
+        when it is the file's own folder or when its metadata names ``path`` as a nested chunk."""
+        for depth, folder in enumerate(path.parents[:self.ZARR_DEPTH]):
+            markers = [folder / m for m in self.ZARR_MARKERS if (folder / m).is_file()]
+            if markers:
+                relative = path.relative_to(folder)
+                inside = depth == 0 or any(self._zarr_chunk(m, relative) for m in markers)
+                return folder if inside else None
         return None
+
+    @staticmethod
+    def _zarr_chunk(marker: Path, relative: Path) -> bool:
+        """Whether ``marker`` is the JSON metadata of a zarr array and ``relative`` one of its
+        nested chunk keys: an index per dimension, after a "c" folder in zarr 3."""
+        try:
+            metadata = json.loads(marker.read_text())
+        except (OSError, ValueError):
+            return False
+        if not isinstance(metadata, dict) or "zarr_format" not in metadata:
+            return False
+        parts = relative.parts[1:] if relative.parts[:1] == ("c",) else relative.parts
+        shape = metadata.get("shape")
+        return isinstance(shape, list) and len(parts) == len(shape) and all(
+            p.isdigit() for p in parts)
 
     def directory(self, path: Path) -> Sniff:
         """A NIfTI-Zarr store, a TRX tractogram folder, a Bruker scan, a Varian .fid folder, a
@@ -514,7 +549,8 @@ class Sniffer:
         if "header.json" in names and self._trx(path):
             return Sniff(path, Format.TRX, Kind.TRACTOGRAM, confidence=0.9,
                          evidence=("folder with header.json, positions and offsets",))
-        if names & set(self.BRUKER_PARAM_FILES):
+        if any(self._head(path / name).startswith(b"##TITLE") for name in
+               sorted(names & set(self.BRUKER_PARAM_FILES)) if (path / name).is_file()):
             return self._bruker_scan(path, path, "directory with Bruker parameter files")
         if "acqus" in names:
             return self._topspin(path, Format.TOPSPIN, "directory with acqus")
@@ -612,11 +648,15 @@ class Sniffer:
 
     def nifti(self, path: Path, head: bytes) -> Sniff | None:
         gzipped = head[:2] == b"\x1f\x8b"
+        bzipped = head[:3] == b"BZh" and path.name.lower().endswith(".nii.bz2")
         if gzipped:
             try:
                 head = zlib.decompressobj(31).decompress(head, 1024)
             except zlib.error:
                 return None
+        elif bzipped:  # a bzip2 block decompresses whole: read through the file
+            with bz2.open(path, "rb") as fh:
+                head = fh.read(1024)
         if len(head) < 348:
             return None
         if head[344:348] in (b"n+1\0", b"ni1\0"):
@@ -625,11 +665,12 @@ class Sniffer:
             version, header_class = 2, nib.Nifti2Header
         else:
             return None
-        with (gzip.open if gzipped else open)(path, "rb") as fh:
+        with (gzip.open if gzipped else bz2.open if bzipped else open)(path, "rb") as fh:
             header = header_class.from_fileobj(fh, check=False)
         detail = {"nifti_version": version, "shape": tuple(int(n) for n in header.get_data_shape())}
         extension = next((e for e in header.extensions if e.get_code() == 44), None)
-        stem = path.name.removesuffix(".gz").removesuffix(".nii").removesuffix(".hdr")
+        stem = path.name.removesuffix(".gz").removesuffix(".bz2").removesuffix(".nii")
+        stem = stem.removesuffix(".hdr")
         sidecars = [path.with_name(stem + s) for s in self.NIFTI_SIDECARS]
         sidecars = tuple(s for s in sidecars if s.is_file())
         if extension is None:
@@ -812,14 +853,14 @@ class Sniffer:
         return None
 
     def twix(self, path: Path, head: bytes) -> Sniff | None:
-        if len(head) < 16:
+        if len(head) < 32:
             return None
         size = path.stat().st_size
         first, second = struct.unpack_from("<II", head, 0)
         if first == 0 and 1 <= second <= 64:
             # VD/VE/XA: 0, n_measurements, then per measurement (MeasID, FileID, offset, length)
             offset, length = struct.unpack_from("<QQ", head, 16)
-            if offset < size and 0 < length <= size:
+            if self.TWIX_VD_HEADER <= offset < size and 0 < length <= size:
                 return Sniff(
                     path,
                     Format.SIEMENS_TWIX,
@@ -1487,7 +1528,7 @@ class Sniffer:
             reports = tuple(m for m in sorted(path.parent.glob("*.mdt"))
                             if any(path.stem in found for found in self.MINISPEC_TITLE.findall(
                                 m.read_text(encoding="latin-1", errors="replace"))))
-            contin = tuple(sorted(path.parent.glob(f"{path.stem}_CONTIN_*.txt")))
+            contin = tuple(sorted(path.parent.glob(f"{glob.escape(path.stem)}_CONTIN_*.txt")))
             return Sniff(path, Format.MINISPEC_DPS, Kind.RELAXOMETRY, vendor="bruker",
                          confidence=1.0, evidence=(".dps rows of index, ms, %",),
                          companions=reports + contin)
@@ -1598,8 +1639,8 @@ class Sniffer:
             evidence = ("LCModel PostScript",)
             return Sniff(path, Format.LCMODEL_PS, Kind.FIT_RESULT, confidence=1.0,
                          evidence=evidence)
-        for markers, fmt, kind, evidence in self.TEXT_MARKERS:
-            if any(m in upper for m in markers):
+        for marker, fmt, kind, evidence in self.TEXT_MARKERS:
+            if marker.search(upper):
                 companions = self._text_companions(path, fmt)
                 return Sniff(
                     path, fmt, kind, confidence=1.0, evidence=(evidence,), companions=companions
@@ -1656,7 +1697,8 @@ class Sniffer:
         return Sniff(path, Format.VESPA_VIFF, kind, confidence=1.0, evidence=("<vespa_export>",))
 
     def _basis_folder(self, path: Path, files: list[Path]) -> Sniff | None:
-        """Several files of one spectroscopy format, most named after metabolites."""
+        """Several files of one spectroscopy format, most named after metabolites. The first
+        files decide; every file of their format belongs to the set."""
         members = {}
         for child in files[: self.DIR_PROBE_LIMIT]:
             fmt = self.sniff(child).format
@@ -1668,6 +1710,8 @@ class Sniffer:
         named = sum(self.is_metabolite(p.name.split(".")[0]) for p in paths)
         if len(paths) < 2 or named <= len(paths) / 2:
             return None
+        paths += [c for c in files[self.DIR_PROBE_LIMIT :] if self.sniff(c).format == fmt]
+        named = sum(self.is_metabolite(p.name.split(".")[0]) for p in paths)
         evidence = (f"{len(paths)} {fmt} files, {named} named after metabolites",)
         detail = {"member_format": str(fmt)}
         return Sniff(
@@ -1692,8 +1736,8 @@ class Sniffer:
     def _text_companions(self, path: Path, fmt: Format) -> tuple[Path, ...]:
         for suffix, header, companion_fmt in self.COMPANIONS:
             if companion_fmt == fmt and path.suffix.lower() == header:
-                data = self._sibling(path, suffix)
-                return (data,) if data else ()
+                if data := self._sibling(path, suffix):
+                    return (data,)
         return ()
 
     def image_files(self, path: Path, head: bytes) -> Sniff | None:
@@ -1790,7 +1834,8 @@ class Sniffer:
                          companions=(table,) if table.is_file() else (),
                          detail={"variables": variables})
         for pattern, fmt, kind in self.MATLAB_VARIABLES:
-            names = [name for name in variables if pattern.match(name)]
+            names = [name for name, cls in variables.items() if pattern.match(name)
+                     and (fmt != Format.FIDA_MAT or cls == "struct")]  # FID-A saves structs
             if names:
                 return Sniff(
                     path,
@@ -1902,8 +1947,11 @@ class Sniffer:
 
     def dicom_no_preamble(self, path: Path, head: bytes) -> Sniff | None:
         """Last resort: some exports drop the 128-byte preamble, and ACR-NEMA files (before
-        DICOM 3.0) never had one; let pydicom try."""
+        DICOM 3.0) never had one; let pydicom try when the first tag is of the file meta or the
+        identifying group (0002 or 0008, in either byte order)."""
         if path.suffix.lower() not in (".dcm", ".ima", ".acr", ""):
+            return None
+        if head[:2] not in (b"\x02\x00", b"\x08\x00", b"\x00\x02", b"\x00\x08"):
             return None
         try:
             with warnings.catch_warnings():
@@ -1947,9 +1995,13 @@ class Sniffer:
 
     @staticmethod
     def _is_dicom_file(path: Path) -> bool:
-        """DICM magic after the preamble, in a plain or gzipped file."""
-        with open_dicom(path) as fh:
-            return fh.read(132)[128:] == b"DICM"
+        """DICM magic after the preamble, in a plain or gzipped file (not in one that cannot be
+        read)."""
+        try:
+            with open_dicom(path) as fh:
+                return fh.read(132)[128:] == b"DICM"
+        except (OSError, EOFError, zlib.error):
+            return False
 
     @staticmethod
     def _sibling(path: Path, suffix: str) -> Path | None:

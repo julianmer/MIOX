@@ -22,6 +22,7 @@ import importlib
 import shutil
 import tempfile
 import zipfile
+import zlib
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -333,7 +334,8 @@ class Loader:
                         raise ReaderError(f"{sniff.path}: member {member!r} lies outside the "
                                           "archive")
                 archive.extractall(folder)
-        except zipfile.BadZipFile as e:
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError,
+                OSError) as e:  # damaged, encrypted, of a compression method zipfile lacks
             raise ReaderError(f"{sniff.path}: not a readable zip archive ({e})") from e
         failed: list[str] = []
         datasets = self._entries(folder, folder, failed)
@@ -353,7 +355,11 @@ class Loader:
         """The datasets of ``path`` if its format is known, else of the entries of a folder; a
         file already read with another entry of the folder (the second of a pair) is not read
         again."""
-        sniff = self.sniffer.sniff(path)
+        try:
+            sniff = self.sniffer.sniff(path)
+        except OSError as e:  # a member that is no file or folder (a broken link)
+            failed.append(f"{path.relative_to(folder)} not read: {type(e).__name__}: {e}")
+            return []
         if sniff.format != Format.UNKNOWN:
             if sniff.format not in self.readers and sniff.format != Format.ZIP_ARCHIVE:
                 return []

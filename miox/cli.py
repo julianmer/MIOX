@@ -8,8 +8,9 @@
 #                                                                                                  #
 # Purpose: Console entry point for the ``miox`` command: ``info`` (what a file holds: data         #
 #          shape, standard keys and their sources), ``sniff`` (format of files or directories),    #
-#          ``audit`` (metadata coverage table of a file) and ``view`` (a quick look at what a      #
-#          file holds, in a window or saved to a file).                                            #
+#          ``audit`` (metadata coverage table of a file), ``view`` (a quick look at what a file    #
+#          holds, in a window or saved to a file) and ``preview`` (one picture of a spectroscopy   #
+#          file, or the Quick Look page of a file of any kind).                                    #
 #                                                                                                  #
 ####################################################################################################
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -101,6 +103,17 @@ class CLI:
             print(f"miox: no such file or folder: {e}", file=sys.stderr)
             return 1
 
+    @staticmethod
+    def _failed(command: str, path: Path, e: Exception) -> None:
+        """Why ``path`` could not be read, on standard error."""
+        if isinstance(e, FileNotFoundError):
+            text = f"no such file or folder: {path}"
+        elif isinstance(e, ReaderError):
+            text = str(e)
+        else:
+            text = f"{path}: {type(e).__name__}: {e}"
+        print(f"miox {command}: {text}", file=sys.stderr)
+
     def info(self, args: argparse.Namespace) -> int:
         """Summary of every dataset in every path; status 1 if any path cannot be read."""
         loader = Loader()
@@ -108,13 +121,25 @@ class CLI:
         for path in args.paths:
             try:
                 datasets = loader.load(path)
-            except ReaderError as e:
-                print(f"miox info: {e}", file=sys.stderr)
+            except (ReaderError, OSError) as e:
+                self._failed("info", path, e)
                 status = 1
                 continue
             for d in datasets:
-                print(json.dumps(d.to_dict(), default=str) if args.json else self._describe(d))
+                print(json.dumps(self._finite(d.to_dict()), default=str) if args.json
+                      else self._describe(d))
         return status
+
+    @classmethod
+    def _finite(cls, value):
+        """The summary with every float that is not finite as None (JSON has no NaN)."""
+        if isinstance(value, dict):
+            return {k: cls._finite(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [cls._finite(v) for v in value]
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        return value
 
     def _describe(self, d) -> str:
         lines = [f"{d.provenance.paths[0]}: {d.provenance.format} ({d.provenance.reader})"]
@@ -164,7 +189,8 @@ class CLI:
         elif isinstance(d, PulseSequence):
             events = ", ".join(f"{len(t)} {n}" for n, t in d.events.items())
             duration = f", {d.duration:.4g} s" if d.duration is not None else ""
-            lines.append(f"  {d.name}: Pulseq {d.version}, {d.n_blocks} blocks{duration}; {events}")
+            pulseq = f"Pulseq {d.version}, " if d.provenance.format == Format.PULSEQ else ""
+            lines.append(f"  {d.name}: {pulseq}{d.n_blocks} blocks{duration}; {events}")
         elif isinstance(d, FitResult):
             voxel = f", voxel {d.voxel}" if d.voxel else ""
             curves = f", curves: {', '.join(d.curves)}" if d.curves else ""
@@ -185,11 +211,16 @@ class CLI:
         return "\n".join(lines)
 
     def sniff(self, args: argparse.Namespace) -> int:
-        """One line (or JSON object) per path; status 1 if any path is unknown."""
+        """One line (or JSON object) per path; status 1 if any path is unknown or missing."""
         sniffer = Sniffer()
         status = 0
         for path in args.paths:
-            result = sniffer.sniff(path)
+            try:
+                result = sniffer.sniff(path)
+            except OSError as e:
+                self._failed("sniff", path, e)
+                status = 1
+                continue
             if result.format == Format.UNKNOWN:
                 status = 1
             print(json.dumps(result.to_dict()) if args.json else result)
@@ -199,8 +230,8 @@ class CLI:
         """Coverage table as Markdown; status 2 if the file cannot be read."""
         try:
             print(Auditor().audit(args.path).to_markdown(), end="")
-        except ReaderError as e:
-            print(f"miox audit: {e}", file=sys.stderr)
+        except (ReaderError, OSError) as e:
+            self._failed("audit", args.path, e)
             return 2
         return 0
 
@@ -213,8 +244,8 @@ class CLI:
         for path in args.paths:
             try:
                 loaded = loader.load(path)
-            except ReaderError as e:
-                print(f"miox view: {e}", file=sys.stderr)
+            except (ReaderError, OSError) as e:
+                self._failed("view", path, e)
                 status = 1
                 continue
             for d in loaded:

@@ -68,6 +68,7 @@ class MRSData:
     DIM_KEY = re.compile(r"^dim_([5-7])(?:_(info|header))?$")  # dimension keys of the header
     REQUIRED = ("SpectrometerFrequency", "ResonantNucleus", "DwellTime")  # NIfTI-MRS needs these
     LIST_KEYS = ("SpectrometerFrequency", "ResonantNucleus")  # one value per nucleus
+    POSITIVE = ("SpectrometerFrequency", "DwellTime", "SpectralWidth", "FieldStrength")
 
     def __init__(
         self,
@@ -134,8 +135,12 @@ class MRSData:
 
     @property
     def dims(self) -> tuple[str, ...]:
-        """Names of the data dimensions: x, y, z, t, then the tags of dimensions 5 to 7."""
-        return ("x", "y", "z", "t") + tuple(str(t) for t in self.dim_tags[: self.data.ndim - 4])
+        """Names of the data dimensions: x, y, z, t, then the tags of dimensions 5 to 7 (dim_5,
+        ... where a dimension has none)."""
+        names = ("x", "y", "z", "t") + tuple(self.dim_tags)
+        names += (None,) * (self.data.ndim - len(names))
+        return tuple(f"dim_{n + 1}" if name is None else str(name)
+                     for n, name in enumerate(names[: self.data.ndim]))
 
     @property
     def spectrometer_frequency(self) -> float | None:
@@ -164,8 +169,15 @@ class MRSData:
 
     @property
     def missing(self) -> tuple[str, ...]:
-        """The required keys (frequency, nucleus, dwell time) the file did not state."""
-        return tuple(key for key in self.REQUIRED if key not in self.meta)
+        """The required keys (frequency, nucleus, dwell time) the file did not state, or stated
+        as NaN."""
+        missing = []
+        for key in self.REQUIRED:
+            value = self.meta.get(key)
+            value = value[0] if isinstance(value, list) and value else value
+            if value is None or value == [] or isinstance(value, float) and np.isnan(value):
+                missing.append(key)
+        return tuple(missing)
 
     def supply(self, values: dict[str, Any], source: str = "given") -> None:
         """Fill the standard keys in ``values`` that are not stated; stated values stay.
@@ -175,14 +187,16 @@ class MRSData:
         MHz is taken as Hz. The dwell time may come as DwellTime or SpectralWidth; the other
         one and FieldStrength are derived, and the two must not contradict each other.
         """
-        given = {key: self._given(key, value) for key, value in values.items()}
+        keys = KeyTable()
+        given = {key: self._given(key, value, keys) for key, value in values.items()}
         self._reciprocal(given)
+        missing = self.missing
         for key, (value, note) in given.items():
-            if key not in self.meta:
+            if key not in self.meta or key in missing:
                 self.meta.set(key, value, f"{source}: {note}" if note else source)
-        if self.dwelltime is None and "DwellTime" not in self.meta and "SpectralWidth" in self.meta:
-            dwelltime = 1 / float(self.meta["SpectralWidth"])
-            self.meta.set("DwellTime", dwelltime, "derived: 1 / SpectralWidth")
+        width = float(self.meta.get("SpectralWidth", 0))  # 0 or less states none
+        if self.dwelltime is None and "DwellTime" not in self.meta and width > 0:
+            self.meta.set("DwellTime", 1 / width, "derived: 1 / SpectralWidth")
         if self.dwelltime is None and "DwellTime" in self.meta:
             self.dwelltime = float(self.meta["DwellTime"])
             if "SpectralWidth" not in self.meta:
@@ -194,17 +208,28 @@ class MRSData:
                 "FieldStrength", field, "derived: SpectrometerFrequency / gyromagnetic ratio"
             )
 
-    def _given(self, key: str, value: Any) -> tuple[Any, str | None]:
+    def _given(self, key: str, value: Any, keys: KeyTable) -> tuple[Any, str | None]:
         """A value the caller gives for ``key`` as the key table types it, and a note where it
-        was changed; ValueError for a key the table does not hold or a value of another kind."""
+        was changed; ValueError for a key the table does not hold, a value of another kind, an
+        empty list of one value per nucleus, a number that is not finite, a time below zero or a
+        frequency, dwell time, spectral width or field strength that is not positive."""
         from miox.readers.base import Reader  # here: the readers import this module
 
-        definition = KeyTable().get(key)
+        definition = keys.get(key)
         if definition is None:
             raise ValueError(f"{key} is not a standard key (see miox.meta.KeyTable)")
         if key in self.LIST_KEYS and not isinstance(value, (list, tuple)):
             value = [value]
+        if key in self.LIST_KEYS and not value:
+            raise ValueError(f"{key}: one value per nucleus is needed, not {value!r}")
         value = self._typed(key, value, definition.type)
+        for number in value if isinstance(value, list) else [value]:
+            if not isinstance(number, float):
+                continue
+            if not np.isfinite(number):
+                raise ValueError(f"{key}: a finite number is needed, not {number!r}")
+            if number <= 0 and key in self.POSITIVE or number < 0 and definition.unit == "s":
+                raise ValueError(f"{key}: {number!r} is out of range")
         if key == "SpectrometerFrequency" and any(f > Reader.MAX_MHZ for f in value):
             return [f / 1e6 for f in value], f"{value} is in Hz; divided by 1e6"
         return value, None
@@ -444,7 +469,7 @@ class MRImage:
         dims: tuple[str, ...] = (),
     ):
         self.data = data
-        self.affine = affine
+        self.affine = np.array(affine, dtype=float)  # its own: readers pass shared defaults
         self.meta = meta
         self.provenance = provenance
         self.name = name
@@ -1124,6 +1149,7 @@ class Phantom:
             "grid": None if self.grid is None else {
                 k: v for k, v in self.grid.items() if k != "indices"},
             "meta": dict(self.meta),
+            "source": dict(self.meta.source),
             "notes": list(self.provenance.notes),
             "versions": self.provenance.versions,
         }
@@ -1194,6 +1220,7 @@ class Tractogram:
             "streamline_data": list(self.streamline_data),
             "reference": self.reference,
             "meta": dict(self.meta),
+            "source": dict(self.meta.source),
             "notes": list(self.provenance.notes),
             "versions": self.provenance.versions,
         }
@@ -1256,6 +1283,7 @@ class Surface:
             "vertex_data": list(self.vertex_data),
             "labels": list(self.labels),
             "meta": dict(self.meta),
+            "source": dict(self.meta.source),
             "notes": list(self.provenance.notes),
             "versions": self.provenance.versions,
         }

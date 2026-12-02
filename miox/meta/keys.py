@@ -41,7 +41,7 @@ class Key:
     """Python types accepted, as in ``nifti_mrs.definitions`` (``(list, float)`` for arrays)."""
     doc: str
     origin: str
-    """``nifti-mrs:required``, ``nifti-mrs:standard`` or ``miox``."""
+    """``nifti-mrs:required``, ``nifti-mrs:standard``, ``miox``, ``bids`` or ``dcm2niix``."""
     anon: bool = False
     """Removed by anonymisation."""
     bids: str | None = None
@@ -159,13 +159,6 @@ class KeyTable(dict):
             "MHz",
             (float,),
             "Proton resonance frequency of the system, whatever nucleus the data was acquired on.",
-            "miox",
-        ),
-        Key(
-            "PatientPosition",
-            None,
-            (str,),
-            "Position of the patient in the scanner as a DICOM code (HFS, HFP, FFS, ...).",
             "miox",
         ),
         Key(
