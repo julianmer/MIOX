@@ -29,7 +29,8 @@ from miox.data import MRSData, RawData
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.dicom_derived import DerivedKeys
-from miox.readers.siemens_twix_mrs import SiemensGsl, TwixMrs, TwixSpectrum
+from miox.readers.philips_dicom_mrs import Spectrum
+from miox.readers.siemens_twix_mrs import SiemensGsl, TwixMrs
 from miox.readers.siemens_twix_raw import SiemensTwixRaw
 from miox.sniff import Format, Sniff
 
@@ -86,7 +87,7 @@ class SiemensTwixReader(Reader):
             return raw.datasets([self.MAIN_STREAM] + [s for s in streams if s != self.MAIN_STREAM])
         mrs = TwixMrs(twix, sniff.path)
         with self.captured(notes):
-            spectra = self._main(mrs, twix)
+            spectra = self._main(mrs)
             for stream in streams:
                 if stream == self.MAIN_STREAM:
                     continue
@@ -107,7 +108,7 @@ class SiemensTwixReader(Reader):
             datasets.append(d)
         return datasets
 
-    def _main(self, mrs: TwixMrs, twix) -> list[TwixSpectrum]:
+    def _main(self, mrs: TwixMrs) -> list[Spectrum]:
         """The image stream; a grid reconstructed where TwixCsi is checked, else its k-space."""
         if mrs.kind != "mrsi":
             return mrs.spectra(self.MAIN_STREAM)
@@ -116,8 +117,8 @@ class SiemensTwixReader(Reader):
             warnings.warn(TwixCsi.UNVERIFIED, stacklevel=2)
             return mrs.spectra(self.MAIN_STREAM)
         warnings.warn(TwixCsi.NOTE, stacklevel=2)
-        return [TwixSpectrum(mrs.path.stem, csi.reconstruct().conj(), mrs.dwelltime(),
-                             mrs.affine(), mrs.values(self.MAIN_STREAM), ("DIM_COIL",))]
+        return [Spectrum(mrs.path.stem, csi.reconstruct().conj(), mrs.dwelltime(), mrs.affine(),
+                         mrs.values(self.MAIN_STREAM), ("DIM_COIL",))]
 
     def _measurement(self, sniff: Sniff):
         twix = mapVBVD(str(sniff.path), quiet=True)
@@ -167,7 +168,7 @@ class SiemensTwixReader(Reader):
     def _vendor(self, twix, streams: list[str]) -> dict:
         header = twix["hdr"]
         vendor = {
-            buffer: {self.protocol_key(k): self.plain(v) for k, v in header[buffer].items()}
+            buffer: {TwixMrs.protocol_key(k): self.plain(v) for k, v in header[buffer].items()}
             for buffer in header.keys()
         }
         vendor["streams"] = {
@@ -178,13 +179,6 @@ class SiemensTwixReader(Reader):
             for stream in streams
         }
         return vendor
-
-    @staticmethod
-    def protocol_key(key) -> str:
-        """Tuple keys in Siemens notation: ``('alTE', '0')`` becomes ``alTE[0]``."""
-        if not isinstance(key, tuple):
-            return str(key)
-        return "".join(f"[{p}]" if p.isdigit() else f".{p}" for p in key).lstrip(".")
 
 
 #**************************************************************************************************#

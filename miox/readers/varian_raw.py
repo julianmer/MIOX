@@ -127,7 +127,7 @@ class VarianRaw:
         if receivers > 1:
             notes.append(f"{receivers} receivers taken as following each other block by block")
         headers, encoding = self._headers(elements, blocks.shape[1], data, notes)
-        meta = self._meta(data, encoding, notes)
+        meta = self._meta(data, encoding)
         meta.vendor["fid_header"] = file_header
         meta.vendor["block_headers"] = block_headers
         provenance = Provenance(
@@ -253,7 +253,7 @@ class VarianRaw:
 
     # --- keys ------------------------------------------------------------------------------------
 
-    def _meta(self, data: np.ndarray, encoding: dict, notes: list[str]) -> Meta:
+    def _meta(self, data: np.ndarray, encoding: dict) -> Meta:
         meta = Meta(self.header)
         for key, (name, factor) in self.KEYS.items():
             if name not in self.procpar or not self.procpar[name]:

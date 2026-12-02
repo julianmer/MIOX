@@ -128,11 +128,15 @@ class GeRdbHeader:
 
     @property
     def coils(self) -> int:
+        return self.receive_channels(self.values)
+
+    @staticmethod
+    def receive_channels(fields: dict) -> int:
         """Receive channels from the DAB table: one entry per board, start and stop receiver."""
         count = 0
         for i in range(4):
-            start = self.values.get(f"rhr_rh_dab[{i}]_start_rcv", 0)
-            stop = self.values.get(f"rhr_rh_dab[{i}]_stop_rcv", 0)
+            start = fields.get(f"rhr_rh_dab[{i}]_start_rcv", 0)
+            stop = fields.get(f"rhr_rh_dab[{i}]_stop_rcv", 0)
             if start or stop:
                 count += stop - start + 1
         return count or 1

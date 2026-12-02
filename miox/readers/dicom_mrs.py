@@ -36,7 +36,7 @@ from miox.data import MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
-from miox.readers.siemens_twix import SiemensTwixReader
+from miox.readers.siemens_twix_mrs import TwixMrs
 from miox.readers.uih_dicom_mrs import UihDicomMrs
 from miox.sniff import Format, Sniff, open_dicom
 
@@ -195,7 +195,7 @@ class DicomMrsReader(Reader):
     def _protocol(self, text: str) -> dict:
         """The ASCCONV block of a Siemens protocol as a flat dict."""
         return {
-            SiemensTwixReader.protocol_key(k): self.plain(v) for k, v in parse_buffer(text).items()
+            TwixMrs.protocol_key(k): self.plain(v) for k, v in parse_buffer(text).items()
         }
 
     def _dataset(self, ds: pydicom.Dataset) -> dict:

@@ -36,8 +36,9 @@ from miox.sniff import open_dicom
 #                                            Spectrum                                              #
 #**************************************************************************************************#
 #                                                                                                  #
-# One dataset of a Philips DICOM file or series: data in NIfTI-MRS order (x, y, z, points[, ...]), #
-# dwell time, affine, keys as (value, field) and the dimension tags from the 5th on.               #
+# One dataset of a spectroscopy file or series: name, data in NIfTI-MRS order (x, y, z,            #
+# points[, ...]), dwell time, affine, keys as (value, field) and the dimension tags from the 5th   #
+# on (a tag or (tag, info, per-index header)).                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 @dataclass
@@ -202,7 +203,7 @@ class PhilipsDicomMrs:
         reference = self._reference_frames(ds, items, frames)
         spectrum = None
         if not reference.all():
-            main, tags = self._frames(ds, data, items, reference, notes)
+            main, tags = self._frames(ds, data, items, reference)
             values = self.values(ds, [path.name])
             spectrum = Spectrum("", main, dwelltime, affine, values, tags, notes)
         if not reference.any():
@@ -228,7 +229,7 @@ class PhilipsDicomMrs:
             return np.array([False, True])
         return np.zeros(frames, bool)
 
-    def _frames(self, ds, data, items, reference, notes) -> tuple[np.ndarray, tuple]:
+    def _frames(self, ds, data, items, reference) -> tuple[np.ndarray, tuple]:
         """The metabolite frames: ON/OFF pairs of an edited scan, else frames as DIM_DYN."""
         points = data.shape[1]
         edited = self.EDITED in ds and str(ds[self.EDITED].value).strip() == "Y"

@@ -91,9 +91,9 @@ class SiemensDicomMrs:
                 self.notes.append(f"{path.name} skipped: {e}")
                 continue
             if "MrProtocol" in self._series_protocol_names(ds):
-                spectrum = self._va(ds, path)
+                spectrum = self._va(ds)
             elif kind == "csi":
-                spectrum = self._csi(ds, path)
+                spectrum = self._csi(ds)
             else:
                 spectrum = self._svs(ds, path)
             series = ds.get("SeriesNumber")
@@ -246,7 +246,7 @@ class SiemensDicomMrs:
                               f"{frames} frames NumberOfFrames states")
         return data.reshape(frames, -1).T.reshape(1, 1, 1, -1, frames)
 
-    def _csi(self, ds: pydicom.Dataset, path: Path) -> Spectrum:
+    def _csi(self, ds: pydicom.Dataset) -> Spectrum:
         if self.software(ds) == "vx":
             csa = self.csa(ds)
             floats = np.frombuffer(ds[self.VX_DATA].value, dtype=np.single)
@@ -291,7 +291,7 @@ class SiemensDicomMrs:
             values["DwellTime"] = (dwelltime, "dicom/SpectralWidth")
         return Spectrum("", data, dwelltime, affine, values)
 
-    def _va(self, ds: pydicom.Dataset, path: Path) -> Spectrum:
+    def _va(self, ds: pydicom.Dataset) -> Spectrum:
         """syngo VA single voxel: data as stored, the voxel from the protocol's sVoI."""
         csa = self.csa(ds)
         protocol = parse_buffer(self.csa(ds, "series")["MrProtocol"][0])

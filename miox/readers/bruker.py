@@ -385,8 +385,10 @@ class BrukerReader(Reader):
         if spatial == 0:
             data = arr.reshape((1, 1, 1) + arr.shape)  # (1, 1, 1, groups..., points)
             data = np.moveaxis(data, -1, 3)  # points first after space
-            affine = self._voxel_affine(header)
-            notes = ["magnitude spectrum of a single voxel: no phase, so no FID"]
+            mrs = BrukerMrs(dataset.path, header)
+            affine = mrs.voxel()
+            affine = self.NO_GEOMETRY if affine is None else affine
+            notes = ["magnitude spectrum of a single voxel: no phase, so no FID"] + mrs.notes
         elif spatial in (2, 3):  # (groups..., [z,] y, x, points) -> (x, y, z, points, groups...)
             data = np.moveaxis(arr, -1, 0)  # points first
             data = np.moveaxis(data, -1, 0)  # x
@@ -424,22 +426,6 @@ class BrukerReader(Reader):
         provenance = self.provenance(sniff, tuple(notes))
         name = f"{self._scan(sniff)}_{dataset.path.parent.name}"
         return [MRImage(data.astype(np.float32), affine, meta, provenance, name, dims)]
-
-    def _voxel_affine(self, header: dict) -> np.ndarray:
-        """The spectroscopy voxel: PVM_VoxArr* of the method file, as the fid reads them."""
-        method = header.get("method", {})
-        try:
-            orientation = np.asarray(method["PVM_VoxArrGradOrient"], float).reshape(3, 3)
-            position = np.asarray(method["PVM_VoxArrPosition"], float).ravel()[:3]
-            size = np.asarray(method["PVM_VoxArrSize"], float).ravel()[:3]
-        except (KeyError, ValueError):
-            return self.NO_GEOMETRY
-        # adapted from spec2nii (BSD; licence reproduced in THIRD_PARTY_LICENSES)
-        reorder = [1, 2, 0]
-        affine = np.eye(4)
-        affine[:3, :3] = orientation[reorder, :].T * size[reorder]
-        affine[:3, 3] = position
-        return affine
 
     # --- files -----------------------------------------------------------------------------------
 

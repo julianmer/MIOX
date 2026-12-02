@@ -34,6 +34,7 @@ import numpy as np
 from miox import __version__
 from miox.readers import ge_rdb_fields
 from miox.readers.base import ReaderError
+from miox.readers.ge_rdb import GeRdbHeader
 
 
 #**************************************************************************************************#
@@ -75,13 +76,7 @@ class GePfileLayout:
 
     @property
     def coils(self) -> int:
-        coils = 0
-        for i in range(4):
-            start = getattr(self.hdr, f"rhr_rh_dab[{i}]_start_rcv")
-            stop = getattr(self.hdr, f"rhr_rh_dab[{i}]_stop_rcv")
-            if start != 0 or stop != 0:
-                coils += stop - start + 1
-        return int(coils) or 1
+        return GeRdbHeader.receive_channels(vars(self.hdr))
 
     @property
     def voxels(self) -> np.ndarray:
@@ -418,7 +413,6 @@ class GePfileMrs:
                        "D": {"PulseOffset": 4.18, "PulseDuration": 0.02}}
     NUCLEI = ((42.57, "1H"), (10.7, "13C"), (17.2, "31P"))
     SEX = {1: "M", 2: "F"}
-    ENCODINGS = (("utf-8", "strict"), ("ISO-8859-1", "strict"), ("ascii", "replace"))
 
     def __init__(self, path: Path, hdr: Any, version: float, endian: str):
         self.path, self.hdr = path, hdr
@@ -427,8 +421,6 @@ class GePfileMrs:
         self.encoding = self.header_encoding(hdr)
         self.psdname = self.text(hdr.rhi_psdname)
         self.psd, self.hbcd_press = self.sequence(hdr)
-        if not self.recognises(hdr):
-            raise ReaderError(f"no layout for the pulse sequence {self.psdname}")
 
     @classmethod
     def recognises(cls, hdr: Any) -> bool:
@@ -450,17 +442,16 @@ class GePfileMrs:
         hbcd_press = psd == "hbcd" and "press" in protocol
         return "gaba" if psd.endswith("gaba") else "mrs-press" if hbcd_press else psd, hbcd_press
 
-    @classmethod
-    def header_encoding(cls, hdr: Any) -> str:
-        """The first codec that decodes the psd name, protocol and patient name."""
-        for encoding, errors in cls.ENCODINGS:
-            try:
-                for value in (hdr.rhi_psdname, hdr.rhs_se_desc, hdr.rhe_patname):
-                    value.decode(encoding, errors)
-            except UnicodeDecodeError:
-                continue
-            return encoding
-        return "ascii"
+    @staticmethod
+    def header_encoding(hdr: Any) -> str:
+        """UTF-8 where it decodes the psd name, protocol and patient name, else ISO-8859-1, which
+        decodes any bytes."""
+        try:
+            for value in (hdr.rhi_psdname, hdr.rhs_se_desc, hdr.rhe_patname):
+                value.decode("utf-8")
+        except UnicodeDecodeError:
+            return "ISO-8859-1"
+        return "utf-8"
 
     def text(self, value: bytes) -> str:
         return value.decode(self.encoding, errors="replace")

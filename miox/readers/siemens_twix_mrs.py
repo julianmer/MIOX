@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -28,26 +27,8 @@ import numpy as np
 # own
 from miox import __version__
 from miox.readers.base import ReaderError
+from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
-
-
-#**************************************************************************************************#
-#                                           TwixSpectrum                                           #
-#**************************************************************************************************#
-#                                                                                                  #
-# One dataset of a twix stream: name, data (x, y, z, points[, ...]), dwell time, affine, keys as   #
-# (value, field) and the dimension tags from the 5th on (a tag or (tag, info, per-index header)).  #
-#                                                                                                  #
-#**************************************************************************************************#
-@dataclass
-class TwixSpectrum:
-    name: str
-    data: np.ndarray
-    dwelltime: float
-    affine: np.ndarray
-    values: dict
-    tags: tuple = ()
-    notes: list = field(default_factory=list)
 
 
 #**************************************************************************************************#
@@ -207,7 +188,7 @@ class TwixMrs:
 
     # --- streams ---------------------------------------------------------------------------------
 
-    def spectra(self, stream: str) -> list[TwixSpectrum]:
+    def spectra(self, stream: str) -> list[Spectrum]:
         """The datasets of one stream, named after the file (and ``_<stream>`` but for image)."""
         affine = self.affine()
         values = self.values(stream)
@@ -235,7 +216,7 @@ class TwixMrs:
             raise ReaderError(f"stream '{stream}': Col is not the first dimension ({dims})")
         return data, dims[1:], self.TAGS[source.softwareVersion]
 
-    def _kspace(self, stream: str, affine: np.ndarray, values: dict) -> TwixSpectrum:
+    def _kspace(self, stream: str, affine: np.ndarray, values: dict) -> Spectrum:
         """A grid's stream as stored, not reconstructed: the phase-encoding counters in stored
         order as x, y and z, then the points and the other counters."""
         data, order, defaults = self._stream(stream)
@@ -250,11 +231,11 @@ class TwixMrs:
                             + data.shape[len(encodes):])
         stated = [i < len(encodes) for i in range(3)]
         note = self.KSPACE.format(counters=", ".join(encodes) or "none")
-        return TwixSpectrum("_kspace", data, self.dwelltime(oversampled=True), affine,
-                            values | {"kSpace": (stated, None)}, self._tags(others, defaults),
-                            [note])
+        return Spectrum("_kspace", data, self.dwelltime(oversampled=True), affine,
+                        values | {"kSpace": (stated, None)}, self._tags(others, defaults),
+                        [note])
 
-    def _plain(self, stream: str, affine: np.ndarray, values: dict) -> TwixSpectrum:
+    def _plain(self, stream: str, affine: np.ndarray, values: dict) -> Spectrum:
         """A stream as (points, coils, frames): every counter but Cha one frame axis in stored
         order, left out for a single frame."""
         data, order, _ = self._stream(stream)
@@ -263,8 +244,8 @@ class TwixMrs:
         data = data.reshape(data.shape[:2] + (-1,))
         if data.shape[2] == 1:
             data = data[:, :, 0]
-        return TwixSpectrum("", data.reshape((1, 1, 1) + data.shape), self.dwelltime(), affine,
-                            values, ("DIM_COIL", "DIM_DYN")[: data.ndim - 1])
+        return Spectrum("", data.reshape((1, 1, 1) + data.shape), self.dwelltime(), affine,
+                        values, ("DIM_COIL", "DIM_DYN")[: data.ndim - 1])
 
     @staticmethod
     def _tags(order: list[str], defaults: dict) -> tuple:
@@ -278,7 +259,7 @@ class TwixMrs:
                 user += 1
         return tuple(tags)
 
-    def _single(self, stream: str, affine: np.ndarray, values: dict) -> list[TwixSpectrum]:
+    def _single(self, stream: str, affine: np.ndarray, values: dict) -> list[Spectrum]:
         """A single voxel or unlocalised stream: (points, counters...) laid out per sequence, the
         scan before the references stored with it."""
         data, order, defaults = self._stream(stream)
@@ -291,9 +272,9 @@ class TwixMrs:
             data, reference, order = self._xa_reference(data, order)
         tags = list(self._tags(order, defaults))
 
-        def one(name, array, keys, dim_tags) -> TwixSpectrum:
-            return TwixSpectrum(name, array.reshape((1, 1, 1) + array.shape), dwelltime, affine,
-                                keys, tuple(dim_tags[: array.ndim - 1]))
+        def one(name, array, keys, dim_tags) -> Spectrum:
+            return Spectrum(name, array.reshape((1, 1, 1) + array.shape), dwelltime, affine,
+                            keys, tuple(dim_tags[: array.ndim - 1]))
 
         ref = []
         if reference is not None:
@@ -316,13 +297,13 @@ class TwixMrs:
                                       f"{block.ndim - 1} dimensions after the points")
             return spectra + ref
         elif re.search(r"svs_slaser(voi)?_dkd", file, re.IGNORECASE):
-            return [TwixSpectrum(suffix, block, dwelltime, affine, values,
-                                 tuple(tags[: block.ndim - 4]))
+            return [Spectrum(suffix, block, dwelltime, affine, values,
+                             tuple(tags[: block.ndim - 4]))
                     for suffix, block in self._slaser_dkd(data)] + ref
         return self._split(data, order, tags, one, values) + ref
 
     @staticmethod
-    def _split(data, order, tags, one, values) -> list[TwixSpectrum]:
+    def _split(data, order, tags, one, values) -> list[Spectrum]:
         """One dataset, or one per index of the counters beyond the three NIfTI-MRS holds."""
         if data.ndim <= 4:
             return [one("", data, values, tags)]
@@ -604,7 +585,8 @@ class TwixMrs:
                "tCoilID"), ("asCoilSelectMeas", "0", "asList", "0", "sCoilElementID", "tCoilID"))
         key = next((k for k in rx if k in self.yaps), None)
         if key is not None:
-            values["RxCoil"] = (str(self.yaps[key]).strip('"'), f"MeasYaps/{self._dotted(key)}")
+            values["RxCoil"] = (str(self.yaps[key]).strip('"'),
+                                f"MeasYaps/{self.protocol_key(key)}")
         inversion = self.yaps.get(("alTI", "0"))
         if isinstance(inversion, (int, float)) and inversion > 0:  # 0: no inversion
             values["InversionTime"] = (inversion * 1e-6, "MeasYaps/alTI[0]")
@@ -653,7 +635,7 @@ class TwixMrs:
         tx = ("sCoilSelectMeas", "aTxCoilSelectData", "0", "asList", "0", "sCoilElementID",
               "tCoilID")
         if tx in self.yaps:
-            values["TxCoil"] = (str(self.yaps[tx]).strip('"'), f"MeasYaps/{self._dotted(tx)}")
+            values["TxCoil"] = (str(self.yaps[tx]).strip('"'), f"MeasYaps/{self.protocol_key(tx)}")
         return values
 
     @staticmethod
@@ -664,6 +646,8 @@ class TwixMrs:
         return str(value)
 
     @staticmethod
-    def _dotted(key: tuple) -> str:
-        """Tuple keys in Siemens notation: ('alTE', '0') becomes alTE[0]."""
+    def protocol_key(key) -> str:
+        """Tuple keys in Siemens notation: ``('alTE', '0')`` becomes ``alTE[0]``."""
+        if not isinstance(key, tuple):
+            return str(key)
         return "".join(f"[{p}]" if p.isdigit() else f".{p}" for p in key).lstrip(".")
