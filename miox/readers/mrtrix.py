@@ -152,6 +152,11 @@ class MrtrixReader(Reader):
         for axis, flipped in enumerate(reversed_axes):
             if flipped:
                 data = np.flip(data, axis=axis)
+        scaling = self._first(header, "scaling")
+        if scaling:  # offset, multiplier: values are offset + multiplier * stored
+            intercept, slope = (float(v) for v in scaling.split(","))
+            if (intercept, slope) != (0.0, 1.0):
+                data = intercept + slope * data.astype(np.result_type(data.dtype, np.float32))
         return np.ascontiguousarray(data), notes
 
     # --- geometry and keys -----------------------------------------------------------------------
@@ -180,10 +185,7 @@ class MrtrixReader(Reader):
                     pass
             if field == "SliceTiming":
                 value = [float(v) for v in str(value).split(",")]
-            if key == "FieldStrength":
-                meta.set(key, value, f"{self.SOURCE}: {field}", f"header/{field}")
-            else:
-                meta.set(key, value, f"{self.SOURCE}: {field}", f"header/{field}")
+            meta.set(key, value, f"{self.SOURCE}: {field}", f"header/{field}")
         for field in ("comments", "command_history", "mrtrix_version"):
             if field in header:
                 value = header[field] if len(header[field]) > 1 else header[field][0]

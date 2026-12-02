@@ -93,13 +93,13 @@ class NrrdReader(Reader):
         if len(spatial) > 3:
             spatial, others = spatial[:3], spatial[3:] + others
         data = np.transpose(data, spatial + others)
-        while data.ndim < 3:
-            data = data[..., np.newaxis]
+        while len(spatial) < 3:  # singleton spatial axes before the non-spatial ones
+            data = np.expand_dims(data, len(spatial))
             spatial.append(None)
         affine, geometry_notes = self._affine(fields, spatial)
         notes += geometry_notes
         meta = Meta({"fields": fields, "keys": keys})
-        self._keys(meta, fields, keys, len(spatial), notes)
+        self._keys(meta, fields, keys, notes)
         dims = tuple(self.DIM_NAMES.get(kinds[i].lower(), kinds[i].lower() or "volume")
                      for i in others)
         name = sniff.path.name.rsplit(".", 1)[0]
@@ -181,7 +181,7 @@ class NrrdReader(Reader):
         count = int(np.prod(sizes))
         notes = []
         if "data file" in fields or "datafile" in fields:
-            files = self._data_files(path, fields.get("data file") or fields["datafile"], sizes)
+            files = self._data_files(path, fields.get("data file") or fields["datafile"])
             notes.append(f"data in {len(files)} detached file(s)")
             chunks = [self._decode(f, 0, fields, encoding, dtype) for f in files]
             raw = np.concatenate(chunks)
@@ -192,7 +192,7 @@ class NrrdReader(Reader):
         data = raw.reshape(sizes[::-1]).T  # first axis fastest
         return data, notes
 
-    def _data_files(self, path: Path, spec: str, sizes: list[int]) -> list[Path]:
+    def _data_files(self, path: Path, spec: str) -> list[Path]:
         parts = spec.split()
         if parts[0].upper() == "LIST":
             with open(path, "rb") as fh:  # the names follow the field, one per line
@@ -256,7 +256,7 @@ class NrrdReader(Reader):
             notes.append("no space directions: axis-aligned grid from spacings, origin at zero")
         return affine, notes
 
-    def _keys(self, meta: Meta, fields: dict, keys: dict, nspatial: int, notes: list[str]) -> None:
+    def _keys(self, meta: Meta, fields: dict, keys: dict, notes: list[str]) -> None:
         for field in ("content", "space", "kinds", "space units", "measurement frame", "labels",
                       "thicknesses", "centerings"):
             if field in fields:

@@ -123,7 +123,7 @@ class GeHeader:
         "slice_thickness": 28, "matrix_x": 32, "matrix_y": 34, "display_fov_x": 36,
         "display_fov_y": 40, "acquisition_dim_x": 44, "acquisition_dim_y": 48, "pixel_size_x": 52,
         "pixel_size_y": 56, "plane": 116, "location": 132, "centre_r": 136, "centre_a": 140,
-        "centre_s": 144, "normal_r": 146, "normal_a": 152, "normal_s": 156, "tlhc_r": 160,
+        "centre_s": 144, "normal_r": 148, "normal_a": 152, "normal_s": 156, "tlhc_r": 160,
         "tlhc_a": 164, "tlhc_s": 168, "trhc_r": 172, "trhc_a": 176, "trhc_s": 180, "brhc_r": 184,
         "brhc_a": 188, "brhc_s": 192, "tr_us": 200, "ti_us": 204, "te_us": 208, "te2_us": 212,
         "echoes": 216, "echo_number": 218, "nex": 224, "flip_angle": 260, "psd_name": 320,
@@ -411,13 +411,18 @@ class GeSignaReader(Reader):
             raise ReaderError(f"{path.name}: no GE Signa image")
         groups: dict[tuple, list[GeHeader]] = {}
         for h in headers:
-            groups.setdefault((h.series_key, h.echo, h.matrix, h.pixel_size), []).append(h)
+            groups.setdefault(self._group(h), []).append(h)
         if not path.is_dir():
-            own = GeHeader(path)
-            mine = (own.series_key, own.echo, own.matrix, own.pixel_size)
+            mine = self._group(GeHeader(path))
             groups = {k: v for k, v in groups.items() if k == mine}
         ordered = sorted(groups.items(), key=lambda kv: str(kv[0]))
         return [self._image(sniff, group) for _, group in ordered]
+
+    @staticmethod
+    def _group(h: GeHeader) -> tuple:
+        """Series, echo, matrix, pixel size and slice normal: the files of one image."""
+        normal = tuple(None if np.isnan(v) else v for v in np.round(h.axes()[2], 3).tolist())
+        return h.series_key, h.echo, h.matrix, h.pixel_size, normal
 
     def _image(self, sniff: Sniff, group: list[GeHeader]) -> MRImage:
         first = group[0]
@@ -430,6 +435,11 @@ class GeSignaReader(Reader):
             step = float(np.mean(steps))
             if not np.allclose(steps, step, atol=1e-2):
                 notes.append("uneven slice positions; mean spacing used")
+            repeated = dict.fromkeys(round(positions[i], 3)
+                                     for i in np.flatnonzero(np.abs(steps) < 1e-2))
+            if repeated:
+                notes.append("repeated slice positions: "
+                             + ", ".join(f"{p:g} mm" for p in repeated))
         else:
             step = first.thickness + first.gap
         data = np.stack([h.pixels() for h in ranked], axis=2)

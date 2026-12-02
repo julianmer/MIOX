@@ -121,7 +121,7 @@ class MetaImageReader(Reader):
         if spec.upper() == "LOCAL":
             files, skip = [path], offset
         else:
-            files = self._files(path, spec, sizes)
+            files = self._files(path, spec)
         tail = None
         if skip == -1:  # the data are the last bytes of every file
             if "BinaryData" in header and not self._flag(header, "BinaryData"):
@@ -161,7 +161,7 @@ class MetaImageReader(Reader):
         return zlib.decompress(blob) if compressed else blob
 
     @staticmethod
-    def _files(path: Path, spec: str, sizes: list[int]) -> list[Path]:
+    def _files(path: Path, spec: str) -> list[Path]:
         parts = spec.split()
         if parts[0].upper() == "LIST":
             text = path.read_text(errors="replace")
@@ -175,7 +175,8 @@ class MetaImageReader(Reader):
 
     def _affine(self, header: dict[str, str], ndims: int, notes: list[str]) -> np.ndarray:
         n = min(ndims, 3)
-        spacing = [float(v) for v in header.get("ElementSpacing", "1 " * ndims).split()][:n]
+        stated = header.get("ElementSpacing") or header.get("ElementSize") or "1 " * ndims
+        spacing = [float(v) for v in stated.split()][:n]
         spacing += [1.0] * (3 - len(spacing))
         matrix = np.eye(3)
         stated = next((header[key] for key in self.MATRIX if key in header), None)

@@ -163,14 +163,20 @@ class DicomImageReader(Reader):
 
     def read(self, sniff: Sniff) -> list[MRImage]:
         paths = self._files(sniff)
-        frames, legacy = [], {}
+        frames, legacy, seen, duplicates = [], {}, set(), 0
         for path in paths:
             with open_dicom(path) as fh:
                 ds = pydicom.dcmread(fh, force=True)
             if "PixelData" not in ds:
                 continue
             legacy |= dict.fromkeys(self._legacy(ds))
-            frames += self._frames(ds, path)
+            uid = str(ds.get("SOPInstanceUID") or "")
+            own = self._frames(ds, path)
+            new = [f for f in own if not uid or (uid, f.index) not in seen]  # a copied file
+            duplicates += len(new) < len(own)
+            seen.update((uid, f.index) for f in new)
+            frames += new
+        skipped = (f"{duplicates} duplicate instances skipped",) if duplicates else ()
         if not frames:
             raise ReaderError(f"{sniff.path.name}: no DICOM image data")
         groups = defaultdict(list)
@@ -187,7 +193,8 @@ class DicomImageReader(Reader):
             raise ReaderError("; ".join(failed))
         for image in images:
             image.provenance = dataclasses.replace(
-                image.provenance, notes=image.provenance.notes + tuple(legacy) + tuple(failed)
+                image.provenance,
+                notes=image.provenance.notes + tuple(legacy) + skipped + tuple(failed),
             )
         return images
 
@@ -278,9 +285,11 @@ class DicomImageReader(Reader):
             kind,
             tuple(np.round(orientation, 4)),
             (int(ds.Rows), int(ds.Columns)),
+            tuple(np.round(spacing, 4)),
         )
         time = self._value(ds, "FrameAcquisitionDateTime", index) if index is not None else None
-        time = seconds_of_day(time if time else ds.get("AcquisitionTime", ""))
+        time = (seconds_of_day(time, date_time=True) if time
+                else seconds_of_day(ds.get("AcquisitionTime", "")))
         after_start = find_tag(ds, index, DerivedKeys.SIEMENS_TIME_AFTER_START)
         after_start = None if after_start in (None, "") else float(after_start)
         return Frame(ds, path, index, position, orientation, spacing, thickness, echo, kind,
@@ -370,6 +379,8 @@ class DicomImageReader(Reader):
             value = self._value(first.ds, keyword, first.index)
             if value in (None, ""):
                 continue
+            if key == "InversionTime" and not np.any(np.asarray(value, dtype=float)):  # none
+                continue
             value = self.plain(DicomMrsReader()._value(value))
             if isinstance(value, list) and key != "ImageType":  # DICOM multi-value
                 value = "\\".join(str(v) for v in value)
@@ -413,9 +424,18 @@ class DicomImageReader(Reader):
             positions[round(float(frame.position @ normal), 3)].append(frame)
         keys = sorted(positions)
         volumes = {len(v) for v in positions.values()}
-        if len(volumes) != 1:
-            raise ReaderError(f"{first.path.name}: slice positions hold {sorted(volumes)} frames")
+        if len(volumes) != 1:  # volume v: the v-th frame in time at each position
+            counts = [sum(len(held) > v for held in positions.values())
+                      for v in range(max(volumes))]
+            raise ReaderError("; ".join(f"volume {v + 1} has {k} of {len(keys)} slices"
+                                        for v, k in enumerate(counts) if k < len(keys)))
         nvol = volumes.pop()
+        steps = np.diff(keys)
+        if len(steps) > 1:
+            median = float(np.median(steps))
+            if np.any(np.abs(steps - median) > max(0.01 * abs(median), 0.01)):
+                notes.append(f"uneven slice positions: steps {steps.min():g} to {steps.max():g} "
+                             "mm; mean spacing used")
         rows, columns = int(first.ds.Rows), int(first.ds.Columns)
         first_pixels = self._pixels(first)
         shape = (columns, rows, len(keys), nvol) + first_pixels.shape[2:]
@@ -470,7 +490,11 @@ class DicomImageReader(Reader):
     def _siemens_geometry(self, first: Frame) -> tuple[int, int, int, np.ndarray, np.ndarray]:
         """Slice count, grid columns and rows, position of the first slice (the mosaic's
         position is that of the large mosaic frame) and the step between slices."""
-        csa = csareader.get_csa_header(first.ds, "image")["tags"]
+        csa = csareader.get_csa_header(first.ds, "image")
+        if csa is None:
+            raise ReaderError(f"{first.path.name}: Siemens mosaic without CSA image header: the "
+                              "tiles cannot be cut")
+        csa = csa["tags"]
         count = int(csa["NumberOfImagesInMosaic"]["items"][0])
         tiles = math.ceil(math.sqrt(count))
         rows, columns = int(first.ds.Rows) // tiles, int(first.ds.Columns) // tiles
@@ -522,7 +546,8 @@ class DicomImageReader(Reader):
             pixels = frame.ds.pixel_array
         except Exception as e:
             syntax = frame.ds.file_meta.TransferSyntaxUID
-            raise ReaderError(f"{frame.path.name}: pixel data ({syntax.name}) not decoded") from e
+            raise ReaderError(f"{frame.path.name}: pixel data ({syntax.name}) not decoded: "
+                              f"{e}") from e
         if frame.index is not None and int(frame.ds.get("NumberOfFrames", 1)) > 1:
             pixels = pixels[frame.index]  # one frame comes without a frame axis
         if int(frame.ds.get("SamplesPerPixel", 1)) == 3:

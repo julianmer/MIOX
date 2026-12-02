@@ -71,17 +71,21 @@ def _element(item: pydicom.Dataset, tag: Tag) -> pydicom.DataElement | None:
     return block[offset] if offset in block else None
 
 
-def seconds_of_day(text: str) -> float | None:
-    """A DICOM time (HHMMSS.FFFFFF) or date-time (YYYYMMDDHHMMSS.FFFFFF) as seconds."""
+def seconds_of_day(text: str, date_time: bool = False) -> float | None:
+    """A DICOM time (HHMMSS.FFFFFF, minutes and seconds optional) as seconds of the day; with
+    ``date_time`` the time of a date-time (YYYYMMDDHHMMSS.FFFFFF, its &ZZXX offset dropped),
+    None for a date without time."""
     text = str(text or "").strip()
-    if len(text) > 13 and text[:8].isdigit():
+    if date_time:
+        text = re.sub(r"[+-]\d{4}$", "", text)
+        if len(text) <= 8 or not text[:8].isdigit():
+            return None
         text = text[8:]
-    if len(text) < 6:
+    match = re.fullmatch(r"(\d{2})(\d{2})?(\d{2}(?:\.\d*)?)?", text)
+    if match is None:
         return None
-    try:
-        return int(text[:2]) * 3600 + int(text[2:4]) * 60 + float(text[4:])
-    except ValueError:
-        return None
+    hours, minutes, seconds = match.groups()
+    return int(hours) * 3600 + int(minutes or 0) * 60 + float(seconds or 0)
 
 
 #**************************************************************************************************#
@@ -299,8 +303,10 @@ class DerivedKeys:
         for column in self.grid:
             if column:
                 ds = column[0].ds
-                stamp = ds.get("AcquisitionTime") or ds.get("AcquisitionDateTime") or ""
-                times.append(seconds_of_day(stamp))
+                if ds.get("AcquisitionTime"):
+                    times.append(seconds_of_day(ds.AcquisitionTime))
+                else:
+                    times.append(seconds_of_day(ds.get("AcquisitionDateTime"), date_time=True))
         times = [t for t in times if t is not None]
         if not times or len(date) != 8:
             return

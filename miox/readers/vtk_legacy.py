@@ -263,7 +263,7 @@ class VtkImageReader(Reader):
             raise ReaderError(f"{sniff.path}: not STRUCTURED_POINTS: {dataset}")
         grid = {"DIMENSIONS": [1, 1, 1], "ORIGIN": [0.0, 0.0, 0.0], "SPACING": [1.0, 1.0, 1.0]}
         arrays: dict[str, np.ndarray] = {}
-        count = None
+        count, scalars = None, None
         while (words := cursor.line()) is not None:
             keyword = words[0].upper()
             if keyword in grid or keyword == "ASPECT_RATIO":
@@ -277,12 +277,15 @@ class VtkImageReader(Reader):
                 VtkReader._skip_metadata(cursor)
             elif count is not None:
                 arrays.update(VtkReader._attribute(cursor, words, count))
+                if keyword == "SCALARS" and scalars is None:
+                    scalars = words[1]
             else:
                 raise ReaderError(f"{sniff.path}: unexpected line {' '.join(words)!r}")
         sizes = [int(v) for v in grid["DIMENSIONS"]]
         if not arrays or count != int(np.prod(sizes)):
             raise ReaderError(f"{sniff.path}: no point data for {sizes} points")
-        name, values = next(iter(arrays.items()))
+        name = scalars if scalars in arrays else next(iter(arrays))
+        values = arrays[name]
         data = values.reshape(sizes[::-1] + list(values.shape[1:]))
         data = np.moveaxis(data, (0, 1, 2), (2, 1, 0))  # (x, y, z, components)
         affine = np.diag([*grid["SPACING"], 1.0])

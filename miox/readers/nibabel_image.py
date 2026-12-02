@@ -118,9 +118,17 @@ class NibabelImageReader(Reader):
             sidecar = next((f for f in files if f.suffix.lower() == ".json"), None)
             values = {}
             if sidecar:
-                vendor["sidecar"] = json.loads(sidecar.read_text())
-                values = self.bids_values(vendor["sidecar"])
-            values.update(self.diffusion_values(img, files, vendor))
+                try:
+                    stated = json.loads(sidecar.read_text())
+                except ValueError as e:
+                    stated = None
+                    notes.append(f"sidecar not read: {e}")
+                if isinstance(stated, dict):
+                    vendor["sidecar"] = stated
+                    values = self.bids_values(stated)
+                elif stated is not None:
+                    notes.append(f"sidecar not read: {type(stated).__name__}, not an object")
+            values.update(self.diffusion_values(img, files, vendor, notes))
             return values, vendor
         if fmt == Format.MGH:
             vendor = {"header": {k: self.plain(img.header[k]) for k in img.header.keys()}}
@@ -132,18 +140,31 @@ class NibabelImageReader(Reader):
             return {}, {"header": self.plain(img.header.info)}
         return {}, {"header": self._minc(files[0], fmt)}
 
-    def diffusion_values(self, img, files: tuple[Path, ...], vendor: dict) -> dict:
+    def diffusion_values(self, img, files: tuple[Path, ...], vendor: dict,
+                         notes: list[str]) -> dict:
         """B-values and gradient directions from .bval/.bvec files next to the image; the
         directions are turned into RAS world unit vectors. FSL gives them along the voxel axes of
         a left-handed (radiological) grid: with an affine of positive determinant the first
-        component counts against the first voxel axis."""
+        component counts against the first voxel axis. Tables that do not fit the volumes are
+        left out with a note."""
         bval = next((f for f in files if f.suffix.lower() == ".bval"), None)
         bvec = next((f for f in files if f.suffix.lower() == ".bvec"), None)
         if bval is None or bvec is None:
             return {}
-        values = np.atleast_1d(np.loadtxt(bval, dtype=float))
-        vectors = np.atleast_2d(np.loadtxt(bvec, dtype=float))
-        if vectors.shape[0] != 3 or vectors.shape[1] != values.size:
+        try:
+            values = np.atleast_1d(np.loadtxt(bval, dtype=float))
+            vectors = np.atleast_2d(np.loadtxt(bvec, dtype=float))
+        except ValueError as e:
+            notes.append(f"{bval.name} and {bvec.name} not read: {e}")
+            return {}
+        volumes = img.shape[3] if len(img.shape) > 3 else 1
+        if values.size != volumes:
+            notes.append(f"diffusion values left out: {values.size} b-values for {volumes} "
+                         "volumes")
+            return {}
+        if vectors.shape != (3, volumes):
+            notes.append(f"diffusion values left out: {bvec.name} holds {vectors.shape[0]} rows "
+                         f"of {vectors.shape[1]}, not 3 of {volumes}")
             return {}
         vendor["bval"], vendor["bvec"] = values.tolist(), vectors.tolist()
         axes = img.affine[:3, :3] / np.linalg.norm(img.affine[:3, :3], axis=0)
