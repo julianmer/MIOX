@@ -12,7 +12,9 @@ BUILD="$SRC/build"
 APP="$BUILD/MIOX.app"
 APPEX="$APP/Contents/PlugIns/MIOXQuickLook.appex"
 PYTHON_VERSION="3.12"
-VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/miox/__init__.py")"
+version() { sed -n 's/^__version__ = "\(.*\)"/\1/p' "$1"; }  # __version__ of a miox/__init__.py
+VERSION="$(version "$ROOT/miox/__init__.py")"
+BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD)"  # CFBundleVersion: rises with every commit
 TARGET="arm64-apple-macos12.0"
 
 # file extensions claimed for MR data that macOS has no type for, and the system's own types;
@@ -40,10 +42,14 @@ for arg in "$@"; do
 done
 if [[ $QUICK == 1 && -x "$APPEX/Contents/Resources/python/bin/python3" ]]; then
     echo "== Keeping the bundled Python"
+    # labelled with the MIOX the bundle holds, not the one in the repository
+    VERSION="$(version \
+        "$APPEX"/Contents/Resources/python/lib/python*/site-packages/miox/__init__.py)"
 else
     QUICK=0
     rm -rf "$BUILD"
 fi
+[[ -n $VERSION ]] || { echo "no __version__ found for the app's version" >&2; exit 1; }
 mkdir -p "$APP/Contents/MacOS" "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
 
 if [[ $QUICK == 0 ]]; then
@@ -62,15 +68,15 @@ rm -rf "$LIB/python$PYTHON_VERSION"/{test,idlelib,tkinter,turtledemo,ensurepip} 
     "$LIB"/tcl9* "$LIB"/tk9* "$LIB"/itcl* "$LIB"/thread* "$LIB"/libtcl* \
     "$APPEX/Contents/Resources/python/include"
 # the sandbox cannot write bytecode into the bundle: compile it now, valid whatever the file times
-"$PY" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$APPEX/Contents/Resources/python/lib" \
-    >/dev/null || true
+"$PY" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$APPEX/Contents/Resources/python/lib"
 fi
 
 echo "== Swift"
-plist() {  # Info.plist with the version, extensions and types filled in
+plist() {  # Info.plist with the version, build number, extensions and types filled in
     local items="$2" indent="$3" text=""
     for item in $items; do text+="$indent<string>$item</string>\n"; done
-    sed -e "s/__VERSION__/$VERSION/" -e "s/__SDK__/$(xcrun --sdk macosx --show-sdk-version)/g" \
+    sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
+        -e "s/__SDK__/$(xcrun --sdk macosx --show-sdk-version)/g" \
         -e "s/__SDKBUILD__/$(xcrun --sdk macosx --show-sdk-build-version)/" "$1" | awk -v key="$4" -v text="$text" \
         '$0 ~ key { printf "%s", text; next } { print }'
 }

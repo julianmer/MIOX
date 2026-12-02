@@ -10,7 +10,7 @@
     <key>CFBundleName</key><string>MIOXQuickLook</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>__BUILD__</string>
     <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
     <key>DTPlatformName</key><string>macosx</string>
     <key>DTSDKName</key><string>macosx__SDK__</string>

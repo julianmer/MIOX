@@ -8,8 +8,9 @@
 // deadline counted from its arrival. When it passes, the request is answered with a short page
 // saying so instead of the preview. What the deadline does: it bounds how long Quick Look waits
 // for this extension, and a request that gave up while still waiting for its turn is skipped when
-// its turn comes. What it does not do: a Python call that has started cannot be stopped from
-// here, so the render that ran out of time runs on to its end, keeps its memory until then, and
+// its turn comes; so is a request Quick Look cancelled (another file was selected meanwhile).
+// What it does not do: a Python call that has started cannot be stopped from here, so the render
+// that ran out of time (or was cancelled) runs on to its end, keeps its memory until then, and
 // later requests wait behind it (each up to its own deadline, then they get the same page).
 
 import Foundation
@@ -33,7 +34,14 @@ final class EmbeddedPython {
     private let release: GILRelease
 
     init(home: URL, caches: URL) throws {
-        let library = home.appendingPathComponent("lib/libpython3.12.dylib").path
+        // the library of whichever Python the bundle holds (libpython3.<minor>.dylib)
+        let lib = home.appendingPathComponent("lib")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
+        let found = names.first { $0.hasPrefix("libpython3.") && $0.hasSuffix(".dylib") }
+        guard let name = found else {
+            throw PreviewError.pythonMissing("no libpython3.*.dylib in \(lib.path)")
+        }
+        let library = lib.appendingPathComponent(name).path
         guard let handle = dlopen(library, RTLD_NOW | RTLD_GLOBAL) else {
             throw PreviewError.pythonMissing(String(cString: dlerror()))
         }
@@ -62,10 +70,12 @@ final class EmbeddedPython {
     }
 }
 
-// Lets exactly one of several callers go ahead: the render or its deadline answers a request.
+// Lets exactly one of several callers go ahead: the render, its deadline or its cancellation
+// answers a request.
 private final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
+    private var continuation: CheckedContinuation<Data, Error>?
 
     var isDone: Bool {
         lock.lock()
@@ -73,12 +83,24 @@ private final class Once: @unchecked Sendable {
         return done
     }
 
-    func claim() -> Bool {
+    // Keeps the continuation that answers the request; false when the request was cancelled before.
+    func hold(_ continuation: CheckedContinuation<Data, Error>) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if done { return false }
-        done = true
+        self.continuation = continuation
         return true
+    }
+
+    // The continuation for the first caller, nil for every later one.
+    func claim() -> CheckedContinuation<Data, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        if done { return nil }
+        done = true
+        let held = continuation
+        continuation = nil
+        return held
     }
 }
 
@@ -103,21 +125,29 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         }
     }
 
-    // The page of the file, or the page saying that it took too long, whichever comes first.
+    // The page of the file, or the page saying that it took too long, whichever comes first;
+    // nothing when Quick Look cancels the request (another file was selected).
     private static func bounded(_ file: URL) async throws -> Data {
         let once = Once()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
-            renders.async {
-                if once.isDone { return }  // gave up while waiting for its turn: nothing to render
-                let result = Result(catching: { try render(file) })
-                if once.claim() { continuation.resume(with: result) }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + deadline) {
-                if once.claim() {
-                    log.error("no preview of \(file.lastPathComponent, privacy: .public) within the deadline")
-                    continuation.resume(returning: tooLong(file))
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+                guard once.hold(continuation) else {
+                    return continuation.resume(throwing: CancellationError())
+                }
+                renders.async {
+                    if once.isDone { return }  // gave up while waiting for its turn: nothing to render
+                    let result = Result(catching: { try render(file) })
+                    once.claim()?.resume(with: result)
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + deadline) {
+                    if let continuation = once.claim() {
+                        log.error("no preview of \(file.lastPathComponent, privacy: .public) within the deadline")
+                        continuation.resume(returning: tooLong(file))
+                    }
                 }
             }
+        } onCancel: {
+            once.claim()?.resume(throwing: CancellationError())
         }
     }
 
