@@ -417,7 +417,7 @@ class Loader:
         entries of a folder. A file already read with another entry (``read``: the readers it
         was read by) is read again on its own only when its format has another reader; the
         second of a pair is not."""
-        entry = str(path.relative_to(top))
+        entry = path.relative_to(top).as_posix()  # one spelling on every platform
         try:
             sniff = sniff or self.sniffer.sniff(path)
         except OSError as e:  # an entry that is no file or folder (a broken link)
