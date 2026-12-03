@@ -40,7 +40,8 @@ from tests.readers.test_mrd import _header as _mrd_header
 #                                              yardl                                               #
 #**************************************************************************************************#
 def test_yardl_stream_that_ends_early(tmp_path):
-    """Every cut of an MRD stream is a YardlError, and a ReaderError of the reader."""
+    """A cut before the stream is a YardlError, and a ReaderError of the reader; a cut in the
+    stream keeps the items read whole, noted."""
     trajectory = np.stack([np.linspace(-0.5, 0.5, 8), np.full(8, 0.25)]).astype(np.float32)
     path = tmp_path / "whole.mrd"
     items = [_acquisition(0, noise=True), _acquisition(1, trajectory=trajectory)]
@@ -48,7 +49,11 @@ def test_yardl_stream_that_ends_early(tmp_path):
     raw = path.read_bytes()
     schema = len(YardlWriter(MRD_SCHEMA).text)
     body = 9 + len(YardlWriter.uvarint(schema)) + schema  # where the step values start
-    cuts = [9, 10, 11, 100, body - 1] + list(range(body, len(raw)))  # 9, 10: in the schema size
+    YardlWriter(MRD_SCHEMA).write(path, {"header": _mrd_header(), "data": []})
+    stream = len(path.read_bytes()) - 1  # where the data stream starts
+    YardlWriter(MRD_SCHEMA).write(path, {"header": _mrd_header(), "data": items[:1]})
+    first = len(path.read_bytes()) - 1  # where the first item ends
+    cuts = [9, 10, 11, 100, body - 1] + list(range(body, stream))  # 9, 10: in the schema size
     cut = tmp_path / "cut.mrd"
     for size in cuts:
         cut.write_bytes(raw[:size])
@@ -56,6 +61,13 @@ def test_yardl_stream_that_ends_early(tmp_path):
             YardlFile(cut)
     with pytest.raises(miox.ReaderError, match="stream ends early"):
         miox.load(cut)
+    for size in range(stream, len(raw)):
+        cut.write_bytes(raw[:size])
+        read = YardlFile(cut)
+        whole = 0 if size < first else 1 if size < len(raw) - 1 else 2
+        assert len(read.steps["data"]) == whole
+        assert read.notes == [f"stream data ends without its end marker (the file is cut short): "
+                              f"the {whole} complete items kept"]
 
 
 ENUM_SCHEMA = {
@@ -116,20 +128,10 @@ def test_mrd_trajectory_of_another_sample_count_left_out(tmp_path):
     assert any("1 trajectories of another sample count" in n for n in raw.provenance.notes)
 
 
-def test_mrd_values_beyond_the_layout_refused(tmp_path):
-    """Counters above 65535 and readouts of more than 65535 samples do not fit the uint16
-    fields of the ISMRMRD layout: the file is refused, naming field and value."""
+def test_mrd_readouts_beyond_the_layout_refused(tmp_path):
+    """Readouts of more than 65535 samples do not fit the uint16 field of the ISMRMRD layout
+    that the data are laid out by: the file is refused, naming field and value."""
     path = tmp_path / "scan.mrd"
-    counter = _acquisition(1)
-    counter[1]["head"]["idx"]["kspaceEncodeStep1"] = 70000
-    _mrd(path, counter)
-    with pytest.raises(miox.ReaderError, match="idx.kspace_encode_step_1 70000 does not fit"):
-        miox.load(path)
-    user = _acquisition(1)
-    user[1]["head"]["idx"]["user"] = [65536]
-    _mrd(path, user)
-    with pytest.raises(miox.ReaderError, match="idx.user 65536 does not fit"):
-        miox.load(path)
     _mrd(path, _acquisition(1, samples=70000, coils=1))
     with pytest.raises(miox.ReaderError, match="number_of_samples 70000 does not fit"):
         miox.load(path)

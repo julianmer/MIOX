@@ -33,10 +33,11 @@ from miox.sniff import Format, Sniff
 #                                        LcmodelBasisReader                                        #
 #**************************************************************************************************#
 #                                                                                                  #
-# Each metabolite block holds fft(FID zero-filled to NDATAB points), checked against the .RAW      #
-# files of the same basis; ISHIFT is a circular shift MakeBasis applied to that spectrum. The FIDs #
-# come back as ifft of the unshifted spectrum, NDATAB points long. Encrypted sets (negative        #
-# BADELT) are refused. The format stores no nucleus, so 1H is assumed and noted.                   #
+# Each metabolite block holds the FID zero-filled to NDATAB points, Fourier transformed with a     #
+# 1/sqrt(NDATAB) scale, checked against the .RAW files of the same basis; ISHIFT is a circular     #
+# shift MakeBasis applied to that spectrum. The FIDs come back as the inverse transform of the     #
+# unshifted spectrum with the same scale, NDATAB points long. Encrypted sets (negative BADELT)     #
+# are refused. The format stores no nucleus, so 1H is assumed and noted.                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class LcmodelBasisReader(Reader):
@@ -77,7 +78,7 @@ class LcmodelBasisReader(Reader):
                     f"{sniff.path.name}: {name} has {len(spectrum)} points, NDATAB states {points}"
                 )
         fids = [
-            np.fft.ifft(np.roll(spectrum, -int(m["basis"].get("ishift", 0) or 0)))
+            np.fft.ifft(np.roll(spectrum, -int(m["basis"].get("ishift", 0) or 0)), norm="ortho")
             for spectrum, m in zip(spectra, blocks, strict=True)
         ]
         fids = np.stack(fids, axis=-1)

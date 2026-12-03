@@ -45,6 +45,7 @@ from miox.sniff import Format, Sniff, Sniffer
 # file whose SignalNames give one name per signal, most of them metabolites, is a BasisSet. Text   #
 # is read as UTF-8, else as Latin-1; the patient name and additional information are taken in      #
 # either spelling (NameOfPatient or Name of Patient, AdditionalInformation or AdditionalInfo).     #
+# A text file shorter than PointsInDataset keeps the points it holds, noted.                       #
 #                                                                                                  #
 #**************************************************************************************************#
 class JmruiReader(Reader):
@@ -84,21 +85,22 @@ class JmruiReader(Reader):
     # --- text ------------------------------------------------------------------------------------
 
     def _text(self, path: Path, notes: list[str]) -> tuple:
-        header, samples, signals, recording = {}, [], 0, False
+        header, signals = {}, []
         for line in self._lines(path):
             match = self.STANDARD_LINE.match(line)
             if match:
                 header[match[1]] = self._number(match[2].strip())
             if self.SIGNAL.match(line):
-                recording, signals = True, signals + 1
+                signals.append([])
                 continue
-            if recording:
-                samples += [float(v) for v in line.split()[:2]]
+            if signals:
+                signals[-1] += [float(v) for v in line.split()[:2]]
         if not signals:
             raise ReaderError(f"{path.name}: no signal in the file")
-        floats = np.array(samples)
-        data = (floats[0::2] + 1j * floats[1::2]).astype(complex)
-        data = data.reshape((signals, -1)).T.squeeze().conj()
+        signals = self._complete(signals, header.get("PointsInDataset"), path, notes)
+        floats = np.array(signals)
+        data = (floats[:, 0::2] + 1j * floats[:, 1::2]).astype(complex)
+        data = data.T.squeeze().conj()
         frequency = header["TransmitterFrequency"]
         if frequency > 1e5:
             notes.append(f"TransmitterFrequency {frequency} is in Hz; divided by 1e6")
@@ -125,6 +127,28 @@ class JmruiReader(Reader):
             if name is not None:
                 values[key] = ({"Value": named[name], "Description": doc}, name)
         return data, header, values, "jMRUI signals"
+
+    @staticmethod
+    def _complete(signals: list[list[float]], stated: Any, path: Path,
+                  notes: list[str]) -> list[list[float]]:
+        """The signals as real/imaginary pairs of one length. A file cut short keeps what it
+        holds: signals shorter than PointsInDataset are kept, a last signal shorter than the
+        others is left out; both noted."""
+        signals = [s[: len(s) // 2 * 2] for s in signals]
+        counts = [len(s) // 2 for s in signals]
+        if len(set(counts[:-1])) > 1 or (len(counts) > 1 and counts[-1] > counts[0]):
+            raise ReaderError(f"{path.name}: signals of {sorted(set(counts))} points, not one "
+                              "length")
+        if counts[-1] < counts[0]:
+            notes.append(f"signal {len(counts)} holds {counts[-1]} of {counts[0]} points (the "
+                         "file is cut short): left out")
+            signals, counts = signals[:-1], counts[:-1]
+        if not counts[0]:
+            raise ReaderError(f"{path.name}: no points after the signal line")
+        if isinstance(stated, int) and counts[0] < stated:
+            notes.append(f"{counts[0]} points found per signal, PointsInDataset states {stated} "
+                         "(the file is cut short): the points found kept")
+        return signals
 
     def _text_header(self, path: Path) -> dict:
         """Every ``key: value`` line before the first signal; keys may contain spaces."""

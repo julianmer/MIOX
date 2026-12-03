@@ -53,8 +53,9 @@ from miox.sniff import Format, Sniff
 # (point N / 2 + 1) on the .SHIFT REFERENCE axis. A comment after the values of a data line is     #
 # taken out before nmrglue reads the file (it would join the line with the next); (XY..XY) tables  #
 # and peak tables are X, Y pairs scaled by XFACTOR and YFACTOR; commas between digits are decimal  #
-# points where only that gives the NPOINTS values; NTUPLES pages that repeat a page value are      #
-# further rows.                                                                                    #
+# points where only that gives the NPOINTS values, and XYDATA that miss NPOINTS by more than one   #
+# value are refused; a DIF line whose first Y is not the last Y of the line before (the Y check)   #
+# is noted; NTUPLES pages that repeat a page value are further rows.                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class JcampReader(Reader):
@@ -70,6 +71,16 @@ class JcampReader(Reader):
     PLAIN = re.compile(r"[\s,0-9.eE+-]*")  # the characters of an AFFN table
     PACKED = re.compile(r"[0-9.][+-]")  # a sign right after a digit: PAC form
     DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
+    X_VALUE = re.compile(r"^[ \t]*([+-]?\d+\.?\d*|[+-]?\.\d+)", re.M)  # X, without exponent
+    DIF_FORM = re.compile(r"[%J-Rj-r]")
+    SQZ = {"@": "0"} | {chr(65 + i): str(i + 1) for i in range(9)} | {
+        chr(97 + i): str(-i - 1) for i in range(9)}  # A-I 1-9, a-i -1 to -9
+    DIF = {"%": "0"} | {chr(74 + i): str(i + 1) for i in range(9)} | {
+        chr(106 + i): str(-i - 1) for i in range(9)}  # J-R 1-9, j-r -1 to -9
+    DUP = {chr(83 + i): str(i + 1) for i in range(8)} | {"s": "9"}  # S-Z 1-8, s 9
+    # each value as "form value", form 1 SQZ, 2 DIF, 3 DUP (the X of a line becomes "0 0")
+    FORMS = str.maketrans({c: f" {form} {digit}" for form, digits in ((1, SQZ), (2, DIF), (3, DUP))
+                           for c, digit in digits.items()})
     KEYS = (  # (standard key, label, kind)
         ("SequenceName", ".PULSESEQUENCE", str),
         ("Solvent", ".SOLVENTNAME", str),
@@ -108,6 +119,7 @@ class JcampReader(Reader):
     # --- FIDs ------------------------------------------------------------------------------------
 
     def _fid(self, sniff: Sniff, block: dict, name: str, notes: list[str]) -> MRSData:
+        self._y_check(block, notes)
         rows, pages = self._rows(block)
         if any(i is None for _, i in rows):
             notes.append("FID without imaginary page: real samples, stored as the real part")
@@ -165,6 +177,7 @@ class JcampReader(Reader):
         frequency = self._observe(block)
         if frequency is None:
             raise ReaderError(f"{sniff.path}: spectrum without .OBSERVE FREQUENCY")
+        self._y_check(block, notes)
         x, values = self._spectrum_values(block, notes)
         ppm = self._ppm(block, x, frequency)
         if ppm[0] < ppm[-1]:  # chemical shift falls with the index
@@ -212,6 +225,8 @@ class JcampReader(Reader):
             values = self._counted(block, block["XYDATA"][0],
                                    lambda text: jcampdx._parse_data(text)[0], notes)
             stated = self._first(block, "NPOINTS")
+            if stated and abs(int(float(stated)) - values.size) > 1:
+                raise ReaderError(f"XYDATA: NPOINTS {stated} but {values.size} values")
             if stated and int(float(stated)) != values.size:
                 notes.append(f"NPOINTS {stated} but {values.size} values, which FIRSTX, "
                                    "LASTX and DELTAX span")
@@ -252,6 +267,53 @@ class JcampReader(Reader):
         if error is not None:
             raise error
         return result
+
+    def _y_check(self, block: dict, notes: list[str]) -> None:
+        """Notes the lines of DIF tables whose first Y is not the last Y of the line before (the
+        Y check); the values stay as nmrglue reads them, the line going on from the last Y of
+        the line before."""
+        for label in ("XYDATA", "DATATABLE"):
+            for table in block.get(label, []):
+                body = table.partition("\n")[2]
+                if not self.DIF_FORM.search(body) or (checked := self._y_checks(body)) is None:
+                    continue
+                checks, failed = checked
+                if failed:
+                    x, last, first = failed[0]
+                    notes.append(f"{label}: the DIF Y check fails on {len(failed)} of {checks} "
+                                 f"lines (first at X {x}: {first:g}, the line before ends at "
+                                 f"{last:g}); the values go on from the line before, as "
+                                 "nmrglue reads them")
+
+    def _y_checks(self, body: str) -> tuple[int, list[tuple[str, float, float]]] | None:
+        """The Y checks of a table in SQZ, DIF and DUP form: their number and the failed ones as
+        (X of the line, last Y of the line before, first Y); None for a table in another form."""
+        xs = [x.strip() for x in self.X_VALUE.findall(body)]
+        try:
+            pairs = np.array(self.X_VALUE.sub(" 0 0", body).translate(self.FORMS).split(),
+                             dtype=float).reshape(-1, 2)
+        except ValueError:
+            return None
+        form, value = pairs[:, 0], pairs[:, 1]
+        starts = np.flatnonzero(form == 0)
+        if not xs or len(starts) != len(xs) or starts[0] or not np.isin(form, (0, 1, 2, 3)).all():
+            return None
+        n, index = len(form), np.arange(len(form))
+        step = np.where(form == 2, value, 0.0)  # a DUP after a DIF adds the difference again
+        after_dif = np.flatnonzero((form == 3) & (np.r_[0, form[:-1]] == 2))
+        step[after_dif] = value[after_dif - 1] * (value[after_dif] - 1)
+        total = np.cumsum(step)
+        anchor = np.maximum.accumulate(np.where(form <= 1, index, 0))  # the SQZ value before
+        y = np.where(form == 1, value, 0.0)[anchor] - total[anchor] + total
+        first, last = starts + 1, np.r_[starts[1:], n] - 1
+        whole = (first <= last) & (form[np.minimum(first, n - 1)] == 1)
+        last_form = form[np.maximum.accumulate(np.where(form != 3, index, 0))[last]]
+        before = whole[:-1] & whole[1:] & (last_form[:-1] == 2)
+        a, b = y[last[:-1][before]], y[first[1:][before]]
+        tolerance = 1e-9 * max(1.0, float(np.abs(total).max()))
+        bad = np.flatnonzero(~np.isclose(a, b, rtol=1e-9, atol=tolerance))
+        lines = np.flatnonzero(before) + 1
+        return int(before.sum()), [(xs[lines[i]], float(a[i]), float(b[i])) for i in bad]
 
     @staticmethod
     def _pairs(text: str) -> tuple[np.ndarray, np.ndarray]:

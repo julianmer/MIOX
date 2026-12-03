@@ -47,7 +47,7 @@ def test_lcmodel_basis(tmp_path):
              " IDBASI = 'test',", " FMTBAS = '(2E15.6)',", " BADELT = 0.00025,", " NDATAB = 64",
              " $END"]
     for name, frequency, shift in (("NAA", 100, 0), ("Cr", -50, 5)):
-        spectrum = np.roll(np.fft.fft(_fid(frequency)), shift)
+        spectrum = np.roll(np.fft.fft(_fid(frequency), norm="ortho"), shift)  # LCModel's scale
         lines += [" $BASIS", f" ID = '{name}',", f" METABO = '{name}',", f" ISHIFT = {shift}",
                   " $END"]
         lines += [f"{z.real:15.6E}{z.imag:15.6E}" for z in spectrum]

@@ -36,6 +36,10 @@ class YardlError(ValueError):
     """The file is not a yardl protocol file or does not follow its schema."""
 
 
+class YardlEndError(YardlError):
+    """A value reads past the end of the file."""
+
+
 #**************************************************************************************************#
 #                                           YardlSchema                                            #
 #**************************************************************************************************#
@@ -140,7 +144,8 @@ class YardlSchema:
 # datetimes as datetime64[ns]. A float32 outside an array is the shortest decimal that rounds to   #
 # the stored value (1.17, not 1.1699999570846558); arrays keep their dtype. The binary encoding's  #
 # arrays of fixed-size numbers are views of the file's bytes, which are read once; such an array   #
-# keeps them all in memory.                                                                        #
+# keeps them all in memory. A file cut short in its last stream (binary: no end marker; NDJSON:    #
+# a last line that is not whole) keeps the stream's complete items, said in ``notes``.             #
 #                                                                                                  #
 #**************************************************************************************************#
 class YardlFile:
@@ -154,14 +159,13 @@ class YardlFile:
             raw = bytearray(os.fstat(fh.fileno()).st_size)
             del raw[fh.readinto(raw) :]
         if raw.startswith(self.MAGIC):
-            self.encoding = "binary"
-            self.version, schema, self.steps = YardlBinary(raw).read()
+            self.encoding, decoder = "binary", YardlBinary(raw)
         elif self.NDJSON.match(raw):
-            self.encoding = "ndjson"
-            self.version, schema, self.steps = YardlNdjson(raw).read()
+            self.encoding, decoder = "ndjson", YardlNdjson(raw)
         else:
             raise YardlError(f"{self.path.name}: neither yardl binary nor yardl NDJSON")
-        self.schema = schema
+        self.version, self.schema, self.steps = decoder.read()
+        self.notes = decoder.notes
 
     @classmethod
     def protocol_name(cls, head: bytes) -> str | None:
@@ -199,6 +203,8 @@ class YardlBinary:
     def __init__(self, raw: bytes):
         self.raw = raw
         self.cache: dict[str, Callable[[int], tuple[Any, int]]] = {}
+        self.notes: list[str] = []
+        self.unended: int | None = None  # items of a stream that ran into the end of the file
 
     def read(self) -> tuple[int, YardlSchema, dict[str, Any]]:
         if not self.raw.startswith(YardlFile.MAGIC) or len(self.raw) < 9:
@@ -218,12 +224,16 @@ class YardlBinary:
         steps: dict[str, Any] = {}
         for name, node in schema.steps:
             decode = self.decoder(schema.concrete(node))
+            self.unended = None
             try:
                 steps[name], pos = decode(pos)
             except (IndexError, struct.error) as error:
                 raise YardlError(
                     f"step {name} reads past the end of the file: the stream ends early"
                 ) from error
+            if self.unended is not None:
+                self.notes.append(f"stream {name} ends without its end marker (the file is cut "
+                                  f"short): the {self.unended} complete items kept")
         if pos != len(self.raw):
             raise YardlError(f"{len(self.raw) - pos} bytes after the last protocol step")
         return version, schema, steps
@@ -261,7 +271,7 @@ class YardlBinary:
         window = np.frombuffer(self.raw, np.uint8, min(len(self.raw) - pos, 10 * count), pos)
         ends = np.flatnonzero(window < 0x80)[:count]
         if len(ends) < count:
-            raise YardlError("array of varints: the stream ends early")
+            raise YardlEndError("array of varints: the stream ends early")
         stop = int(ends[-1]) + 1
         starts = np.concatenate(([0], ends[:-1] + 1))
         group = np.repeat(np.arange(count), ends - starts + 1)
@@ -316,7 +326,7 @@ class YardlBinary:
             def string(pos: int) -> tuple[str, int]:
                 size, pos = self.uvarint(pos)
                 if pos + size > len(raw):
-                    raise YardlError("string: the stream ends early")
+                    raise YardlEndError("string: the stream ends early")
                 return raw[pos : pos + size].decode("utf-8"), pos + size
             return string
         if name == "date":
@@ -375,7 +385,7 @@ class YardlBinary:
         if items in self.FIXED:
             dtype = self.FIXED[items]
             if pos + count * dtype.itemsize > len(self.raw):
-                raise YardlError("array: the stream ends early")
+                raise YardlEndError("array: the stream ends early")
             values = np.frombuffer(self.raw, dtype, count, pos)
             return values, pos + count * dtype.itemsize
         if items in self.UNSIGNED:
@@ -457,13 +467,17 @@ class YardlBinary:
 
         def stream(pos: int) -> tuple[list, int]:
             items = []
-            while True:
-                count, pos = self.uvarint(pos)
-                if count == 0:
-                    return items, pos
-                for _ in range(count):
-                    value, pos = decode(pos)
-                    items.append(value)
+            try:
+                while True:
+                    count, pos = self.uvarint(pos)
+                    if count == 0:
+                        return items, pos
+                    for _ in range(count):
+                        value, pos = decode(pos)
+                        items.append(value)
+            except (IndexError, struct.error, YardlEndError):
+                self.unended = len(items)
+                return items, len(self.raw)
         return stream
 
 
@@ -490,6 +504,7 @@ class YardlNdjson:
 
     def __init__(self, raw: bytes):
         self.lines = [line for line in raw.decode("utf-8").splitlines() if line.strip()]
+        self.notes: list[str] = []
 
     def read(self) -> tuple[int, YardlSchema, dict[str, Any]]:
         try:
@@ -500,7 +515,14 @@ class YardlNdjson:
         nodes = {name: schema.concrete(node) for name, node in schema.steps}
         steps: dict[str, Any] = {}
         for number, line in enumerate(self.lines[1:], start=2):
-            entry = json.loads(line)
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError as error:
+                if number < len(self.lines):
+                    raise YardlError(f"line {number}: {error}") from error
+                self.notes.append(f"line {number}, the last, is not whole (the file is cut "
+                                  "short): left out")
+                break
             if not isinstance(entry, dict) or len(entry) != 1:
                 raise YardlError(f"line {number}: not a single protocol step")
             [(name, value)] = entry.items()

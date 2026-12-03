@@ -33,7 +33,8 @@ from miox.sniff import Format, Sniff
 #**************************************************************************************************#
 #                                                                                                  #
 # Reads one .rsp/.rsd pair. Times in the header are in ms, the frequency in Hz. The voxel geometry #
-# stays in the vendor header (not converted to an affine).                                         #
+# stays in the vendor header (not converted to an affine). The .rsd must hold whole FIDs, as many  #
+# as the measure_size grid states; other files are refused.                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class VasfReader(Reader):
@@ -62,7 +63,7 @@ class VasfReader(Reader):
         if points < 1 or not values.size or values.size % (2 * points):
             raise ReaderError(f"{rsd.name}: truncated: {values.size} values do not make whole "
                               f"FIDs of {points} complex points (measure_size_spectral)")
-        data = self._shape(values[0::2] + 1j * values[1::2], m)
+        data = self._shape(values[0::2] + 1j * values[1::2], m, rsd)
         field = f"{self.MEASUREMENT}/"
         frequency = float(m["frequency"]) / 1e6
         keys = {
@@ -81,10 +82,7 @@ class VasfReader(Reader):
             keys["InversionTime"] = (inversion, field + "inversion_time_1")
         notes = ["voxel geometry kept in the vendor header, not converted"]
         dwelltime = 1 / float(m["sweep_width"])
-        tags = ("DIM_USER_0",) if data.ndim == 5 else ()
-        d = self.dataset(
-            sniff, data, dwelltime, keys, header, rsp.stem, notes, self.SOURCE, dim_tags=tags
-        )
+        d = self.dataset(sniff, data, dwelltime, keys, header, rsp.stem, notes, self.SOURCE)
         d.meta.set("DwellTime", dwelltime, f"{self.SOURCE}: 1 / sweep_width", field + "sweep_width")
         return [d]
 
@@ -110,9 +108,12 @@ class VasfReader(Reader):
                 header.setdefault(section, {})[key.strip()] = value.split(";")[0].strip()
         return header
 
-    def _shape(self, fid: np.ndarray, m: dict[str, str]) -> np.ndarray:
+    def _shape(self, fid: np.ndarray, m: dict[str, str], rsd: Path) -> np.ndarray:
+        """The FIDs on the stated grid; a ReaderError where the file holds another number."""
         points = int(float(m["measure_size_spectral"]))
         grid = tuple(int(float(m.get(key, 1) or 1)) for key in self.GRID)
-        if np.prod(grid) * points == fid.size:
-            return fid.reshape(grid[::-1] + (points,)).transpose(2, 1, 0, 3)
-        return fid.reshape(-1, points).T.reshape(1, 1, 1, points, -1)
+        if np.prod(grid) * points != fid.size:
+            raise ReaderError(f"{rsd.name}: {fid.size // points} FIDs, the grid "
+                              f"{' x '.join(map(str, grid))} ({', '.join(self.GRID)}) states "
+                              f"{np.prod(grid)}")
+        return fid.reshape(grid[::-1] + (points,)).transpose(2, 1, 0, 3)

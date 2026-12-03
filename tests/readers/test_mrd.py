@@ -361,8 +361,13 @@ def test_yardl_binary_documentation_example(tmp_path):
     path.write_bytes(raw + b"\x00")
     with pytest.raises(YardlError, match="after the last"):
         YardlFile(path)
-    path.write_bytes(raw[:-3])
-    with pytest.raises(YardlError, match="past the end"):
+    path.write_bytes(raw[:-3])  # in the last point: the stream keeps the four before it
+    cut = YardlFile(path)
+    assert [(p["x"], p["y"]) for p in cut.steps["points"]] == points[:4]
+    assert cut.notes == ["stream points ends without its end marker (the file is cut short): the "
+                         "4 complete items kept"]
+    path.write_bytes(raw[: -len(body) + 4])  # in the array before the stream
+    with pytest.raises(YardlError, match="ends early"):
         YardlFile(path)
 
 

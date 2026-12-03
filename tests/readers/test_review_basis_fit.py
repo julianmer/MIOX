@@ -165,7 +165,7 @@ def test_lcmodel_basis_last_nmused_and_no_hzpppm(tmp_path):
     (tmp_path / "t.basis").write_text(_basis([1, 2, 3, 4], seqpar="", tail=" $NMUSED\n $END\n"))
     [b] = miox.load(tmp_path / "t.basis")
     assert b.metabolites == ["NAA"] and "SpectrometerFrequency" not in b.meta
-    assert np.allclose(b.fid("NAA"), np.fft.ifft([1, 2, 3, 4]))
+    assert np.allclose(b.fid("NAA"), np.fft.ifft([1, 2, 3, 4], norm="ortho"))
 
 
 def test_lcmodel_odd_number_of_values(tmp_path):

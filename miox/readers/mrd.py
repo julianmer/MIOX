@@ -47,10 +47,12 @@ from miox.yardl import YardlError, YardlFile
 # ns become ns // 10^6 (the converters take the ISMRMRD stamps as ms; the low 32 bits where the    #
 # layout cannot hold the value, noted), sample times in ns µs; the exact ns values, phase arrays,  #
 # channel orders, centre frequencies and user values beyond eight are kept in the vendor header;   #
-# other values the fields of the layout cannot hold refuse the file. Trajectories are (basis,      #
-# samples) per readout; a trajectory stored (samples, basis), as ismrmrd_to_mrd writes it, is      #
-# recognised by its sample count and transposed, one of another sample count left out (noted). A   #
-# file of the protocol "MrdNoiseCovariance" becomes one NoiseCovariance.                           #
+# other integers the fields of the layout cannot hold keep their low bits there, as the converters #
+# write them, the whole values in the vendor header (noted); a readout of more samples or channels #
+# than the layout holds refuses the file. Trajectories are (basis, samples) per readout; a         #
+# trajectory stored (samples, basis), as ismrmrd_to_mrd writes it, is recognised by its sample     #
+# count and transposed, one of another sample count left out (noted). A file of the protocol       #
+# "MrdNoiseCovariance" becomes one NoiseCovariance.                                                #
 #                                                                                                  #
 #**************************************************************************************************#
 class MrdReader(IsmrmrdReader):
@@ -137,7 +139,7 @@ class MrdReader(IsmrmrdReader):
             items.setdefault(tag, []).append(value)
             if tag.startswith("image"):
                 images.append((tag, value))
-        notes = [f"MRD stream, {stream.encoding} encoding"]
+        notes = [f"MRD stream, {stream.encoding} encoding", *stream.notes]
         if not header:
             notes.append("no MRD header in the stream")
         skipped = {tag: len(v) for tag, v in items.items()
@@ -251,6 +253,7 @@ class MrdReader(IsmrmrdReader):
             *self.OPTIONAL)}
         counters: dict[str, list] = {name: [] for name in self.COUNTERS}
         absent: Counter = Counter()
+        wrapped: dict[str, list] = {}  # layout field: the whole values, where some do not fit
         extra: dict[str, list] = {"acquisition_time_stamp_ns": [], "sample_time_ns": [],
                                   "physiology_time_stamp_ns": [], "channel_order": [],
                                   "phase": [], "user_int": [], "user_float": [], "idx_user": [],
@@ -288,8 +291,9 @@ class MrdReader(IsmrmrdReader):
                                         ("idx_user", None, heads["idx"]["user"])):
                 values = head["idx"]["user"] if field is None else head[field]
                 extra[name].append(values)
-                self._fit(file_name, name.replace("idx_", "idx."), values[:8], target.dtype)
-                target[i, : min(len(values), 8)] = values[:8]
+                if self._beyond(values[:8], target.dtype):
+                    wrapped[name] = extra[name]
+                target[i, : min(len(values), 8)] = self._low_bits(values[:8], target.dtype)
             phase = acquisition["phase"]  # copied: a view would keep the file's bytes
             extra["phase"].append(None if phase is None else phase.copy())
             trajectory, flipped = self._trajectory_of(acquisition["trajectory"], samples[i])
@@ -298,12 +302,14 @@ class MrdReader(IsmrmrdReader):
             trajectories.append(trajectory)
             swapped += flipped
         for name, values in columns.items():
-            self._fit(file_name, name, values, heads[name].dtype)
-            heads[name] = values
+            if self._beyond(values, heads[name].dtype):
+                wrapped[name] = values
+            heads[name] = self._low_bits(values, heads[name].dtype)
         for name, values in counters.items():
             field = self.COUNTERS[name]
-            self._fit(file_name, f"idx.{field}", values, heads["idx"][field].dtype)
-            heads["idx"][field] = values
+            if self._beyond(values, heads["idx"][field].dtype):
+                wrapped[f"idx_{field}"] = values
+            heads["idx"][field] = self._low_bits(values, heads["idx"][field].dtype)
         dims = np.array([t.shape[0] for t in trajectories], dtype=int)
         heads["trajectory_dimensions"] = dims
         trajectory = None
@@ -325,12 +331,17 @@ class MrdReader(IsmrmrdReader):
                          "layout in milliseconds: their low 32 bits are kept there, as the MRD "
                          "converters write them, the whole values in the vendor header "
                          "(acquisition_time_stamp_ns, physiology_time_stamp_ns)")
+        if wrapped:
+            notes.append(f"values of {', '.join(wrapped)} exceed the 16 bits of the ISMRMRD "
+                         "layout: their low 16 bits are kept there, as the MRD converters write "
+                         "them, the whole values in the vendor header")
         unset = [f"{field} ({count})" for field, count in absent.items() if count]
         if unset:
             notes.append("absent in the stream, 0 in the ISMRMRD layout: " + ", ".join(unset))
         meta = self._meta(header, notes)
         self._acquisition_keys(meta, heads, samples, extra["sample_time_ns"])
         self._keep(meta, extra, n, notes)
+        meta.vendor["acquisitions"] |= wrapped
         provenance = self.provenance(sniff, tuple(notes))
         return RawData(
             data, heads, meta, provenance, "data", trajectory, samples, self._encoding(header),
@@ -349,6 +360,23 @@ class MrdReader(IsmrmrdReader):
         if trajectory.shape[1] != samples and trajectory.shape[0] == samples:
             return trajectory.T, True
         return trajectory, False
+
+    @staticmethod
+    def _beyond(values: Any, dtype: np.dtype) -> bool:
+        """Whether integers of ``values`` lie outside the integer ``dtype``."""
+        if dtype.kind not in "iu" or len(values) == 0:
+            return False
+        values = np.asarray(values)
+        limits = np.iinfo(dtype)
+        return bool(((values < limits.min) | (values > limits.max)).any())
+
+    @staticmethod
+    def _low_bits(values: Any, dtype: np.dtype) -> Any:
+        """Integers as the integer ``dtype`` holds them: their low bits, as a C cast keeps
+        them."""
+        if dtype.kind not in "iu" or len(values) == 0:
+            return values
+        return np.asarray(values).astype(dtype)
 
     @staticmethod
     def _fit(file_name: str, field: str, values: Any, dtype: np.dtype) -> None:
