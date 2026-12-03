@@ -97,7 +97,7 @@ class BrukerReader(Reader):
         "PhaseEncodingSteps": ("VisuAcqPhaseEncSteps", None),
     }
     LIST_KEYS = ("SpectrometerFrequency", "ResonantNucleus")
-    SEX = {"MALE": "M", "FEMALE": "F", "UNKNOWN": "O"}  # DICOM PatientSex codes
+    SEX = {"MALE": "M", "FEMALE": "F"}  # DICOM PatientSex codes; UNKNOWN, UNDEFINED left out
     POSITIONS = {  # VisuSubjectPosition -> DICOM PatientPosition
         "Head_Supine": "HFS", "Head_Prone": "HFP", "Head_Left": "HFDL", "Head_Right": "HFDR",
         "Foot_Supine": "FFS", "Foot_Prone": "FFP", "Foot_Left": "FFDL", "Foot_Right": "FFDR",
@@ -301,8 +301,8 @@ class BrukerReader(Reader):
         def set_text(key: str, value: Any, field: str) -> None:
             meta.set(key, value, f"{self.SOURCE}: {field}", f"visu_pars/{field}")
 
-        if sex := text("VisuSubjectSex"):
-            set_text("PatientSex", self.SEX.get(sex, sex), "VisuSubjectSex")
+        if sex := self.SEX.get(text("VisuSubjectSex")):
+            set_text("PatientSex", sex, "VisuSubjectSex")
         if position := text("VisuSubjectPosition"):
             code = self.POSITIONS.get(position, position)
             set_text("PatientPosition", code, "VisuSubjectPosition")
