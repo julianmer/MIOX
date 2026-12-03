@@ -6,6 +6,7 @@ CONTINUATION.md
 PLAN.md
 FORMATS.md
 SPEC2NII_FIXES.md
+UPSTREAM_ISSUES.md
 
 # test data (fetched by scripts/fetch_test_data.py)
 tests/data/

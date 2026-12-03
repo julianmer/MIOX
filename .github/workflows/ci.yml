@@ -41,6 +41,19 @@ jobs:
           [importlib.import_module('miox.readers.' + m.name) for m in pkgutil.iter_modules(r.__path__)];
           import miox.quicklook_pages, miox.viewer, miox.preview"
 
+  backends:  # optional: the processing pipeline on PyTorch, JAX and TensorFlow arrays
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --extra dev
+      - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: uv pip install jax tensorflow
+      - run: uv run --no-sync pytest -m backends
+
   data:
     runs-on: ubuntu-latest
     steps:

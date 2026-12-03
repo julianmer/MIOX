@@ -16,9 +16,10 @@
 #          the MRD project's own tools, and single members of large Zenodo archives (Varian        #
 #          imaging scans) read through HTTP range requests, and zip archives (nmrglue's NMR test   #
 #          data, Spinsolve sets); NMR samples of BMRB entries, NMRPipe, SIMPSON and RS2D files;    #
-#          RNMRTK files written by nmrglue's converter from its Bruker samples. Repositories,      #
-#          files, archives and Zenodo records write a marker (.fetched in their folder) as their   #
-#          last step; --check reports what each source holds without fetching anything.            #
+#          RNMRTK files written by nmrglue's converter from its Bruker samples; MaRGE files,       #
+#          member by member, from the zip of a TU Graz repository record. Repositories, files,     #
+#          archives and Zenodo records write a marker (.fetched in their folder) as their last     #
+#          step; --check reports what each source holds without fetching anything.                 #
 #                                                                                                  #
 ####################################################################################################
 
@@ -627,6 +628,20 @@ class DataFetcher:
             "_ground_truth/1.3.0/thr_voxeluncp001/nidm.ttl",
         )
     }
+    MARGE = (  # MaRGE FENCE data (TU Graz, CC BY 4.0): members of the record's 2.2 GB zip
+        "https://repository.tugraz.at/api/records/j111b-6q129/files/data.zip/container/data"
+    )
+    MARGE_FILES = {  # a Localizer, a noise scan and a RARE with their .csv, one setup note
+        name: name for name in (
+            "FENCE_InVivoSNR/FENCE/FENCE_Setup.txt",
+            "FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.csv",
+            "FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.mat",
+            "FENCE_InVivoSNR/FENCE/Spectrum/Localizer.972.csv",
+            "FENCE_InVivoSNR/FENCE/Spectrum/Localizer.972.mat",
+            "FENCE_Phantom_OSIIcoil/NoShield/Imaging/Grounding_RARE.2025.11.07.15.38.47.924.csv",
+            "FENCE_Phantom_OSIIcoil/NoShield/Imaging/Grounding_RARE.2025.11.07.15.38.47.924.mat",
+        )
+    }
     FILES = {
         "pynrrd": (PYNRRD, dict(zip(PYNRRD_FILES, PYNRRD_FILES, strict=True))),
         "agilent_fdf": (SWELLING, dict(zip(SWELLING_FILES, SWELLING_FILES, strict=True))),
@@ -647,6 +662,7 @@ class DataFetcher:
         "gdcmdata": (MALATERRE, GDCMDATA_FILES),
         "philips_dixon": (CORONADO, CORONADO_FILES),
         "nidmresults": (NIDMRESULTS, NIDMRESULTS_FILES),
+        "marge": (MARGE, MARGE_FILES),
     }
     COWS = "https://s3.amazonaws.com/openneuro.org/ds006812/sub-01/mrs/sourcedata"  # OpenNeuro
     COWS_FILES = {  # ds006812 (CC0): Siemens Prisma twix, sLASER metabolite and macromolecule scans

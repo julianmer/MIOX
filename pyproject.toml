@@ -28,19 +28,19 @@ classifiers = [
 dependencies = [
     "brukerapi>=0.2.5,<0.2.6",  # later releases strip the <> of texts the Bruker readers match
     "f90nml>=1.5",
-    "h5py>=3.10",
+    "h5py>=3.13",
     "mat-io>=1.0",
     "matplotlib>=3.8",
     "nibabel>=5.2",
     "nifti-mrs>=1.4",
     "nifti-mrs-plus>=0.2.1",
     "nmrglue>=0.12",
-    "numpy>=1.26",
+    "numpy>=2.2.2",
     "pydicom>=3.0",
     "pymapvbvd>=0.6",
     "python-gdcm>=3.2.6",
     "scipy>=1.15",
-    "zarr>=2.18",
+    "zarr>=3",
 ]
 
 [project.optional-dependencies]
