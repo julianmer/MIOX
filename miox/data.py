@@ -31,7 +31,7 @@ from mrs_tools.constants import GYRO_MAG_RATIO
 # own
 from miox.meta.keys import KeyTable
 from miox.meta.meta import Meta
-from miox.sniff import Format
+from miox.sniffing import Format
 
 if TYPE_CHECKING:
     from nifti_mrs.nifti_mrs import NIFTI_MRS

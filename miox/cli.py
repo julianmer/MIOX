@@ -48,7 +48,7 @@ from miox.data import (
     Transform,
 )
 from miox.readers import Loader, ReaderError
-from miox.sniff import Format, Kind, Sniffer
+from miox.sniffing import Format, Kind, Sniffer
 
 
 #**************************************************************************************************#

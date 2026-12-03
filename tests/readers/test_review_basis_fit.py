@@ -33,7 +33,7 @@ import scipy.io
 import miox
 from miox.readers.base import ReaderError
 from miox.readers.spant_rds import RObject, RSerial, SpantRdsReader
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 
 SPANT = Path(__file__).parents[1] / "data/spant/tests/testthat/abfit_sim_mrs_data.rds"
 

@@ -27,7 +27,7 @@ from miox.data import MRImage, RawData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.ismrmrd import IsmrmrdReader
 from miox.readers.siemens_twix_raw import SiemensTwixRaw
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

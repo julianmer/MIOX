@@ -29,7 +29,7 @@ import numpy as np
 from miox.data import Transform
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 LPS = np.diag([-1.0, -1.0, 1.0, 1.0])  # flips x and y between LPS (DICOM) and RAS
 

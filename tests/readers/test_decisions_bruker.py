@@ -27,7 +27,7 @@ import pytest
 # own
 import miox
 from miox.readers.rf_pulse import BrukerShapeReader
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 
 BRUKER = "spec2nii_test_data/bruker"
 SHAPES = "bruker_data_test/data/zipped/ibuprofen/fid/cosy/3"

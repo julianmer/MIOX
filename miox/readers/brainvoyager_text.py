@@ -29,7 +29,7 @@ from miox.data import MRImage, Protocol, Surface, Transform
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.brainvoyager import bv_affine
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 FIELD = re.compile(r"^([A-Za-z][\w ]*?):\s*(.*)$")

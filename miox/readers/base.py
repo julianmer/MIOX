@@ -36,7 +36,7 @@ from nifti_mrs.nifti_mrs import NIFTI_MRS
 # own
 from miox.data import BasisSet, FitResult, MRSData, PriorSet, Provenance
 from miox.meta.meta import Meta
-from miox.sniff import Format, Sniff, Sniffer
+from miox.sniffing import Format, Sniff, Sniffer
 
 
 #**************************************************************************************************#

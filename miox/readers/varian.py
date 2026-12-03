@@ -28,7 +28,7 @@ import numpy as np
 from miox.data import MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.varian_raw import VarianRaw
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

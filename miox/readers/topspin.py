@@ -29,7 +29,7 @@ import numpy as np
 from miox.data import MRImage, MRSData, Protocol
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff, Sniffer
+from miox.sniffing import Format, Sniff, Sniffer
 
 
 #**************************************************************************************************#

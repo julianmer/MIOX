@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 from miox.data import PriorSet
 from miox.readers.base import Reader, ReaderError
 from miox.readers.vespa_viff import VespaViffReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

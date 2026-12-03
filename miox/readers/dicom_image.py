@@ -40,7 +40,7 @@ from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.dicom_derived import DerivedKeys, Tag, find_tag, seconds_of_day
 from miox.readers.dicom_mrs import DicomMrsReader
-from miox.sniff import Format, Sniff, open_dicom, read_dicom
+from miox.sniffing import Format, Sniff, open_dicom, read_dicom
 
 
 #**************************************************************************************************#

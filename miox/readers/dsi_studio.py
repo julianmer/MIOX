@@ -30,7 +30,7 @@ from miox.data import MRImage
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.tractograms import matlab_v4
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

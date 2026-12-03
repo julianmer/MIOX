@@ -30,7 +30,7 @@ from miox.data import Protocol
 from miox.meta import Meta
 from miox.readers.base import ReaderError
 from miox.readers.philips_examcard import PhilipsExamCardReader
-from miox.sniff import Format, Sniff, open_dicom
+from miox.sniffing import Format, Sniff, open_dicom
 
 
 #**************************************************************************************************#

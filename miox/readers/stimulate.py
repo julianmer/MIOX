@@ -26,7 +26,7 @@ import numpy as np
 from miox.data import MRImage
 from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0])
 

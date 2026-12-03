@@ -25,7 +25,7 @@ from pathlib import Path
 # own
 from miox.meta.keys import KeyTable
 from miox.readers import Loader
-from miox.sniff import Format
+from miox.sniffing import Format
 
 
 #**************************************************************************************************#

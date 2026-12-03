@@ -24,7 +24,7 @@ import scipy.io
 
 # own
 from miox import sniff
-from miox.sniff import Format, Kind
+from miox.sniffing import Format, Kind
 
 
 def test_rda(tmp_path):

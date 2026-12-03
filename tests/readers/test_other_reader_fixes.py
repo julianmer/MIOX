@@ -42,7 +42,7 @@ from miox.readers.physio import BidsPhysioReader, GePhysioReader, HcpPhysioReade
 from miox.readers.siemens_dicom_protocol import SiemensDicomProtocolReader
 from miox.readers.siemens_protocol import SiemensPrintedProtocolReader, SiemensProtocolReader
 from miox.readers.spant_rds import RSerial
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 
 PMU = Path(__file__).parents[1] / "data/bidsphysio/bidsphysio.pmu2bids/tests/data"
 

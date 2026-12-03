@@ -47,7 +47,7 @@ from miox.data import (
     Transform,
 )
 from miox.readers.base import IncompleteError, Reader, ReaderError
-from miox.sniff import Format, Sniff, Sniffer
+from miox.sniffing import Format, Sniff, Sniffer
 
 Dataset = (
     MRSData | MRImage | RawData | PriorSet | FitResult | PulseSequence | NoiseCovariance

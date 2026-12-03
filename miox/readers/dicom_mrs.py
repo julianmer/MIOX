@@ -38,7 +38,7 @@ from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
 from miox.readers.siemens_twix_mrs import TwixMrs
 from miox.readers.uih_dicom_mrs import UihDicomMrs
-from miox.sniff import Format, Sniff, open_dicom, read_dicom
+from miox.sniffing import Format, Sniff, open_dicom, read_dicom
 
 
 #**************************************************************************************************#

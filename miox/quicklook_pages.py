@@ -46,7 +46,7 @@ from miox.data import (
 )
 from miox.processing import Spectral
 from miox.quicklook import ImagePage, Plot, details, document
-from miox.sniff import Format
+from miox.sniffing import Format
 
 WIDTH = 900  # drawing width of every plot
 

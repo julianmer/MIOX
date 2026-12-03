@@ -34,7 +34,7 @@ from mrs_tools.constants import PPM_SHIFT
 # own
 from miox.data import BasisSet, FitResult, MRImage, MRSData
 from miox.processing import PROTON_REFERENCE, RawPipeline, Spectral
-from miox.sniff import Format, Sniffer
+from miox.sniffing import Format, Sniffer
 
 NMR_FORMATS = {Format.TOPSPIN, Format.TOPSPIN_PROCESSED, Format.JCAMP_NMR, Format.NMRML,
                Format.JEOL_JDF, Format.TECMAG_TNT, Format.NMRPIPE, Format.SPARKY, Format.SIMPSON,

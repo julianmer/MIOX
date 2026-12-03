@@ -35,7 +35,7 @@ import pytest
 import miox
 from miox.meta import Key
 from miox.readers.lcmodel_raw import LcmodelRawReader
-from miox.sniff import Kind
+from miox.sniffing import Kind
 from tests.readers.test_archive import FID, RAW, archive, nested
 
 

@@ -27,7 +27,7 @@ import pydicom
 # own
 from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
-from miox.sniff import read_dicom
+from miox.sniffing import read_dicom
 
 
 #**************************************************************************************************#

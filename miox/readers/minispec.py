@@ -28,7 +28,7 @@ import numpy as np
 from miox.data import Protocol, RelaxationData
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#
@@ -135,7 +135,7 @@ class MinispecReader(Reader):
             if not decays:
                 raise ReaderError(f"{sniff.path.name}: a CONTIN distribution without its decay "
                                   "(.dps of the same name before _CONTIN_)")
-            from miox.sniff import Sniffer
+            from miox.sniffing import Sniffer
 
             return self.read(Sniffer().sniff(decays[0]))
         notes = []

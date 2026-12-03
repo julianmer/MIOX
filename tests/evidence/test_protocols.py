@@ -175,7 +175,7 @@ def test_siemens_dicom_protocols_equal_their_images():
     protocol in the same set: TR, TE and flip angle."""
     import pydicom
 
-    from miox.sniff import open_dicom
+    from miox.sniffing import open_dicom
 
     files = (sorted(PUBLIC_DATA.glob("dcm_qa*/In/**/*.SR"))
              + sorted(PUBLIC_DATA.glob("dcm_qa_xa30/In/**/*_Raw.dcm"))
@@ -231,7 +231,7 @@ def test_dicom_folders_decide_by_their_images_and_read_their_protocols():
     """A series folder mixing enhanced images with raw-data (protocol) DICOMs is an image
     folder; a folder holding only protocol DICOMs loads one Protocol per file."""
     from miox.data import MRImage, Protocol
-    from miox.sniff import Kind, sniff
+    from miox.sniffing import Kind, sniff
 
     mixed = PUBLIC_DATA / "dcm_qa_philips_enh/In/enh"
     assert sniff(mixed).kind == Kind.IMAGING

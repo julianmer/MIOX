@@ -31,7 +31,7 @@ import numpy as np
 from miox.data import MRImage
 from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

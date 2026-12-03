@@ -31,7 +31,7 @@ from miox.matfile import MatFile
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.ismrmrd import IsmrmrdReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

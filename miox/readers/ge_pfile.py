@@ -24,7 +24,7 @@ from miox.readers.base import Reader, ReaderError
 from miox.readers.ge_pfile_mrs import GePfileMrs
 from miox.readers.ge_pfile_raw import GePfileRaw
 from miox.readers.ge_rdb import GeRdbHeader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

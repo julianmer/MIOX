@@ -28,7 +28,7 @@ import numpy as np
 from miox.data import MRImage, Surface
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 DEFAULT_CUBE = 256  # BrainVoyager's framing cube when a file does not name its VMR's
 CONVENTIONS = {0: "unknown", 1: "radiological", 2: "neurological"}

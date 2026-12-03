@@ -25,7 +25,7 @@ import pytest
 # own
 import miox
 from miox.readers import base
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 
 
 def test_miox_version_comes_from_the_module_not_the_distribution(monkeypatch: pytest.MonkeyPatch):

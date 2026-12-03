@@ -37,7 +37,7 @@ from miox.readers.jeol import JeolReader
 from miox.readers.minispec import Report
 from miox.readers.philips_examcard import PhilipsExamCardReader
 from miox.readers.rs2d import Rs2dReader
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 from tests.conftest import PUBLIC_DATA
 
 SIDEBANDS = (PUBLIC_DATA / "mrsimulator/tests/spectral_integration_tests/"

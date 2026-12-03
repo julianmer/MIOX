@@ -26,7 +26,7 @@ from miox.audit import Auditor, Status
 from miox.cli import CLI
 from miox.data import MRSData, Provenance
 from miox.meta import Meta
-from miox.sniff import Format
+from miox.sniffing import Format
 
 
 def _nifti_mrs(path, echo_time=0.03):

@@ -25,7 +25,7 @@ from miox.data import MRSData
 from miox.matfile import MatFile
 from miox.readers.base import Reader, ReaderError
 from miox.readers.fida_mat import FidaReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

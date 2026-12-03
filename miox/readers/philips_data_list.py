@@ -29,7 +29,7 @@ from miox.data import MRSData, RawData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_list_raw import PhilipsListRaw
 from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

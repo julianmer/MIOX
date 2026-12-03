@@ -29,7 +29,7 @@ from nifti_mrs.nifti_mrs import NIFTI_MRS
 from miox.data import MRSData
 from miox.readers.base import Reader
 from miox.readers.nibabel_image import NibabelImageReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

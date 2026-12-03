@@ -24,7 +24,7 @@ import numpy as np
 
 # own
 import miox
-from miox.sniff import Format, Kind, Sniffer
+from miox.sniffing import Format, Kind, Sniffer
 
 CHANNELS = (  # name, units, divider, points, type (2 int16, 1 float64), scale, offset
     ("Pulse", "Volts", 1, 13, 2, 0.5, 1.0),

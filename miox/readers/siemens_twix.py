@@ -32,7 +32,7 @@ from miox.readers.dicom_derived import DerivedKeys
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_twix_mrs import SiemensGsl, TwixMrs
 from miox.readers.siemens_twix_raw import SiemensTwixRaw
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

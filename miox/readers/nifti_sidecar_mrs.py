@@ -30,7 +30,7 @@ from mrs_tools.constants import GYRO_MAG_RATIO
 from miox.data import MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.nibabel_image import NibabelImageReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

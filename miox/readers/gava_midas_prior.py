@@ -26,7 +26,7 @@ from pathlib import Path
 # own
 from miox.data import PriorSet
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

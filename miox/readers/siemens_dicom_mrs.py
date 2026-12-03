@@ -34,7 +34,7 @@ with warnings.catch_warnings():  # nibabel.nicom warns on import that it is expe
 from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
-from miox.sniff import read_dicom
+from miox.sniffing import read_dicom
 
 
 #**************************************************************************************************#

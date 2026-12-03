@@ -29,7 +29,7 @@ from miox.meta import Meta
 from miox.readers.base import ReaderError
 from miox.readers.ismrmrd import IsmrmrdReader
 from miox.readers.pulseq import PulseqReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 from miox.yardl import YardlError, YardlFile
 
 

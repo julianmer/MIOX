@@ -28,7 +28,7 @@ from scipy.spatial.transform import Rotation
 from miox.data import MRSData
 from miox.processing import Spectral
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

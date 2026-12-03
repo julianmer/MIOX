@@ -32,7 +32,7 @@ from miox.data import MRImage, MRSData
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.topspin import TopSpinReader
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

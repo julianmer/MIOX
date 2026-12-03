@@ -32,7 +32,7 @@ with warnings.catch_warnings():  # nibabel.nicom warns on import that it is expe
 from miox.data import Protocol
 from miox.readers.base import ReaderError
 from miox.readers.siemens_protocol import SiemensProtocolReader
-from miox.sniff import Format, Sniff, open_dicom
+from miox.sniffing import Format, Sniff, open_dicom
 
 
 #**************************************************************************************************#

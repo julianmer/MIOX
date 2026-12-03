@@ -33,7 +33,7 @@ from miox.readers.bruker_2dseq import Bruker2dseq
 from miox.readers.bruker_mrs import BrukerMrs
 from miox.readers.bruker_raw import BrukerRaw
 from miox.readers.dicom_image import DicomImageReader
-from miox.sniff import Format, Kind, Sniff, Sniffer
+from miox.sniffing import Format, Kind, Sniff, Sniffer
 
 
 #**************************************************************************************************#

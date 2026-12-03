@@ -28,7 +28,7 @@ import numpy as np
 # own
 from miox.data import FitResult
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

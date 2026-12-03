@@ -25,7 +25,7 @@ import pytest
 
 # own
 from miox import MRSData, load
-from miox.sniff import Format, Sniffer
+from miox.sniffing import Format, Sniffer
 
 
 def _corr(a, b) -> float:

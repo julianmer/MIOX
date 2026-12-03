@@ -29,7 +29,7 @@ from miox.data import MRImage, MRSData, RawData
 from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.uih_ismrmrd_mrs import UihIsmrmrdMrs
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

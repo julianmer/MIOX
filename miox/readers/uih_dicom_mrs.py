@@ -26,7 +26,7 @@ import pydicom
 from miox.readers.base import Reader
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
-from miox.sniff import read_dicom
+from miox.sniffing import read_dicom
 
 
 #**************************************************************************************************#

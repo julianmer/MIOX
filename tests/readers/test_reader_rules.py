@@ -30,7 +30,7 @@ import pytest
 import miox
 from miox.readers.base import ReaderError
 from miox.readers.text_fid import TextFidReader
-from miox.sniff import Format, Kind, Sniff
+from miox.sniffing import Format, Kind, Sniff
 from miox.yardl import YardlError, YardlFile
 from tests.readers.test_mrd import MRD_SCHEMA, YardlWriter, _acquisition
 from tests.readers.test_mrd import _header as _mrd_header

@@ -36,7 +36,7 @@ from miox.data import (
     Transform,
 )
 from miox.readers import IncompleteError, Loader, ReaderError, load
-from miox.sniff import Format, Kind, Sniff, Sniffer, sniff
+from miox.sniffing import Format, Kind, Sniff, Sniffer, sniff
 
 __version__ = "0.1.7"
 __all__ = [

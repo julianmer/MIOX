@@ -23,7 +23,7 @@ from mrs_tools.constants import GYRO_MAG_RATIO
 from miox.data import BasisSet
 from miox.matfile import MatFile
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff
+from miox.sniffing import Format, Sniff
 
 
 #**************************************************************************************************#

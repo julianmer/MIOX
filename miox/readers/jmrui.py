@@ -28,7 +28,7 @@ import numpy as np
 # own
 from miox.data import BasisSet, MRSData
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff, Sniffer
+from miox.sniffing import Format, Sniff, Sniffer
 
 
 #**************************************************************************************************#

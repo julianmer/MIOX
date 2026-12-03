@@ -139,7 +139,7 @@ def test_faces_are_filled_between_their_vertices():
     from miox.data import Provenance, Surface
     from miox.meta import Meta
     from miox.quicklook_pages import SurfacePage
-    from miox.sniff import Format
+    from miox.sniffing import Format
 
     vertices = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], dtype=float)
     faces = np.array([[0, 1, 2], [0, 2, 3]])
@@ -157,7 +157,7 @@ def test_plain_image_recovers_a_box_from_its_k_space():
     oversampling: the plain image is the box, cropped to the 64-sample matrix."""
     from miox.data import Provenance, RawData
     from miox.meta import Meta
-    from miox.sniff import Format
+    from miox.sniffing import Format
 
     lines, samples = 64, 128
     box = np.zeros((lines, samples))
@@ -189,7 +189,7 @@ def test_long_readouts_are_pooled_before_drawing():
     maximum so an isolated peak survives; short readouts are untouched."""
     from miox.data import Provenance, RawData
     from miox.meta import Meta
-    from miox.sniff import Format
+    from miox.sniffing import Format
 
     lines, samples = 8, 25000
     headers = np.zeros(lines, dtype=RawData.HEADER)
@@ -210,7 +210,7 @@ def test_central_partition_of_a_3d_acquisition_is_shown():
     """Equally filled partitions: the central one (index N // 2) is drawn, not the first."""
     from miox.data import Provenance, RawData
     from miox.meta import Meta
-    from miox.sniff import Format
+    from miox.sniffing import Format
 
     lines, partitions = 6, 20
     headers = np.zeros(lines * partitions, dtype=RawData.HEADER)
@@ -232,7 +232,7 @@ def test_noise_readouts_get_time_and_spectrum_panes():
     from miox.data import Provenance, RawData
     from miox.meta import Meta
     from miox.readers.ismrmrd import IsmrmrdReader
-    from miox.sniff import Format
+    from miox.sniffing import Format
 
     rng = np.random.default_rng(0)
     data = (rng.standard_normal((3, 2, 256)) + 1j * rng.standard_normal((3, 2, 256)))

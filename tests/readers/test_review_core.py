@@ -46,7 +46,7 @@ from miox.data import (
 from miox.meta import Meta
 from miox.meta.keys import KeyTable
 from miox.readers.base import Reader, ReaderError
-from miox.sniff import Format, Sniff, Sniffer, sniff
+from miox.sniffing import Format, Sniff, Sniffer, sniff
 
 SIVIC = Path(__file__).parents[1] / "data/i2nii/test/sivic.idf"
 FID_ROWS = "".join(f"{np.cos(i / 5):.6f} {np.sin(i / 5):.6f}\n" for i in range(64))
