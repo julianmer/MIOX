@@ -7,11 +7,10 @@
 # Created: 02/12/26                                                                                #
 #                                                                                                  #
 # Purpose: Edge cases of the Philips and UIH spectroscopy readers on synthetic and edited public   #
-#          files: the SPAR of a data/list, vectors that share their counters, truncated .data,     #
-#          HYPER water references, the file order of DICOM series, gzipped series files,           #
-#          enhanced CSI series, reference frames, classic spectra of several rows, edited SDAT     #
-#          with all-zero rows, UIH files without optional elements and BIDS sidecars that name     #
-#          only some dimensions.                                                                   #
+#          files: vectors that share their counters, truncated .data, HYPER water references, the  #
+#          file order of DICOM series, gzipped series files, enhanced CSI series, reference        #
+#          frames, classic spectra of several rows, edited SDAT with all-zero rows, UIH files      #
+#          without optional elements and BIDS sidecars that name only some dimensions.             #
 #                                                                                                  #
 ####################################################################################################
 
@@ -93,29 +92,6 @@ def _hyper(public_data: Path, folder: Path, stem: str, spars: dict[str, str]) ->
     for name, text in spars.items():
         (folder / name).write_text(text)
     return folder / f"{stem}.data"
-
-
-def test_data_list_spar_of_another_scan_does_not_unseat_the_scans_own(public_data, tmp_path):
-    """raw_5 beside its own SPAR and one of scan 6 with another dwell time: its own is taken."""
-    text = (_public(public_data, HYPER) / ACT).read_text()
-    assert "\nsample_frequency : 2000\n" in text
-    other = text.replace("\nsample_frequency : 2000\n", "\nsample_frequency : 5000\n")
-    data = _hyper(public_data, tmp_path / "raw", "raw_5",
-                  {"A_5_2_raw_act.SPAR": text, "C_6_2_raw_act.SPAR": other})
-    for d in _load(data):
-        assert d.dwelltime == 0.0005 and d.meta["OriginalFile"][2:] == ["A_5_2_raw_act.SPAR"]
-
-
-def test_data_list_spar_without_frequency_does_not_refuse_the_file(public_data, tmp_path):
-    text = (_public(public_data, HYPER) / ACT).read_text()
-    broken = "\n".join(line for line in text.splitlines()
-                       if not line.startswith("synthesizer_frequency"))
-    assert broken != text
-    data = _hyper(public_data, tmp_path / "raw", "raw_226",
-                  {ACT: text, "notes_7_2_raw_act.SPAR": broken})
-    got = _load(data)
-    assert got[0].meta["OriginalFile"][2:] == [ACT] and got[0].dwelltime == 0.0005
-    assert any("notes_7_2_raw_act.SPAR" in note for note in got[0].provenance.notes)
 
 
 def test_data_list_vectors_told_apart_by_another_column_keep_each(tmp_path):
@@ -292,11 +268,15 @@ def test_classic_spectrum_longer_than_stated(public_data, tmp_path, factor):
     assert any("(2005,1270)" in note for note in d.provenance.notes)
 
 
-def test_no_localisation_slabs_names_the_file(public_data, tmp_path):
+def test_no_localisation_slabs_give_a_10_m_voxel_with_a_note(public_data, tmp_path):
     _copy(_public(public_data, PHILIPS_SVS), tmp_path / "a.dcm",
           change=lambda ds: ds.__delitem__("VolumeLocalizationSequence"))
-    with pytest.raises(ReaderError, match="a.dcm: no localisation slabs"):
-        _load(tmp_path / "a.dcm")
+    stated, unstated = _load(_public(public_data, PHILIPS_SVS)), _load(tmp_path / "a.dcm")
+    assert [d.name for d in unstated] == [d.name for d in stated]
+    for d, one in zip(unstated, stated, strict=True):
+        np.testing.assert_array_equal(d.affine, np.diag([1e4, 1e4, 1e4, 1.0]))
+        assert any("no localisation slabs" in note for note in d.provenance.notes)
+        np.testing.assert_array_equal(d.data, one.data)
 
 
 @pytest.mark.parametrize("element", [(0x0065, 0xFF07), (0x0065, 0xFF06), "InstitutionAddress",

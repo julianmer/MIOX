@@ -285,7 +285,8 @@ def test_the_suppressed_scan_is_shown_with_the_water_reference_of_the_file():
     path = PUBLIC_DATA / "spec2nii_test_data/philips/hyper/raw_226.list"
     if not path.exists():
         pytest.skip("file not fetched")
-    view = Page(load(path), "hyper")  # short TE, edited, water reference, noise
+    given = {"SpectrometerFrequency": 127.74876, "ResonantNucleus": "1H", "DwellTime": 5e-4}
+    view = Page(load(path, given=given), "hyper")  # short TE, edited, water reference, noise
     assert view.main.name.endswith("_hyper_short_te")
     assert view.water.name.endswith("_hyper_water_ref")
     assert any("not shown: raw_226_hyper_edited, raw_226_NOI" in note for note in view.notes)

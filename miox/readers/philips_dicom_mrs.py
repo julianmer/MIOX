@@ -65,13 +65,14 @@ class Spectrum:
 # thicknesses); one or two slabs the plane orientation (negated), plane position, pixel spacing    #
 # and the slab thickness; classic files the box of the (2005,1085) item as the SPAR states it      #
 # (angulations, sizes, off-centres), else the identity at the origin with pixel spacing and slice  #
-# thickness; no localisation a 10 m voxel. Spectroscopic imaging (enhanced, more than one phase    #
-# row or column): (frames, rows, columns, points), newer software (frames, columns, rows, points), #
-# reference frames by the flag of their first voxel, the grid at the first voxel's plane position; #
-# both layouts equal the SPAR/SDAT of the same scans, and NAA, Cr and Cho fall at 2.02, 3.03 and   #
-# 3.23 ppm. Keys from the elements in s, Hz, degrees; the files of a series with one shape, voxel  #
-# and dwell time are stacked along DIM_DYN (the frames of every file one after the other where the #
-# files hold several), else each is its own dataset (_000, _001, ...).                             #
+# thickness; no localisation, or no slabs stated, a 10 m voxel with a note. Spectroscopic imaging  #
+# (enhanced, more than one phase row or column): (frames, rows, columns, points), newer software   #
+# (frames, columns, rows, points), reference frames by the flag of their first voxel, the grid at  #
+# the first voxel's plane position; both layouts equal the SPAR/SDAT of the same scans, and NAA,   #
+# Cr and Cho fall at 2.02, 3.03 and 3.23 ppm. Keys from the elements in s, Hz, degrees; the files  #
+# of a series with one shape, voxel and dwell time are stacked along DIM_DYN (the frames of every  #
+# file one after the other where the files hold several), else each is its own dataset (_000,      #
+# _001, ...).                                                                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsDicomMrs:
@@ -177,7 +178,7 @@ class PhilipsDicomMrs:
     def _svs(self, ds: pydicom.Dataset, path: Path) -> tuple[Spectrum | None, Spectrum | None]:
         """The file's spectra and reference, each (1, 1, 1, points[, frames...]); no spectra
         where every frame is a reference."""
-        affine, notes = self.voxel(ds, path)
+        affine, notes = self.voxel(ds)
         dwelltime = self.dwelltime(ds)
         if not self.enhanced(ds):
             data = self._classic_spectrum(ds, path, notes)
@@ -301,7 +302,7 @@ class PhilipsDicomMrs:
 
     # --- geometry --------------------------------------------------------------------------------
 
-    def voxel(self, ds: pydicom.Dataset, path: Path) -> tuple[np.ndarray, list[str]]:
+    def voxel(self, ds: pydicom.Dataset) -> tuple[np.ndarray, list[str]]:
         """The single voxel's affine, and a note where it comes from other than three slabs."""
         if not self.enhanced(ds):
             return self._classic_voxel(ds)
@@ -323,7 +324,8 @@ class PhilipsDicomMrs:
                 "spacing"]
         if str(ds.get("VolumeLocalizationTechnique", "")) == "NONE":
             return PhilipsSparSdatReader.NO_VOXEL.copy(), ["no localisation: a 10 m voxel"]
-        raise ReaderError(f"{path.name}: no localisation slabs: the voxel is not known")
+        return PhilipsSparSdatReader.NO_VOXEL.copy(), [
+            "no localisation slabs: the voxel is not known, a 10 m voxel"]
 
     def _classic_voxel(self, ds: pydicom.Dataset) -> tuple[np.ndarray, list[str]]:
         items = ds.get(self.CLASSIC_VOXEL)

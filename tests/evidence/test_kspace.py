@@ -115,7 +115,8 @@ def test_twix_pmu_waveforms_match_the_converters_counts(relpath, waveforms, acqu
     path = GADGETRON / relpath
     if not path.is_file():
         pytest.skip(f"{relpath} not fetched")
-    datasets = load(path)
+    datasets = [d for d in load(path)  # the scan's: the converter takes the last measurement
+                if not d.name.removeprefix(path.stem).startswith("_meas")]
     raw = datasets[0]
     assert raw.n_coils == channels
     counters = np.concatenate([d.headers["scan_counter"] for d in datasets])

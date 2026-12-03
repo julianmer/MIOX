@@ -73,6 +73,11 @@ REFERENCES = [
         "press_cp0",
     ),
 ]
+# files that state no frequency or dwell time: the values of the same scan's SPAR, given
+GIVEN = {
+    "spec2nii_test_data/philips/hyper/raw_226.list": {
+        "SpectrometerFrequency": 127.74876, "ResonantNucleus": "1H", "DwellTime": 5e-4},
+}
 
 
 def orientation(d: MRSData) -> float:
@@ -96,7 +101,7 @@ def test_metabolites_are_not_mirrored(relpath, name):
     path = PUBLIC_DATA / relpath
     if not path.exists():
         pytest.skip("file not fetched")
-    [d] = [d for d in load(path) if d.name == name]
+    [d] = [d for d in load(path, given=GIVEN.get(relpath)) if d.name == name]
     assert orientation(d) > 1.5
 
 

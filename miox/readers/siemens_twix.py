@@ -39,15 +39,19 @@ from miox.sniff import Format, Sniff
 #                                        SiemensTwixReader                                         #
 #**************************************************************************************************#
 #                                                                                                  #
-# pyMapVBVD parses the file. A spectroscopy measurement (the protocol states a spectral vector     #
-# size) is laid out by TwixMrs, every data stream (evalinfo flag): ``image`` holds the scan        #
-# itself and comes first; the others (water reference, noise, phase correction, ...) become        #
-# further datasets named after their flag, in stored order, and a stream that cannot be laid out   #
-# is noted instead of failing the read. Grids are reconstructed where TwixCsi is checked against   #
-# the scanner, else returned as the k-space the file stores (``_kspace``, with a note that says    #
-# so). Any other measurement is imaging raw data: its streams become RawData with their            #
-# scan headers (SiemensTwixRaw). Header keys of the protocol buffers are written in Siemens        #
-# notation, e.g. ``sTXSPEC.asNucleusInfo[0].tNucleus``.                                            #
+# pyMapVBVD parses the file. A file of several measurements (multi-RAID, e.g. adjustment or noise  #
+# scans before the scan) gives every measurement: the last one (the scan) first, then the others   #
+# in stored order with _meas<n> in their dataset names, each dataset noting which measurement of   #
+# how many it is; one of the others that cannot be read is noted instead of failing the read. A    #
+# measurement is spectroscopy when its own protocol (MeasYaps) states a spectral vector size: it   #
+# is laid out by TwixMrs, every data stream (evalinfo flag): ``image`` holds the scan itself and   #
+# comes first; the others (water reference, noise, phase correction, ...) become further datasets  #
+# named after their flag, in stored order, and a stream that cannot be laid out is noted instead   #
+# of failing the read. Grids are reconstructed where TwixCsi is checked against the scanner, else  #
+# returned as the k-space the file stores (``_kspace``, with a note that says so). Any other       #
+# measurement is imaging raw data: its streams become RawData with their scan headers              #
+# (SiemensTwixRaw). Header keys of the protocol buffers are written in Siemens notation, e.g.      #
+# ``sTXSPEC.asNucleusInfo[0].tNucleus``.                                                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensTwixReader(Reader):
@@ -55,7 +59,6 @@ class SiemensTwixReader(Reader):
     PACKAGES = Reader.PACKAGES + ("pymapvbvd",)
     SOURCE = "twix header"
     MAIN_STREAM = "image"
-    MULTIRAID = 2  # in a multi-measurement file the second holds the scan
     # standard key: (header fields, the first one found; type)
     HEADER_KEYS = {
         "FieldStrength": (("Dicom/flMagneticFieldStrength",), float),
@@ -76,18 +79,46 @@ class SiemensTwixReader(Reader):
     def read(self, sniff: Sniff) -> list[MRSData | RawData]:
         notes: list[str] = []
         with self.captured(notes):
-            twix = self._measurement(sniff)
+            twix = mapVBVD(str(sniff.path), quiet=True)
+        if not isinstance(twix, list):
+            return self._read(sniff, twix, notes)
+        count = len(twix)
+        others, unread = [], []
+        for number, measurement in enumerate(twix[:-1], 1):
+            label = self._label(measurement, number, count)
+            try:
+                datasets = self._read(sniff, measurement, notes + [label], scan=False)
+            except Exception as e:  # noqa: BLE001  a measurement the readers do not fit
+                unread.append(f"{label} not read: {type(e).__name__}: {e}")
+                continue
+            stem = sniff.path.stem
+            for d in datasets:
+                d.name = f"{stem}_meas{number}{d.name.removeprefix(stem)}"
+            others += datasets
+        label = self._label(twix[-1], count, count)
+        return self._read(sniff, twix[-1], notes + unread + [label]) + others
+
+    @staticmethod
+    def _label(twix, number: int, count: int) -> str:
+        """Which measurement of the file, with its protocol name."""
+        name = str(twix["hdr"]["Meas"].get("tProtocolName", "")).strip().strip('"')
+        return f"measurement {number} of {count} in the file" + (f" ({name})" if name else "")
+
+    def _read(self, sniff: Sniff, twix, notes: list[str],
+              scan: bool = True) -> list[MRSData | RawData]:
+        """The datasets of one measurement; the scan's must hold image data."""
         streams = [key for key in twix.keys() if key != "hdr"]
-        if self.MAIN_STREAM not in streams:
+        if scan and self.MAIN_STREAM not in streams:
             raise ReaderError(f"no '{self.MAIN_STREAM}' data in {sniff.path.name}: {streams}")
         vendor = self._vendor(twix, streams)
         if not self.is_spectroscopy(twix):
             provenance = self.provenance(sniff, tuple(notes))
             raw = SiemensTwixRaw(sniff.path, twix, vendor, provenance)
-            return raw.datasets([self.MAIN_STREAM] + [s for s in streams if s != self.MAIN_STREAM])
+            first = [self.MAIN_STREAM] if self.MAIN_STREAM in streams else []
+            return raw.datasets(first + [s for s in streams if s != self.MAIN_STREAM])
         mrs = TwixMrs(twix, sniff.path)
         with self.captured(notes):
-            spectra = self._main(mrs)
+            spectra = self._main(mrs) if self.MAIN_STREAM in streams else []
             for stream in streams:
                 if stream == self.MAIN_STREAM:
                     continue
@@ -120,16 +151,11 @@ class SiemensTwixReader(Reader):
         return [Spectrum(mrs.path.stem, csi.reconstruct().conj(), mrs.dwelltime(), mrs.affine(),
                          mrs.values(self.MAIN_STREAM), ("DIM_COIL",))]
 
-    def _measurement(self, sniff: Sniff):
-        twix = mapVBVD(str(sniff.path), quiet=True)
-        if isinstance(twix, list):
-            twix = twix[min(self.MULTIRAID, len(twix)) - 1]
-        return twix
-
     @staticmethod
     def is_spectroscopy(twix) -> bool:
-        """A spectral vector size in the protocol marks a spectroscopy measurement."""
-        value = twix["hdr"]["Phoenix"].get(("sSpecPara", "lVectorSize"))
+        """A spectral vector size in the measurement's own protocol (MeasYaps; the Phoenix buffer
+        of an adjustment measurement is the protocol it was run for) marks spectroscopy."""
+        value = twix["hdr"]["MeasYaps"].get(("sSpecPara", "lVectorSize"))
         return isinstance(value, (int, float)) and value > 0
 
     def _header_values(self, fields: dict) -> dict:

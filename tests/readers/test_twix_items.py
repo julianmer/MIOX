@@ -93,13 +93,14 @@ def stored(path: Path, stream: str) -> tuple[np.ndarray, list[str]]:
 #                                          dataset order                                           #
 #**************************************************************************************************#
 @pytest.mark.parametrize("path, suffixes", [
-    (XA20, ["", "_ref"]),
-    (ISTHMUS, ["_short_te", "_edited", "_ref_edited", "_ref_short_te"]),
+    (XA20, ["", "_ref", "_meas1", "_meas1_noise", "_meas1_rtfeedback"]),
+    (ISTHMUS, ["_short_te", "_edited", "_ref_edited", "_ref_short_te", "_meas1_noise"]),
     (SLASER / "meas_MID00054_FID16507_svs_slaser_dkd_von_wrs1.dat",
-     ["", "_rf_off", "_rf_grads_ovs_off", "_phasecor"]),
+     ["", "_rf_off", "_rf_grads_ovs_off", "_phasecor", "_meas1_noise"]),
 ])
 def test_the_scan_comes_first_then_what_is_stored_with_it(path, suffixes):
-    """ISTHMUS stores the 80 ms water reference at transient 0, the short-TE one at 33."""
+    """ISTHMUS stores the 80 ms water reference at transient 0, the short-TE one at 33; the
+    adjustment measurement stored before the scan follows it."""
     assert [d.name.removeprefix(path.stem) for d in load(path)] == suffixes
 
 

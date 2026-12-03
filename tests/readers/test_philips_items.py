@@ -7,9 +7,9 @@
 # Created: 19/11/26                                                                                #
 #                                                                                                  #
 # Purpose: Philips spectroscopy: the edit conditions of a MEGA SDAT found in its rows, the order   #
-#          of a data/list's datasets, its transient pairs with a transient missing, its auxiliary  #
-#          file among several, the enhanced DICOM's shared echo time and the frames of a series    #
-#          of files. Synthetic data, and public samples.                                           #
+#          of a data/list's datasets, its transient pairs with a transient missing, the enhanced   #
+#          DICOM's shared echo time and the frames of a series of files. Synthetic data, and       #
+#          public samples.                                                                         #
 #                                                                                                  #
 ####################################################################################################
 
@@ -26,7 +26,6 @@ from pathlib import Path
 import numpy as np
 import pydicom
 import pytest
-from pydicom.uid import generate_uid
 
 # own
 import miox
@@ -36,7 +35,6 @@ from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 
 OSPREY = "osprey/exampledata/sdat"
 HYPER = "spec2nii_test_data/philips/hyper"
-ACT = "HBCD_HYPER_r5712_Export_WIP_HYPER_5_2_raw_act.SPAR"
 MULTI_FRAME = "spec2nii_test_data/philips/DICOM_enhanced_multi_dynamic/svsWSAntCing_S002/XX_0004"
 
 
@@ -206,43 +204,6 @@ def test_edit_pairs_do_not_count_a_coil_without_data():
     notes: list[str] = []
     pairs, tags = PhilipsDataListReader._edit_pairs(data, tags, [0, 1, 2, 3], notes)
     assert pairs.shape == (1, 1, 1, 4, 2, 2, 2) and tags[2][0] == "DIM_EDIT" and notes == []
-
-
-def test_data_list_does_not_take_one_of_several_spars_of_a_folder_beside(public_data, tmp_path):
-    """Two exports of scan 5 in the folder beside the data/list, one with another echo time."""
-    data = _hyper(public_data, tmp_path / "raw", stem="raw_5")
-    text = (public_data / HYPER / ACT).read_text()
-    assert "\necho_time : 80\n" in text
-    (tmp_path / "spar").mkdir()
-    (tmp_path / "spar" / "A_5_2_raw_act.SPAR").write_text(text)
-    one = _load(data)
-    assert all(d.meta["EchoTime"] > 0 for d in one if "water_ref" not in d.name)
-    assert one[0].meta["OriginalFile"][2:] == ["A_5_2_raw_act.SPAR"]
-    (tmp_path / "spar" / "B_5_3_raw_act.SPAR").write_text(
-        text.replace("\necho_time : 80\n", "\necho_time : 144\n"))
-    (tmp_path / "spar" / "C_6_2_raw_act.SPAR").write_text(text)  # another scan number
-    for d in _load(data):
-        assert d.dwelltime == one[0].dwelltime
-        assert d.meta["OriginalFile"][2:] == ["A_5_2_raw_act.SPAR", "B_5_3_raw_act.SPAR"]
-        note = next(n for n in d.provenance.notes if "several SPAR" in n)
-        assert "EchoTime" in note
-        assert "EchoTime" not in d.meta or "hyper" in d.name  # HYPER's own echo times
-
-
-def test_data_list_takes_none_of_the_dicoms_of_several_series(public_data, tmp_path):
-    data = _hyper(public_data, tmp_path / "raw")
-    ds = pydicom.dcmread(public_data / HYPER / "converted_dcm.dcm")
-    ds.save_as(tmp_path / "raw" / "a.dcm")
-    one = _load(data)
-    assert one[0].dwelltime is not None and one[0].meta["OriginalFile"][2:] == ["a.dcm"]
-    ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
-    ds.save_as(tmp_path / "raw" / "b.dcm")  # a second file of the series
-    assert _load(data)[0].meta["OriginalFile"][2:] == ["a.dcm"]
-    ds.SeriesInstanceUID = generate_uid()
-    ds.save_as(tmp_path / "raw" / "b.dcm")  # another series
-    for d in _load(data):
-        assert d.dwelltime is None and d.meta["OriginalFile"] == ["raw_226.data", "raw_226.list"]
-        assert any("DICOMs of 2 series" in note for note in d.provenance.notes)
 
 
 #**************************************************************************************************#

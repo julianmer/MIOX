@@ -95,20 +95,21 @@ class SiemensGsl:
 # DIM_EDIT (VB: Set and Rep DIM_DYN), any other DIM_USER_n. The scan is the first dataset, what is #
 # stored with it follows in stored order. A grid's stream is k-space: returned as stored (_kspace; #
 # phase encodes x, y, z, kSpace true), with a note. Any other stream than the scan (image: phase   #
-# correction, noise, ...) is (points, coils, frames) for every sequence; the rules below lay out   #
-# the scan. XA product sequences (svs_se, svs_st, svs_slaser) keep reference scans in the first    #
-# Phs index: split off as _ref, unsuppressed water (their all-zero transients left out). Sequences #
-# laid out by their own rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split    #
-# the transients into 2 or 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit    #
-# pulses of WIP adFree[8-11]; HYPER / ISTHMUS into its two water references, short-TE PRESS and    #
-# HERCULES blocks, of what is stored (XA50/60 smm_svs_isthmus_gls with its receiver phase          #
-# corrected); svs_slaser(voi)_dkd(2) into the scan and its RF-off reference blocks by              #
-# lAutoRefScanMode, kept whole (noted) where the stream does not hold the lAverages transients and #
-# the references. Geometry: the VoI (grids: the slice) normal, in-plane rotation, field of view    #
-# and position plus the table offset, turned into DICOM directions by the GSL rules; grids as the  #
-# scanner's DICOM orders them (readout mirrored for sagittal and transverse slices, read and phase #
-# swapped for transverse ones; the position at the grid corner, half a voxel in). Keys from the    #
-# Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s.                                   #
+# correction, noise, ...) is (points, coils, frames) for every sequence, a noise stream without    #
+# dwell time (not stated for the noise scan; noted); the rules below lay out the scan. XA product  #
+# sequences (svs_se, svs_st, svs_slaser) keep reference scans in the first Phs index: split off as #
+# _ref, unsuppressed water (their all-zero transients left out). Sequences laid out by their own   #
+# rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or #
+# 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; #
+# HYPER / ISTHMUS into its two water references, short-TE PRESS and HERCULES blocks, of what is    #
+# stored (XA50/60 smm_svs_isthmus_gls with its receiver phase corrected); svs_slaser(voi)_dkd(2)   #
+# into the scan and its RF-off reference blocks by lAutoRefScanMode, kept whole (noted) where the  #
+# stream does not hold the lAverages transients and the references. Geometry: the VoI (grids: the  #
+# slice) normal, in-plane rotation, field of view and position plus the table offset, turned into  #
+# DICOM directions by the GSL rules; grids as the scanner's DICOM orders them (readout mirrored    #
+# for sagittal and transverse slices, read and phase swapped for transverse ones; the position at  #
+# the grid corner, half a voxel in). Keys from the Meas buffer (VB to VE) or MeasYaps and Dicom    #
+# (XA), times in s.                                                                                #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
@@ -124,6 +125,7 @@ class TwixMrs:
               "as stored ({counters}), not voxels, the readout oversampled; the affine is the "
               "final grid's")
     NO_FOV = 10000.0  # mm: a voxel without stated size
+    NOISE_DWELL = "noise: the dwell time of the noise scan is not stated, left unset"
     HYPER = (  # block, name suffix
         ("35ms Water Reference", "_ref_short_te"), ("80ms Water Reference", "_ref_edited"),
         ("35ms PRESS", "_short_te"), ("80ms HERCULES", "_edited"))
@@ -199,6 +201,9 @@ class TwixMrs:
         suffix = "" if stream == "image" else f"_{stream}"
         for s in spectra:
             s.name = self.path.stem + s.name + suffix
+            if stream == "noise":
+                s.dwelltime = None
+                s.notes.append(self.NOISE_DWELL)
             if len(s.tags) < s.data.ndim - 4:
                 raise ReaderError(f"{s.name}: {s.data.ndim - 4} dimensions after the points, "
                                   f"{len(s.tags)} with a counter")

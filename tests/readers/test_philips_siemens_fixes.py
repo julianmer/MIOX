@@ -7,8 +7,8 @@
 # Created: 19/11/26                                                                                #
 #                                                                                                  #
 # Purpose: Philips SPAR/SDAT and data/list, Siemens and UIH DICOM spectroscopy: SPAR texts kept as #
-#          written, a short SDAT, an inversion time of 0, the SPAR of a data/list among several,   #
-#          rows that are not the stated grid. Synthetic files, and the public HYPER sample.        #
+#          written, a short SDAT, an inversion time of 0, a data/list read by itself, rows that    #
+#          are not the stated grid. Synthetic files, and the public HYPER sample.                  #
 #                                                                                                  #
 ####################################################################################################
 
@@ -19,10 +19,8 @@
 from __future__ import annotations
 
 import shutil
-import warnings
 from pathlib import Path
 
-import numpy as np
 import pydicom
 import pytest
 
@@ -132,86 +130,27 @@ def test_uih_inversion_time_of_zero_is_left_out():
 
 
 #**************************************************************************************************#
-#                                     the SPAR of a data/list                                      #
+#                                            data/list                                             #
 #**************************************************************************************************#
-ACT = "HBCD_HYPER_r5712_Export_WIP_HYPER_5_2_raw_act.SPAR"
-
-
-def _hyper(public_data: Path, folder: Path, other: str | None = None, stem: str = "raw_226"):
-    """The public HYPER data/list read from a copy of its folder, with another scan's SPAR (its
-    echo time 144 ms, its protocol PRESS) beside it under the name ``other``."""
+def test_data_list_is_read_by_itself(public_data, tmp_path):
+    """The public HYPER data/list laid out as the .list states it (the scan name tells HYPER), the
+    keys the .list does not state missing, with a note, and to be given."""
     source = public_data / "spec2nii_test_data" / "philips" / "hyper"
     if not (source / "raw_226.data").exists():
         pytest.skip("spec2nii test data not fetched")
-    folder.mkdir()
+    (tmp_path / "raw").mkdir()
     for suffix in (".data", ".list"):
-        shutil.copy(source / f"raw_226{suffix}", folder / f"{stem}{suffix}")
-    for path in source.glob("*.SPAR"):
-        shutil.copy(path, folder / path.name)
-    if other:
-        text = (source / ACT).read_text()
-        assert "\nscan_id : HYPER\n" in text and "\necho_time : 80\n" in text
-        text = text.replace("\nscan_id : HYPER\n", "\nscan_id : PRESS\n")
-        (folder / other).write_text(text.replace("\necho_time : 80\n", "\necho_time : 144\n"))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return miox.load(folder / f"{stem}.data")
-
-
-def test_data_list_does_not_take_another_scans_spar(public_data, tmp_path):
-    """The other scan's SPAR sorts first; the names do not tell which is raw_226's."""
-    alone = _hyper(public_data, tmp_path / "alone")
-    assert {"raw_226_hyper_short_te", "raw_226_hyper_edited"} < {d.name for d in alone}
-    assert alone[0].meta["ProtocolName"] == "HYPER" and alone[0].meta["OriginalFile"][2] == ACT
-    assert not any("several SPAR" in note for note in alone[0].provenance.notes)
-    both = _hyper(public_data, tmp_path / "both", "AAA_PRESS_7_2_raw_act.SPAR")
-    assert not any("hyper" in d.name for d in both)
-    for d in both:
-        assert "EchoTime" not in d.meta and "ProtocolName" not in d.meta
-        assert d.meta["SpectrometerFrequency"] == alone[0].meta["SpectrometerFrequency"]
-        assert d.dwelltime == alone[0].dwelltime
-        np.testing.assert_array_equal(d.affine, alone[0].affine)
-        assert d.meta["OriginalFile"][2:] == ["AAA_PRESS_7_2_raw_act.SPAR", ACT]
-        note = next(n for n in d.provenance.notes if "several SPAR" in n)
-        assert "EchoTime" in note and "ProtocolName" in note
-
-
-def test_data_list_takes_the_spar_of_its_scan_number(public_data, tmp_path):
-    """raw_5.data belongs to <name>_5_2_raw_act.SPAR, whatever else lies beside it."""
-    got = _hyper(public_data, tmp_path / "named", "AAA_PRESS_7_2_raw_act.SPAR", stem="raw_5")
-    short = next(d for d in got if d.name == "raw_5_hyper_short_te")
-    assert short.meta["EchoTime"] == 0.035 and short.meta["ProtocolName"] == "HYPER"
-    assert got[0].meta["OriginalFile"] == ["raw_5.data", "raw_5.list", ACT]
-    assert not any("several SPAR" in note for note in got[0].provenance.notes)
-
-
-def test_data_list_is_read_by_itself(public_data, tmp_path):
-    """Without a SPAR or DICOM the data are laid out as with one (the .list names the scan), the
-    keys the .list does not state are missing and can be given; SPARs that disagree are taken
-    as none."""
-    with_spar = _hyper(public_data, tmp_path / "with")
-    for path in (tmp_path / "with").glob("*.SPAR"):
-        path.unlink()
-    alone = miox.load(tmp_path / "with" / "raw_226.data")
-    assert [d.name for d in alone] == [d.name for d in with_spar]  # HYPER by the scan name
+        shutil.copy(source / f"raw_226{suffix}", tmp_path / "raw" / f"raw_226{suffix}")
+    alone = miox.load(tmp_path / "raw" / "raw_226.data")
+    assert [d.name for d in alone] == ["raw_226_hyper_short_te", "raw_226_hyper_edited",
+                                       "raw_226_hyper_water_ref", "raw_226_NOI"]
     assert alone[0].meta["ProtocolName"] == "RawExp - HYPER"
     assert alone[0].meta["SoftwareVersions"] == "5.7-1" and alone[0].meta["EchoTime"] == 0.035
     assert all(d.missing == ("SpectrometerFrequency", "ResonantNucleus", "DwellTime")
                for d in alone)
-    assert all(any("no SPAR or DICOM" in n for n in d.provenance.notes) for d in alone)
+    assert all(any("states neither frequency" in n for n in d.provenance.notes) for d in alone)
     assert alone[0].meta["OriginalFile"] == ["raw_226.data", "raw_226.list"]
-    for d, reference in zip(alone, with_spar, strict=True):
-        np.testing.assert_array_equal(d.data, reference.data)
-        assert d.dim_tags == reference.dim_tags
     given = {"SpectrometerFrequency": 127.76, "ResonantNucleus": "1H", "DwellTime": 5e-4}
-    [*_, noise] = miox.load(tmp_path / "with" / "raw_226.data", given=given, complete=True)
+    [*_, noise] = miox.load(tmp_path / "raw" / "raw_226.data", given=given, complete=True)
     assert noise.dwelltime == 5e-4 and noise.meta.source["DwellTime"] == "given"
-    text = (public_data / "spec2nii_test_data/philips/hyper" / ACT).read_text()
-    assert "\nsample_frequency : 2000\n" in text
-    (tmp_path / "with" / ACT).write_text(text)
-    (tmp_path / "with" / "other_3_2_raw_act.SPAR").write_text(
-        text.replace("\nsample_frequency : 2000\n", "\nsample_frequency : 4000\n"))
-    disagreeing = miox.load(tmp_path / "with" / "raw_226.data")
-    assert all(d.dwelltime is None for d in disagreeing)
-    assert any("disagree on frequency or dwell time" in n for n in disagreeing[0].provenance.notes)
 

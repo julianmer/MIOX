@@ -23,6 +23,7 @@ import argparse
 import contextlib
 import ctypes
 import io
+import re
 import struct
 import warnings
 from pathlib import Path
@@ -167,26 +168,45 @@ def _compare_all(pairs: list[Path], compare=_compare, reasons: list[str] | None 
 
 
 #**************************************************************************************************#
-#                                     data/list (with SPAR or DICOM)                               #
+#                                            data/list                                             #
 #**************************************************************************************************#
 #                                                                                                  #
-# Differences named: HYPER short-TE block at 35 ms (spec2nii: the SPAR's 80 ms); WaterSuppressed   #
-# on the HYPER metabolite blocks and water references (spec2nii: none, or the DICOM's); HERCULES   #
-# conditions B and C (spec2nii's data/list swaps their pulses); HYPER water references with their  #
-# echo time per index (spec2nii: one, 80 ms); echo and repetition time of a classic DICOM in s     #
-# (spec2nii: ms). Edited (MEGA) scans: spec2nii keeps extr1 x extr2, MIOX pairs the transients;    #
-# checked transient by transient, ON being the transients the .list puts at extr2 1. The order of  #
-# the datasets: MIOX gives the scan first and the noise after, spec2nii the noise first; they are  #
-# compared by name. A folder with several SPARs that may be the scan's is passed over: MIOX keeps  #
-# what they state alike, spec2nii takes the one it is given.                                       #
+# MIOX reads the data/list by itself; spec2nii needs the scan's SPAR (raw_<n>.data's               #
+# <name>_<n>_<m>_raw_act.SPAR in its folder or one beside it, else the folder's one act SPAR) or   #
+# DICOM, given here. Compared: the datasets by name, their data and dimension tags; MIOX states no #
+# frequency, nucleus or dwell time and has a 10 m voxel. Differences named: the order of the       #
+# datasets: MIOX gives the scan first and the noise after, spec2nii the noise first. Edited (MEGA) #
+# scans: spec2nii keeps extr1 x extr2, MIOX pairs the transients; checked transient by transient,  #
+# ON being the transients the .list puts at extr2 1.                                               #
 #                                                                                                  #
 #**************************************************************************************************#
 MIOX_UNREAD = "MIOX cannot read it"
+DATA_LIST_EXPORT = re.compile(r"_(\d+)_\d+_raw_act$", re.IGNORECASE)  # <name>_<scan>_<n>_raw_act
 
 
 def _data_lists(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.suffix.lower() == ".data"
                   and not p.name.startswith("._") and p.with_suffix(".list").exists())
+
+
+def _spec2nii_aux(data: Path) -> Path | None:
+    """The SPAR spec2nii is given: raw_<n>.data's <name>_<n>_<m>_raw_act.SPAR in its folder or a
+    folder beside it, else the one act SPAR of its folder."""
+    def spars(folder: Path) -> list[Path]:
+        return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".spar"
+                      and not p.name.startswith("._"))
+
+    scan = re.fullmatch(r"raw_(\d+)", data.stem, re.IGNORECASE)
+    if scan:
+        folders = [data.parent] + sorted(p for p in data.parent.parent.iterdir()
+                                         if p.is_dir() and p != data.parent)
+        for folder in folders:
+            own = [p for p in spars(folder) if (m := DATA_LIST_EXPORT.search(p.stem))
+                   and int(m[1]) == int(scan[1])]
+            if len(own) == 1:
+                return own[0]
+    acts = [p for p in spars(data.parent) if p.stem.lower().endswith("_act")]
+    return acts[0] if len(acts) == 1 else None
 
 
 def _spec2nii_data_list(data: Path, aux: Path) -> dict:
@@ -206,17 +226,15 @@ def _spec2nii_data_list(data: Path, aux: Path) -> dict:
             for image, name in zip(images, names, strict=True)}
 
 
-def _compare_data_list(data: Path) -> None:
+def _compare_data_list(data: Path, aux: Path | None = None) -> None:
     reader = PhilipsDataListReader()
     parsed = reader._list(data.with_suffix(".list"))
     rows = PhilipsListRaw.vectors(parsed["list_vectors"])
     if PhilipsListRaw.imaging(parsed["list_info"], rows):
         pytest.skip("imaging k-space, read as RawData")
-    aux, others = reader._auxiliary(data.parent, data.stem, [])
+    aux = aux or _spec2nii_aux(data)
     if aux is None:
-        pytest.skip("no SPAR or DICOM of the scan: spec2nii needs one, MIOX reads the data alone")
-    if others:
-        pytest.skip("several SPARs may be the scan's: MIOX keeps what they state alike")
+        pytest.skip("no SPAR of the scan: spec2nii needs one")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
@@ -229,7 +247,6 @@ def _compare_data_list(data: Path) -> None:
     assert names == sorted(expected, key=lambda name: name == "NOI")  # the noise last
     expected = {name: expected[name] for name in names}
     extr2 = {r["extr1"]: r["extr2"] for r in rows if r["typ"] == "STD" and r["mix"] == 0}
-    dicom = aux.suffix.lower() != ".spar"
     for d, (name, image) in zip(got, expected.items(), strict=True):
         reference = np.asarray(image[:]).conj()  # image[:] conjugates
         if "DIM_EDIT" in d.dim_tags and not name.startswith("hyper"):
@@ -237,32 +254,8 @@ def _compare_data_list(data: Path) -> None:
         else:
             np.testing.assert_array_equal(d.data, reference)
             assert list(d.dim_tags) == list(image.dim_tags)
-        np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
-        assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-12)
-        header_ext = image.hdr_ext.to_dict()
-        for key in KEYS:
-            value, reference = d.meta.get(key), header_ext.get(key)
-            reference = _stated(reference)
-            if key == "EchoTime" and name == "hyper_short_te":
-                reference = PhilipsSparSdatReader.HYPER_SHORT_TE
-            elif key == "EchoTime" and name == "hyper_water_ref":
-                assert value is None
-                times = d.dim_info[6]["header"]["EchoTime"]
-                assert times[0::2] == [PhilipsSparSdatReader.HYPER_EDITED_TE] * len(times[0::2])
-                assert times[1::2] == [PhilipsSparSdatReader.HYPER_SHORT_TE] * len(times[1::2])
-                continue
-            elif key in ("EchoTime", "RepetitionTime") and dicom and reference is not None:
-                reference = reference * 1e-3
-            elif key == "WaterSuppressed" and name in ("hyper_short_te", "hyper_edited"):
-                reference = True
-            elif key == "WaterSuppressed" and name == "hyper_water_ref":
-                reference = False
-            elif key == "EditPulse" and name == "hyper_edited":
-                reference = PhilipsSparSdatReader.HERCULES_EDIT_PULSES
-            if isinstance(reference, float):
-                assert value == pytest.approx(reference, abs=1e-12), key
-            else:
-                assert value == reference, key
+        assert d.missing == ("SpectrometerFrequency", "ResonantNucleus", "DwellTime")
+        np.testing.assert_array_equal(d.affine, np.diag([1e4, 1e4, 1e4, 1.0]))
 
 
 def _compare_edit_pairs(d, reference: np.ndarray, extr2: dict[int, int]) -> None:
@@ -287,14 +280,14 @@ def test_data_list_equals_spec2nii(public_data):
 
 
 def test_data_list_with_dicom_equals_spec2nii(public_data, tmp_path):
-    """The HYPER data/list with the scan's DICOM as the only auxiliary file."""
+    """The HYPER data/list, spec2nii given the scan's DICOM."""
     folder = public_data / "spec2nii_test_data" / "philips" / "hyper"
     names = ("raw_226.data", "raw_226.list", "converted_dcm.dcm")
     if not all((folder / name).exists() for name in names):
         pytest.skip("spec2nii test data not fetched")
     for name in names:
         (tmp_path / name).symlink_to(folder / name)
-    _compare_data_list(tmp_path / "raw_226.data")
+    _compare_data_list(tmp_path / "raw_226.data", tmp_path / "converted_dcm.dcm")
 
 
 @pytest.mark.data
@@ -627,19 +620,20 @@ def test_private_rda_equals_spec2nii(private_roots):
 #                                              twix                                                #
 #**************************************************************************************************#
 #                                                                                                  #
-# Against spec2nii's process_twix (oversampling kept, no dimension overrides), every stream of     #
-# every spectroscopy twix file. Differences named: DeviceSerialNumber and PatientDoB without the   #
-# '.0' of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s, none  #
-# where it is 0 (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), Meas PatientSex 1 as F #
-# and 2 as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product        #
-# reference scans not water                                                                        #
-# suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed); the order of the      #
-# datasets: MIOX gives the scan first and what is stored with it after, spec2nii a reference       #
-# first; they are compared by name. Grids hold data where spec2nii's are empty (zeros, _empty):    #
-# reconstructed (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time of the   #
-# oversampled readout); there only the geometry and the other keys are compared. A phase           #
+# Against spec2nii's process_twix (oversampling kept, no dimension overrides), every stream of the #
+# scan (the last measurement) of every spectroscopy twix file; the datasets of the other           #
+# measurements are left out. Differences named: DeviceSerialNumber and PatientDoB without the '.0' #
+# of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s, none where #
+# it is 0 (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), Meas PatientSex 1 as F and 2 #
+# as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product reference    #
+# scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed); the   #
+# order of the datasets: MIOX gives the scan first and what is stored with it after, spec2nii a    #
+# reference first; they are compared by name. Grids hold data where spec2nii's are empty (zeros,   #
+# _empty): reconstructed (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time #
+# of the oversampled readout); there only the geometry and the other keys are compared. A phase    #
 # correction stream is laid out as (points, coils, frames) for every sequence: one spec2nii cannot #
-# lay out by the sequence's rules has no counterpart, and no other dataset may lack one.           #
+# lay out by the sequence's rules has no counterpart, and no other dataset may lack one. A noise   #
+# stream has no dwell time (the noise scan's is not stated).                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 TWIX_KEYS = KEYS + ("ExcitationFlipAngle", "ManufacturersModelName", "DeviceSerialNumber",
@@ -650,10 +644,9 @@ NO_OVERRIDES = {"dims": (None, None, None), "tags": (None, None, None)}
 
 
 def _twix_measurement(path: Path):
+    """The scan: the last measurement of a multi-RAID file."""
     twix = mapVBVD(str(path), quiet=True)
-    if isinstance(twix, list):
-        twix = twix[min(SiemensTwixReader.MULTIRAID, len(twix)) - 1]
-    return twix
+    return twix[-1] if isinstance(twix, list) else twix
 
 
 def _twixes(roots: list[Path]) -> list[Path]:
@@ -701,7 +694,8 @@ def _compare_twix(path: Path) -> None:
         pytest.skip(f"spec2nii cannot convert it: {type(e).__name__}")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        got = miox.load(path)
+        got = [d for d in miox.load(path)  # the other measurements of a multi-RAID file left out
+               if not re.match(re.escape(path.stem) + r"_meas\d", d.name)]
     reconstructed = any(TwixCsi.NOTE in d.provenance.notes for d in got)
     main = path.stem + "_empty"  # spec2nii's empty grid: reconstructed, or the k-space
     expected = {path.stem if reconstructed and name == main else name.replace("_empty", "_kspace"):
@@ -725,7 +719,10 @@ def _compare_twix(path: Path) -> None:
             assert list(d.dim_tags) == list(image.dim_tags), (d.name, d.dim_tags)
         np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
         oversampled = 2 if empty and d.meta["kSpace"] != [False, False, False] else 1
-        assert d.dwelltime * oversampled == pytest.approx(image.dwelltime, abs=1e-15)
+        if d.name.endswith("_noise"):  # the noise scan's dwell time is not stated
+            assert d.dwelltime is None
+        else:
+            assert d.dwelltime * oversampled == pytest.approx(image.dwelltime, abs=1e-15)
         header_ext = image.hdr_ext.to_dict()
         for key in TWIX_KEYS:
             if key == "kSpace" and oversampled == 2:
