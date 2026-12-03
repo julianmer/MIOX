@@ -136,9 +136,6 @@ def test_a_spectrum_without_creatine_window_is_neither_shifted_nor_phased():
 
 
 UNUSUAL = {  # data the pipeline or the axis cannot take: their page keeps Spectrum and FID
-    "NaN at one point, 4 coils x 8": lambda: dataset(
-        np.where((np.arange(N) == 5)[:, None, None], np.nan, coils()),
-        ("DIM_COIL", "DIM_DYN", None)),
     "dwell time 0": lambda: dataset(fid() + noise((N,)), dwell=0.0),
     "dwell time NaN": lambda: dataset(fid() + noise((N,)), dwell=float("nan")),
     "frequency NaN": lambda: dataset(fid() + noise((N,)), sf=float("nan")),

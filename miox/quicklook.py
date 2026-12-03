@@ -29,6 +29,7 @@ import zlib
 from pathlib import Path
 
 import numpy as np
+from mrs_tools.constants import PPM_SHIFT
 
 # own
 from miox.data import BasisSet, FitResult, MRImage, MRSData
@@ -76,12 +77,13 @@ class Conditions:
 # One dataset in the pipeline's layout (1, voxels, coils, transients, points), one array per edit  #
 # condition, in FSL-MRS's orientation (conjugated): of a grid the voxels the page draws (the GRID  #
 # around the centre voxel, the focus, in the slice through it; every voxel on request), the first  #
-# increment of indirect NMR dimensions, other dimensions summed (named in the notes). 1H           #
-# transients of untagged edit conditions (files that do not say a scan is edited) are found by     #
-# their alternation: when the transients' magnitude spectra (1.8-4.2 ppm) differ between groups of #
-# every 2nd or 4th over ALTERNATION times more than within them, each group is a condition         #
-# (lettered A, B, ... as acquired). More than TRANSIENTS transients of a condition are pooled: the #
-# mean of every block of consecutive ones is processed as one transient (named in the notes).      #
+# increment of indirect dimensions (NMR, J-resolved), other dimensions summed, samples that are    #
+# not finite set to zero (each named in the notes). 1H transients of untagged edit conditions      #
+# (files that do not say a scan is edited) are found by their alternation: when the transients'    #
+# magnitude spectra (1.8-4.2 ppm) differ between groups of every 2nd or 4th over ALTERNATION times #
+# more than within them, each group is a condition (lettered A, B, ... as acquired). More than     #
+# TRANSIENTS transients of a condition are pooled: the mean of every block of consecutive ones is  #
+# processed as one transient (named in the notes).                                                 #
 #                                                                                                  #
 #**************************************************************************************************#
 class Prepared:
@@ -92,11 +94,17 @@ class Prepared:
         self.d, self.notes = d, []
         data = np.asarray(d.data)
         self.spatial = data.shape[:3]
-        self.blank = not np.any(data)
+        bad = int(data.size - np.count_nonzero(np.isfinite(data)))
+        self.blank = np.count_nonzero(data) == bad if bad else not np.any(data)
+        if bad:
+            self.notes.append(f"{bad} sample{'s' if bad > 1 else ''} not finite (NaN or "
+                              "infinite): set to zero")
         data = data.reshape(-1, *data.shape[3:])  # (V, T, dims)
         self.columns, self.rows, self.focus, voxels = self.drawn(every_voxel)
         if voxels is not None:
             data = data[voxels]
+        if bad:
+            data = np.where(np.isfinite(data), data, 0)
         tags = [str(t) for t in d.dim_tags[: data.ndim - 2]]
         for tag in ("DIM_COIL", "DIM_DYN", "DIM_EDIT"):  # a tag given twice: one dimension
             while tags.count(tag) > 1:
@@ -422,15 +430,17 @@ class Plot:
 #**************************************************************************************************#
 #                                                                                                  #
 # The page: header, tabs (radio buttons and CSS, no script), panes. Spectra are FSL-MRS's (first   #
-# point halved, orthonormal FFT, zero filled twice) on its ppm axis; 1H shows 0-6 ppm, other       #
-# nuclei the whole range. Of several datasets the first stated water suppressed is shown (else the #
-# first that is neither water nor noise by its name), with the first water dataset that fits it    #
-# point for point as its reference; the others are named in a note. Water scans take the           #
-# pipeline's water path; other data use the water reference in the file or, given the file's path, #
-# next to it; eddy currents are corrected only with water. Edit conditions are processed one by    #
-# one and stacked, two with their difference (first minus second, as stored). A file without dwell #
-# time or frequency (or with one that is not finite and positive), or whose processing fails,      #
-# is shown as stored: its spectrum on a point (or Hz) axis and its FID, the failure named.         #
+# point halved, orthonormal FFT, zero filled twice) on its ppm axis, at the file's reference (else #
+# the NIfTI-MRS default of the nucleus: 1H 4.65, 2H 4.8, others 0; 4.65 without a nucleus); 1H     #
+# shows 0-6 ppm, other nuclei the whole range. Of several datasets the first stated water          #
+# suppressed is shown (else the first that is neither water nor noise by its name), with the first #
+# water dataset that fits it point for point as its reference; the others are named in a note.     #
+# Water scans take the pipeline's water path; other data use the water reference in the file or,   #
+# given the file's path, next to it; eddy currents are corrected only with water. Edit conditions  #
+# are processed one by one and stacked, two with their difference (first minus second, as stored). #
+# A file without dwell time or frequency (or with one that is not finite and positive), or whose   #
+# processing fails, is shown as stored: its spectrum on a point (or Hz) axis and its FID, the      #
+# failure named.                                                                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class Page:
@@ -452,7 +462,7 @@ class Page:
             self.notes.append(f"also in the file, not shown: {', '.join(others)}")
         self.prepared = Prepared(self.main, every_voxel)
         d = self.main
-        nmr = d.provenance.format in NMR_FORMATS or "Solvent" in d.meta
+        nmr = self.nmr(d)
         self.water_scan = self.water is None and (Water.named(d) or (
             not nmr and Water.dominates(self.prepared)))
         self.water_notes = []
@@ -463,11 +473,7 @@ class Page:
         self.unstated = not (self.stated(d.dwelltime) and self.stated(d.spectrometer_frequency))
         self.processable = not self.unstated and not self.blank and not self.kspace
         self.proton = d.nucleus == "1H" and not nmr
-        self.reference = float(d.meta.get("ReferencePPM", PROTON_REFERENCE if self.proton
-                                          else 0.0))
-        bad = int(np.size(d.data) - np.count_nonzero(np.isfinite(d.data)))
-        if bad:
-            self.notes.append(f"{bad} sample{'s' if bad > 1 else ''} not finite (NaN or infinite)")
+        self.reference = float(d.meta.get("ReferencePPM", self.default_reference(d.nucleus)))
         self.failure = None  # what processing raised: the data are then shown as stored
         try:
             self.results = self.process()
@@ -478,6 +484,17 @@ class Page:
     def stated(value) -> bool:
         """Whether a dwell time or frequency can be used: given, finite and positive."""
         return value is not None and bool(np.isfinite(value)) and value > 0
+
+    @staticmethod
+    def nmr(d: MRSData) -> bool:
+        """Whether the data are NMR (an NMR format, or a solvent stated), not in-vivo MRS."""
+        return d.provenance.format in NMR_FORMATS or "Solvent" in d.meta
+
+    @staticmethod
+    def default_reference(nucleus: str | None) -> float:
+        """ppm at the spectrometer frequency when the file states none: the NIfTI-MRS default of
+        the nucleus (nifti_mrs' table: 1H 4.65, 2H 4.8; 0 for the others), 4.65 without one."""
+        return PROTON_REFERENCE if nucleus is None else PPM_SHIFT.get(nucleus, 0.0)
 
     def matches(self, water: MRSData) -> bool:
         """Whether a water reference fits the data point for point."""
@@ -517,7 +534,8 @@ class Page:
             prepared = Prepared(self.water, self.every_voxel)
             count = prepared.conditions.shape[0]
             water = sum(prepared.condition(e) for e in range(count)) / count  # (1, V, C, D, T)
-            self.water_notes += [f"water reference: {n}" for n in prepared.notes if "pooled" in n]
+            self.water_notes += [f"water reference: {n}" for n in prepared.notes
+                                 if "pooled" in n or "not finite" in n]
         return [pipeline.run(self.prepared.condition(e), water) for e in conditions]
 
     def axis(self, n: int) -> np.ndarray:
@@ -808,8 +826,10 @@ class Page:
         shape = self.prepared.conditions.shape
         averaged = shape[0] * shape[3] * shape[4]
         mean = f", mean of {averaged} FIDs" if averaged > 1 else ""
+        zeroed = "".join(f"; {n}" for n in self.prepared.notes if "not finite" in n)
         return x, spec.real, unit, (f"{reason}: the spectrum on a {unit} axis "
-                                    f"(centre 0), real part as stored{mean}, nothing processed.")
+                                    f"(centre 0), real part as stored{mean}{zeroed}, nothing "
+                                    "processed.")
 
     def fid_pane(self) -> str:
         d, fid = self.main, self.stored().conj()  # as stored (the conditions are conjugated)
@@ -1015,13 +1035,13 @@ class FitPage:
 #                                                                                                  #
 # The page of a basis set: one row per metabolite, real part as FSL-MRS shows a spectrum (nothing  #
 # processed), labelled (Osprey's stagger); 1H over 6-0 ppm as spectra (FSL-MRS' plot_basis: 4.5-0, #
-# which leaves water out), other nuclei over the whole spectrum, at the set's reference; every     #
-# header value. Each row has its own scale; sets with sub-spectra (edit conditions) get one tab    #
-# per sub-spectrum, as Osprey's fit window, on one scale per metabolite across them, so signals    #
-# that cancel stay flat. Files do not name their sub-spectra: they are lettered as stored, and one #
-# that equals a sum or difference of earlier ones (to 1e-6) for at least half of the metabolites   #
-# is named by it, with the metabolites it does not hold for (Osprey adds co-edited macromolecules  #
-# to difference spectra alone).                                                                    #
+# which leaves water out), other nuclei over the whole spectrum, at the set's reference (else the  #
+# Page's default of the nucleus); every header value. Each row has its own scale; sets with        #
+# sub-spectra (edit conditions) get one tab per sub-spectrum, as Osprey's fit window, on one scale #
+# per metabolite across them, so signals that cancel stay flat. Files do not name their            #
+# sub-spectra: they are lettered as stored, and one that equals a sum or difference of earlier     #
+# ones (to 1e-6) for at least half of the metabolites is named by it, with the metabolites it does #
+# not hold for (Osprey adds co-edited macromolecules to difference spectra alone).                 #
 #                                                                                                  #
 #**************************************************************************************************#
 class BasisPage:
@@ -1071,7 +1091,7 @@ class BasisPage:
                 or not self.fids):
             return None
         proton = b.nucleus in (None, "1H")
-        reference = float(b.meta.get("ReferencePPM", PROTON_REFERENCE if proton else 0.0))
+        reference = float(b.meta.get("ReferencePPM", Page.default_reference(b.nucleus)))
         x = Spectral.ppm_axis(2 * self.fids[0].shape[0], 1.0 / b.dwelltime,
                               b.spectrometer_frequency, reference)
         xlim = PROTON_RANGE if proton else (float(x.max()), float(x.min()))
@@ -1349,7 +1369,8 @@ def drawn(datasets: list, title: str, source: Path | None = None,
         return BasisPage(basis, title).html()
     mrs = first(MRSData)
     if mrs is not None:
-        if "DIM_INDIRECT_0" in mrs.dim_tags:
+        # an indirect dimension: rows, except 1H in-vivo data (J-resolved), the spectrum page
+        if "DIM_INDIRECT_0" in mrs.dim_tags and (mrs.nucleus != "1H" or Page.nmr(mrs)):
             return pages.RowsPage(mrs, title).html()
         return Page(datasets, title, source, notes).html()
     fit = first(FitResult)

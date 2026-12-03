@@ -225,7 +225,8 @@ class CoilCombination:
         principal = eigenvectors[..., -1]  # largest eigenvalue last (ascending)
         amplitude = ops.matmul(u, (r * principal)[..., None])[..., 0]  # L v
         first = amplitude[..., :1]
-        rescale = Backend.norm(amplitude, -1, keepdims=True) * Backend.phasor(-ops.angle(first))
+        phasor = Backend.phasor(-ops.angle(first))
+        rescale = ops.cast_like(Backend.norm(amplitude, -1, keepdims=True), phasor) * phasor
         return ops.matmul(u, (principal / r)[..., None])[..., 0] * rescale  # L^-H v
 
     @classmethod
@@ -679,8 +680,10 @@ class Result:
 # tallest peak. Without water, eddy currents are corrected with the data itself, as Augmentrum     #
 # does (ecc_without_water=False leaves the step out, as FSL-MRS does). A water scan on its own     #
 # takes the water path (run_water). A water reference with coils beside data without is combined   #
-# with its own weights first. 1H data whose spectrum holds no point in 2.9-3.1 ppm are neither     #
-# shifted nor phased; water (a scan or a reference) without one in 4.55-4.7 ppm is not phased.     #
+# with its own weights first; one of a single coil beside data with coils corrects the eddy        #
+# currents, the coils weighted from the data. 1H data whose spectrum holds no point in 2.9-3.1 ppm #
+# are neither shifted nor phased; water (a scan or a reference) without one in 4.55-4.7 ppm is not #
+# phased.                                                                                          #
 #                                                                                                  #
 #**************************************************************************************************#
 class RawPipeline:
@@ -698,18 +701,24 @@ class RawPipeline:
         orientation, the conjugate of NIfTI-MRS as stored (what nifti_mrs hands out)."""
         steps = []
         b, v, c, d, n = ops.shape(x)
+        single = w is not None and c > 1 and ops.shape(w)[2] == 1  # water for eddy currents only
         if w is not None and c == 1 and ops.shape(w)[2] > 1:
             steps.append(f"water reference: {ops.shape(w)[2]} coils combined with its own "
                          "weights (wSVD)")
             w, _, _ = CoilCombination.combine(w, w)
+        elif single:
+            steps.append("water reference of one coil: coils weighted from the data")
         elif w is not None and ops.shape(w)[2] != c:
-            steps.append("water has no coils to combine with: coils weighted from the data")
+            steps.append(f"water reference of {ops.shape(w)[2]} coils, the data of {c}: not "
+                         "used, coils weighted from the data")
             w = None
         weights = None
         if c > 1:
             plain = CoilCombination.whitening(x)[2]
-            x, w, weights = CoilCombination.combine(x, w)
-            steps.append(f"{c} coils combined (wSVD{', water weights' if w is not None else ''})")
+            x, combined, weights = CoilCombination.combine(x, None if single else w)
+            w = w if single else combined
+            steps.append(f"{c} coils combined (wSVD"
+                         f"{', water weights' if w is not None and not single else ''})")
             if plain:
                 steps.append(f"coils weighted without noise whitening ({plain})")
         phi = eps = keep = aligned = None

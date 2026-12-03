@@ -141,11 +141,12 @@ class Panel:
 # partitions), phase-encode lines as rows and samples as columns as fastMRI and ismrmrdviewer draw #
 # it, lines not acquired black; beside it, for formats whose plain reconstruction has been checked #
 # against a reference, the 2-D FFT of that slice (the echo centred by center_sample, the readout   #
-# cropped to its matrix, root sum of squares over coils, no parallel-imaging reconstruction), or   #
-# the reconstruction the file itself holds (fastMRI, M4Raw); every coil's log|k|; six readouts;    #
-# the physiological waveforms stored between the readouts; every header value. Readouts that are   #
-# all noise measurements (a MaRGE Noise file) get their real and imaginary parts against time and  #
-# their magnitude spectra instead, as MaRGE plots them.                                            #
+# cropped to its matrix, root sum of squares over coils, no parallel-imaging reconstruction; of a  #
+# 3-D acquisition the middle partition of the 3-D FFT, not the projection a partition of k-space   #
+# gives), or the reconstruction the file itself holds (fastMRI, M4Raw); every coil's log|k|; six   #
+# readouts; the physiological waveforms stored between the readouts; every header value. Readouts  #
+# that are all noise measurements (a MaRGE Noise file) get their real and imaginary parts against  #
+# time and their magnitude spectra instead, as MaRGE plots them.                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class RawPage:
@@ -187,10 +188,9 @@ class RawPage:
         return padded.reshape(lines, -1, step).max(axis=2)
 
     @classmethod
-    def select(cls, raw: RawData, pick: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
-        """The k-space (lines, coils, samples) of one slice, which lines it holds, and which
-        index of every counter with several values was taken: the first (the central one of the
-        most populated partitions), or the one ``pick`` names for it."""
+    def indexed(cls, raw: RawData, pick: dict | None = None) -> tuple[np.ndarray, dict]:
+        """The readouts of one value of every counter but the partition (the first, or the one
+        ``pick`` names), and which index of every counter with several values was taken."""
         idx = raw.headers["idx"]
         pick = pick or {}
         selected = np.ones(len(idx), dtype=bool)
@@ -200,6 +200,16 @@ class RawPage:
             selected &= idx[name] == value
             if len(np.unique(idx[name])) > 1:
                 chosen[name] = (value, len(np.unique(idx[name])))
+        return selected, chosen
+
+    @classmethod
+    def select(cls, raw: RawData, pick: dict | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
+        """The k-space (lines, coils, samples) of one slice, which lines it holds, and which
+        index of every counter with several values was taken: the first (the central one of the
+        most populated partitions), or the one ``pick`` names for it."""
+        idx = raw.headers["idx"]
+        pick = pick or {}
+        selected, chosen = cls.indexed(raw, pick)
         partitions, counts = np.unique(idx["kspace_encode_step_2"][selected], return_counts=True)
         fullest = partitions[counts == counts.max()]
         centre = (int(partitions.min()) + int(partitions.max()) + 1) // 2
@@ -247,13 +257,34 @@ class RawPage:
         return 0, 0
 
     @classmethod
+    def middle(cls, raw: RawData, pick: dict | None = None) -> np.ndarray:
+        """The k-space (lines, coils, samples) of the middle partition of a 3-D acquisition, of
+        the readouts ``indexed`` selects: the sum of every partition's plane (each line its last
+        readout, as in select), which is the inverse FFT along the partitions at the centre of
+        the slab."""
+        idx = raw.headers["idx"]
+        selected, _ = cls.indexed(raw, pick)
+        lines, partitions = idx["kspace_encode_step_1"], idx["kspace_encode_step_2"]
+        n = int(max(lines[selected].max() + 1, cls.encoded_lines(raw)))
+        k = np.zeros((n, raw.n_coils, raw.data.shape[-1]), dtype=np.complex64)
+        for partition in np.unique(partitions[selected]):  # one partition at a time in memory
+            rows = np.flatnonzero(selected & (partitions == partition))[::-1]
+            taken, last = np.unique(lines[rows], return_index=True)
+            k[taken] += raw.data[rows[last]]
+        return k
+
+    @classmethod
     def plain_image(cls, raw: RawData, pick: dict | None = None) -> tuple[np.ndarray, str]:
         """The 2-D FFT of the selected slice (rows = phase-encode lines), root sum of squares
         over coils, and what was done to the k-space: an oversampled readout (twix, ISMRMRD)
         is centred by center_sample in twice the matrix and the image cropped to the matrix;
         otherwise lines and readout are zero-filled to the reconstruction matrix the file
-        states (Bruker), as the vendor does."""
-        k, acquired, _ = cls.select(raw, pick)
+        states (Bruker), as the vendor does. Of a 3-D acquisition (several partitions) the
+        middle partition of the 3-D FFT, whichever partition ``pick`` names."""
+        k, _, chosen = cls.select(raw, pick)
+        three_d = "partition" in chosen
+        if three_d:
+            k = cls.middle(raw, pick)
         lines, coils, samples = k.shape
         base = cls.readout_matrix(raw)
         oversampled = bool(base) and base < samples
@@ -268,12 +299,13 @@ class RawPage:
         image = np.fft.fftshift(scipy.fft.ifft2(np.fft.ifftshift(padded, axes=(0, 2)),
                                                 axes=(0, 2), workers=-1), axes=(0, 2))
         rss = np.sqrt((np.abs(image) ** 2).sum(axis=1))
+        middle = "middle partition, " if three_d else ""
         if oversampled:
             first = full // 2 - base // 2
-            return rss[:, first:first + base], f"readout cropped to {base}"
+            return rss[:, first:first + base], f"{middle}readout cropped to {base}"
         if (rows, full) != (lines, samples):
-            return rss, f"zero-filled from {lines} × {samples} to {rows} × {full}"
-        return rss, "as stored"
+            return rss, f"{middle}zero-filled from {lines} × {samples} to {rows} × {full}"
+        return rss, f"{middle}as stored"
 
     def kspace_pane(self) -> str:
         lines, _, samples = self.k.shape
@@ -291,7 +323,8 @@ class RawPage:
                                       plane.shape[1] / plane.shape[0])
         elif verified:
             image, cropped = self.plain_image(self.raw)
-            pictures += Panel.picture(Panel.grey(image), "plain 2-D FFT, root sum of squares "
+            fft = "3-D" if "partition" in self.chosen else "2-D"
+            pictures += Panel.picture(Panel.grey(image), f"plain {fft} FFT, root sum of squares "
                                       "over coils", cropped, image.shape[1] / image.shape[0])
         shown = ", ".join(f"{name} {value + 1} of {count}"
                           for name, (value, count) in self.chosen.items()) or "the only slice"

@@ -29,7 +29,6 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.widgets import RadioButtons, Slider
-from mrs_tools.constants import PPM_SHIFT
 from nibabel.orientations import apply_orientation, inv_ornt_aff, io_orientation
 
 # own
@@ -69,11 +68,11 @@ from miox.quicklook_pages import (
 # One spectroscopy dataset (or basis set) as a spectrum. Raw: the Fourier transform of the FID at  #
 # the sliders' index in the NIfTI-MRS convention (conjugated, as FSL-MRS shows it), on the axis    #
 # ReferencePPM - f / SpectrometerFrequency; without a stated reference the nucleus' NIfTI-MRS      #
-# default is used (4.65 ppm for 1H). Without a frequency the axis is in Hz, without a dwell time   #
-# in points. Processed (a radio, when the Quick Look can process the data): the Quick Look         #
-# pipeline's result, a slider per edit condition and over the voxels of a grid. A TopSpin 2-D      #
-# experiment the Quick Look transforms (QF, echo-antiecho) shows its 2-D magnitude spectrum below  #
-# the row, as contours on the Quick Look's levels.                                                 #
+# default is used (4.65 ppm for 1H and without a nucleus). Without a frequency the axis is in Hz,  #
+# without a dwell time in points. Processed (a radio, when the Quick Look can process the data):   #
+# the Quick Look pipeline's result, a slider per edit condition and over the voxels of a grid. A   #
+# TopSpin 2-D experiment the Quick Look transforms (QF, echo-antiecho) shows its 2-D magnitude     #
+# spectrum below the row, as contours on the Quick Look's levels.                                  #
 #                                                                                                  #
 #**************************************************************************************************#
 class SpectrumView:
@@ -170,10 +169,13 @@ class SpectrumView:
 
     @property
     def reference(self) -> float:
-        """ppm at 0 Hz: the file's ReferencePPM, else the nucleus' NIfTI-MRS default."""
+        """ppm at 0 Hz: the file's ReferencePPM, else the Quick Look's default (the nucleus'
+        NIfTI-MRS default, 4.65 without a nucleus)."""
+        from miox.quicklook import Page
+
         if "ReferencePPM" in self.d.meta:
             return float(self.d.meta["ReferencePPM"])
-        return PPM_SHIFT.get(self.d.nucleus, 0.0)
+        return Page.default_reference(self.d.nucleus)
 
     def axis(self) -> np.ndarray:
         """Positions of the spectrum's points in the current unit."""
