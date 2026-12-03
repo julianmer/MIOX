@@ -7,8 +7,8 @@
 # Created: 30/10/26                                                                                #
 #                                                                                                  #
 # Purpose: Readers for RF pulse shapes: Siemens pulse tables (.pta), Bruker shape files (JCAMP-DX  #
-#          Shape Data: TopSpin waves, ParaVision spnam) and the sequence descriptions of the       #
-#          FSL-MRS simulator (JSON: RF pulses, delays, gradients, receiver).                       #
+#          Shape Data: TopSpin waves, ParaVision spnam, gradient shapes gpnam) and the sequence    #
+#          descriptions of the FSL-MRS simulator (JSON: RF pulses, delays, gradients, receiver).   #
 #                                                                                                  #
 ####################################################################################################
 
@@ -136,7 +136,9 @@ class FslMrsSimReader(Reader):
 # $SHAPE_INTEGFAC, $SHAPE_PARAMETERS, ...), then ##XYPOINTS= (XY..XY): one "amplitude, phase"      #
 # pair per sample, the amplitude in percent of the maximum, the phase in degrees (checked:         #
 # SHAPE_INTEGFAC = |sum of amplitude x exp(i phase)| / (100 x samples) for excitation, inversion   #
-# and universal shapes; adiabatic shapes state a factor of their own). The duration is set by the  #
+# and universal shapes; adiabatic shapes state a factor of their own). A gradient shape            #
+# ($SHAPE_EXMODE Gradient: gpnam, EA) holds ##XYDATA= (X++(Y..Y)) instead: one relative amplitude  #
+# per line and no phase, read as the same shape with a phase of 0. The duration is set by the      #
 # experiment, not the file.                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
@@ -145,23 +147,31 @@ class BrukerShapeReader(Reader):
     PACKAGES = ("miox",)
     HEADER = re.compile(r"^##\$?([A-Za-z][\w ]*?)=\s*(.*?)\s*$")
     SAMPLE = re.compile(r"^\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*$")
+    VALUE = re.compile(r"^\s*([-+0-9.eE]+)\s*$")
 
     def read(self, sniff: Sniff) -> list[RFPulse]:
-        header, samples, points = {}, [], False
+        header, samples, values, block = {}, [], [], None
         for line in sniff.path.read_text(errors="replace").splitlines():
             if line.startswith("##"):
-                points = line.startswith("##XYPOINTS")
+                block = next((b for b in ("XYPOINTS", "XYDATA") if line.startswith(f"##{b}")), None)
                 if match := self.HEADER.match(line):
                     header[match[1]] = SiemensPtaReader._value(match[2])
-            elif points and (match := self.SAMPLE.match(line)):
+            elif block == "XYPOINTS" and (match := self.SAMPLE.match(line)):
                 samples.append((float(match[1]), float(match[2])))
-        if not samples:
-            raise ReaderError(f"{sniff.path.name}: gradient shape (XYDATA), not an RF pulse"
-                              if "XYDATA" in header else f"{sniff.path.name}: no XYPOINTS samples")
-        amplitude, phase = np.array(samples).T
+            elif block == "XYDATA" and (match := self.VALUE.match(line)):
+                values.append(float(match[1]))
         notes = ("duration not stored (set by the experiment)",)
-        if isinstance(header.get("NPOINTS"), float) and int(header["NPOINTS"]) != len(samples):
-            notes += (f"NPOINTS {int(header['NPOINTS'])}, {len(samples)} samples read",)
+        if samples:
+            amplitude, phase = np.array(samples).T
+            unit = "%"
+        elif values:
+            amplitude, phase = np.array(values), np.zeros(len(values))
+            unit = "relative"
+            notes = ("gradient shape: one amplitude per sample, no phase (stored as 0)",) + notes
+        else:
+            raise ReaderError(f"{sniff.path.name}: no XYPOINTS or XYDATA samples")
+        if isinstance(header.get("NPOINTS"), float) and int(header["NPOINTS"]) != len(amplitude):
+            notes += (f"NPOINTS {int(header['NPOINTS'])}, {len(amplitude)} samples read",)
         name = str(header.get("TITLE") or sniff.path.name)
-        return [RFPulse(amplitude, phase, "%", None, Meta({"header": header}),
+        return [RFPulse(amplitude, phase, unit, None, Meta({"header": header}),
                         self.provenance(sniff, notes), name)]

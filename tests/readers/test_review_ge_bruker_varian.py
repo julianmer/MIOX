@@ -151,10 +151,10 @@ def test_bruker_working_offset_turned_back_moves_the_reference(public_data):
 
 
 def test_bruker_further_acquisition_jobs(public_data, tmp_path):
-    # the navigator job of a spectroscopy scan is not laid out, and not replaced by the fid
+    # the navigator job of a spectroscopy scan is laid out by its own entry, not replaced by the fid
     job1 = _sample(public_data, f"{BRUKER}/PV-6.0.1/9/rawdata.job1")
-    with pytest.raises(ReaderError, match="further acquisition jobs"):
-        miox.load(job1)
+    [d] = miox.load(job1)
+    assert d.name == "Rawdata_job1_9" and d.shape == (1, 1, 1, 136, 16)
     # the job file of an imaging method: its own entry of ACQ_jobs (272 values per scan) without
     # the 1 KiB blocks of a fid
     scan = _scan(public_data, tmp_path, "PV-6.0.1/9", "acqp", "method", "rawdata.job1")

@@ -6,7 +6,7 @@
 #                                                                                                  #
 # Created: 17/11/26                                                                                #
 #                                                                                                  #
-# Purpose: Bruker ParaVision spectroscopy: fid, fid_proc.64 and rawdata.job0 laid out per scheme,  #
+# Purpose: Bruker ParaVision spectroscopy: fid, fid_proc.64 and rawdata files laid out per scheme, #
 #          complex 2dseq reconstructions turned back into FIDs, voxel geometry and keys.           #
 #                                                                                                  #
 ####################################################################################################
@@ -36,22 +36,25 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # BYTORDA up to ParaVision 7; on PV-360 32-bit integers, fid_proc.64 64-bit floats), each block    #
 # padded to 1 KiB where GO_block_size is Standard_KBlock_Format; a block holds one transient       #
 # (single voxel, NR blocks) or one phase-encoding step (CSI.ppg, the steps in k-space order). A    #
-# rawdata.job0 holds its job's samples per receiver and transient. The points before the echo      #
-# (PVM_DigShift; PV-360: acqp ACQ_RxFilterInfo) are left out, a working offset                     #
+# rawdata file (rawdata.jobN, rawdata.Navigator) holds the samples of its entry of ACQ_jobs (the   #
+# one labelled with its name on PV-360, else the N-th) per receiver and transient. The points      #
+# before the echo (PVM_DigShift; PV-360: acqp ACQ_RxFilterInfo; a further job, such as a           #
+# navigator: its own entry of ACQ_RxFilterInfo, else none) are left out, a working offset          #
 # (PVM_FrqWorkOffsetPpm) is turned back by a linear phase, and the FIDs are conjugated to NIfTI-   #
 # MRS's convention. A complex 2dseq spectrum is the reconstruction's: conjugated, inverse FFT,     #
-# without the digital filter's points, which the reconstruction moves to the end; its real and     #
-# imaginary frames are paired along the FG_COMPLEX frame group wherever it sits in                 #
-# VisuFGOrderDesc, and the other frame groups stay dimensions in their order: FG_CYCLE (the        #
-# repetitions) DIM_DYN, any other DIM_USER_n with the group's name as its description. Single      #
-# voxels sit in the method's voxel (PVM_VoxArr*: the box axes taken as 1, 2, 0, its centre as      #
-# stated, the method file's axes being right, anterior, head for a subject lying Head_Supine);     #
-# CSI reconstructions on the grid visu_pars states, as the images of the scan (orientation,        #
-# extent over the matrix, frame thickness, first voxel's position; left, posterior, head). Keys    #
-# and layouts as ParaVision states them, with the dwell time from SW_h (else the job's sample      #
-# rate) or, for a 2dseq, VisuAcqPixelBandwidth. Where the working offset is turned back,           #
-# ReferencePPM is PVM_FrqWorkPpm less that offset. CSI reconstructions of two or three spatial     #
-# dimensions are laid out (x, y, z, points); others are refused.                                   #
+# without the digital filter's points, which the reconstruction moves to the end (checked on       #
+# ParaVision 6; PV-360 unverified, noted); its real and imaginary frames are paired along the      #
+# FG_COMPLEX frame group wherever it sits in VisuFGOrderDesc, and the other frame groups stay      #
+# dimensions in their order: FG_CYCLE (the repetitions) DIM_DYN, any other DIM_USER_n with the     #
+# group's name as its description. Single voxels sit in the method's voxel (PVM_VoxArr*: the box   #
+# axes taken as 1, 2, 0, its centre as stated, the method file's axes being right, anterior, head  #
+# for a subject lying Head_Supine); CSI reconstructions on the grid visu_pars states, as the       #
+# images of the scan (orientation, extent over the matrix, frame thickness, first voxel's          #
+# position; left, posterior, head). Keys and layouts as ParaVision states them, with the dwell     #
+# time from SW_h (else, and for a further job, the job's sample rate) or, for a 2dseq,             #
+# VisuAcqPixelBandwidth. Where the working offset is turned back, ReferencePPM is PVM_FrqWorkPpm   #
+# less that offset. CSI reconstructions of two or three spatial dimensions are laid out (x, y, z,  #
+# points); others are refused.                                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -217,12 +220,37 @@ class BrukerMrs:
             shape = (int(jobs[0]), int(jobs[3]))
             dims = ["repetition"]
         stored = self._stored(dtype, shape)
+        if self.further_job:
+            self.notes.append(f"{self.path.name} laid out by its entry of ACQ_jobs: {jobs[0]} "
+                              f"values per scan and receiver, scans {jobs[3]}")
         return stored[0::2] + 1j * stored[1::2], dims
 
-    def _job(self) -> list:
-        """The first job of ACQ_jobs (PV-360: without its label)."""
+    @property
+    def further_job(self) -> bool:
+        """A rawdata file other than rawdata.job0 (rawdata.jobN, rawdata.Navigator)."""
+        return self.kind == "rawdata" and self.path.name != "rawdata.job0"
+
+    def _jobs(self) -> list:
         jobs = self.acqp.get("ACQ_jobs")
-        job = jobs[0] if isinstance(jobs, list) and jobs and isinstance(jobs[0], list) else jobs
+        return jobs if isinstance(jobs, list) and jobs and isinstance(jobs[0], list) else [jobs]
+
+    def _job_index(self) -> int | None:
+        """Where the file's job sits in ACQ_jobs: for a further rawdata.<name> the entry labelled
+        <name> (PV-360), else for rawdata.jobN the N-th; for any other file the first."""
+        if not self.further_job:
+            return 0
+        jobs = self._jobs()
+        name = self.path.name.removeprefix("rawdata.")
+        for index, job in enumerate(jobs):
+            if isinstance(job, list) and job and job[-1] == f"<{name}>":
+                return index
+        number = name.removeprefix("job")
+        return int(number) if number.isdigit() and int(number) < len(jobs) else None
+
+    def _job(self) -> list:
+        """The file's job of ACQ_jobs (PV-360: without its label)."""
+        index = self._job_index()
+        job = self._jobs()[index] if index is not None else None
         if not isinstance(job, list) or len(job) < 6:  # the sample rate is its sixth value
             raise ReaderError(f"{self.path}: acqp states no acquisition job (ACQ_jobs)")
         return job[:-1] if self.pv360 else job
@@ -252,6 +280,9 @@ class BrukerMrs:
         self.notes.append("complex 2dseq spectrum turned into a FID by inverse FFT, without the "
                           f"digital filter's {shift} points")
         visu = self.visu
+        if self.pv360 or str(visu.get("VisuAcqSoftwareVersion", "")).startswith("<PV-360."):
+            self.notes.append("ParaVision 360 complex 2dseq: how its reconstruction places the "
+                              "digital filter's points is unverified (no sample)")
         values = self._values(visu.get("VisuAcqImagingFrequency"),
                               visu.get("VisuAcqImagedNucleus"),
                               visu.get("VisuAcqSoftwareVersion"),
@@ -348,6 +379,8 @@ class BrukerMrs:
         return affine
 
     def points_before_echo(self) -> int:
+        if self.further_job:
+            return self._further_job_shift()
         shift = self.method.get("PVM_DigShift")
         if shift is not None:
             return int(shift)
@@ -359,7 +392,22 @@ class BrukerMrs:
             return int(np.round(first))
         return 0
 
+    def _further_job_shift(self) -> int:
+        """The points before the echo of a further job: the first value of its entry of
+        ACQ_RxFilterInfo (one per job); PVM_DigShift states job0's only, so without that entry
+        every point is kept."""
+        info = self.acqp.get("ACQ_RxFilterInfo")
+        index = self._job_index()
+        if isinstance(info, list) and info and isinstance(info[0], list) and index is not None \
+                and index < len(info) and isinstance(self._first(info[index]), (int, float)):
+            return int(np.round(self._first(info[index])))
+        self.notes.append(f"no points before the echo stated for {self.path.name} (PVM_DigShift "
+                          "is job0's): every point kept")
+        return 0
+
     def _dwelltime(self) -> tuple[float, str]:
+        if self.further_job:  # the job's own sample rate
+            return 1.0 / self._job()[5], "acqp/ACQ_jobs"
         if self.acqp.get("SW_h"):
             return 1.0 / self.acqp["SW_h"], "acqp/SW_h"
         return 1.0 / self._job()[5], "acqp/ACQ_jobs"

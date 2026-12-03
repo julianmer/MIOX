@@ -52,9 +52,10 @@ from miox.sniff import Format, Kind, Sniff, Sniffer
 # own DICOM export. Spectroscopy reconstructions take the echo and repetition time from the method #
 # file where visu_pars states 0 or none (as for STEAM), as the fid of the same scan reads them. A  #
 # scan folder without a file named method takes its one file named <name>_method instead, with a   #
-# note. A rawdata.jobN file other than job0 is read by BrukerRaw for an imaging method and refused #
-# for spectroscopy, whose further jobs are not laid out. Where BrukerMrs turns a working offset    #
-# back, it states ReferencePPM itself (PVM_FrqWorkPpm less that offset).                           #
+# note. A rawdata file other than rawdata.job0 (rawdata.jobN, rawdata.Navigator) is read by its    #
+# own entry of ACQ_jobs: by BrukerRaw for an imaging method, by BrukerMrs for spectroscopy. Where  #
+# BrukerMrs turns a working offset back, it states ReferencePPM itself (PVM_FrqWorkPpm less that   #
+# offset).                                                                                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerReader(Reader):
@@ -131,8 +132,8 @@ class BrukerReader(Reader):
         return self._spectroscopy(sniff)
 
     def _imaging_raw(self, path: Path, sniff: Sniff) -> bool:
-        """A fid or rawdata.jobN file of an imaging method."""
-        if path.name != "fid" and not path.name.startswith("rawdata.job"):
+        """A fid or rawdata file (rawdata.jobN, rawdata.Navigator) of an imaging method."""
+        if path.name != "fid" and not path.name.startswith("rawdata."):
             return False
         header = self._header(path)
         method = header.get("method", {}).get("Method") or sniff.detail.get("method")
@@ -142,9 +143,6 @@ class BrukerReader(Reader):
 
     def _spectroscopy(self, sniff: Sniff) -> list[MRSData]:
         path = self._data_file(sniff.path)
-        if path.name.startswith("rawdata.job") and path.name != "rawdata.job0":
-            raise ReaderError(f"{path}: further acquisition jobs of a spectroscopy scan are not "
-                              "laid out")
         header = self._header(path)
         if "method" not in header:
             raise ReaderError(f"{path}: the scan folder has no method file")
@@ -434,7 +432,7 @@ class BrukerReader(Reader):
                 meta.set(key, value * self.MS, source, f"method/{field}")
 
     def _data_file(self, path: Path) -> Path:
-        if path.name in self.MODES or path.name.startswith("rawdata.job"):
+        if path.name in self.MODES or path.name.startswith("rawdata."):
             return path
         folder = path if path.is_dir() else path.parent
         for name in self.MODES:

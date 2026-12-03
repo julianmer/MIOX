@@ -11,7 +11,7 @@
 #          JCAMP-DX comments after data, XY pairs and pages of one value, FreeSurfer labels, LTA   #
 #          files of two transforms, PMU sections without end, CMRR logs without CHANNEL, Philips   #
 #          rows that are not read, RS2D indirect frequencies, JEOL units, ExamCard decimal         #
-#          commas, minispec reports and Bruker gradient shapes.                                    #
+#          commas and minispec reports.                                                            #
 #                                                                                                  #
 ####################################################################################################
 
@@ -32,12 +32,10 @@ import pytest
 import miox
 from miox.meta import Meta
 from miox.quicklook_pages import SpectrumPage
-from miox.readers.base import ReaderError
 from miox.readers.jcamp import JcampReader
 from miox.readers.jeol import JeolReader
 from miox.readers.minispec import Report
 from miox.readers.philips_examcard import PhilipsExamCardReader
-from miox.readers.rf_pulse import BrukerShapeReader
 from miox.readers.rs2d import Rs2dReader
 from miox.sniff import Format, Kind, Sniff
 from tests.conftest import PUBLIC_DATA
@@ -398,12 +396,3 @@ def test_minispec_t1_fit_and_report_without_pulse_separation(tmp_path):
     assert d.sequence == "CPMG" and d.meta["EchoTime"] == pytest.approx(2e-3)
     assert d.provenance.notes == ("no pulse separation in the reports that name this file: echo "
                                   "time from the data",)
-
-
-def test_bruker_gradient_shape_is_named(tmp_path):
-    path = tmp_path / "gpnam1"
-    path.write_text("##TITLE= SMSQ10.100\n##JCAMP-DX= 5.00 Bruker JCAMP library\n"
-                    "##DATA TYPE= Shape Data\n##NPOINTS= 3\n##XYDATA= (X++(Y..Y))\n"
-                    "0.0\n1.0\n0.5\n##END=\n")
-    with pytest.raises(ReaderError, match="gpnam1: gradient shape \\(XYDATA\\), not an RF pulse"):
-        BrukerShapeReader().read(Sniff(path, Format.BRUKER_SHAPE, Kind.SEQUENCE))
