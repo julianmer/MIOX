@@ -255,7 +255,6 @@ class Kind(StrEnum):
     SURFACE = "surface"  # surface meshes and per-vertex data
     TRANSFORM = "transform"  # spatial transforms between image spaces
     RELAXOMETRY = "relaxometry"  # relaxation decays (CPMG echo trains, inversion recovery)
-    REPORT = "report"  # graphics for reading, no data
     ARCHIVE = "archive"  # a container of other files (zip)
     UNKNOWN = "unknown"
 

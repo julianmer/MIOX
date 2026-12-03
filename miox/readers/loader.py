@@ -16,11 +16,11 @@
 #*************#
 from __future__ import annotations
 
-import atexit
 import dataclasses
 import importlib
 import shutil
 import tempfile
+import weakref
 import zipfile
 import zlib
 from collections import defaultdict
@@ -242,21 +242,40 @@ class Readers(Mapping):
         return len(self.table)
 
 #**************************************************************************************************#
+#                                             Unpacked                                             #
+#**************************************************************************************************#
+#                                                                                                  #
+# A zip archive unpacked into a folder named after it in a temporary folder, which is removed when #
+# nothing holds this any more (or when the interpreter exits).                                     #
+#                                                                                                  #
+#**************************************************************************************************#
+class Unpacked:
+    def __init__(self, archive: Path):
+        self.temporary = Path(tempfile.mkdtemp(prefix="miox-zip-")).resolve()
+        self.folder = self.temporary / archive.stem  # folder names match an unpacked copy
+        weakref.finalize(self, shutil.rmtree, self.temporary, ignore_errors=True)
+
+
+#**************************************************************************************************#
 #                                              Loader                                              #
 #**************************************************************************************************#
 #                                                                                                  #
 # Holds one instance of every reader, keyed by the formats it handles. ``load`` returns what a     #
 # file states; ``given`` fills standard keys it lacks and ``complete`` demands the keys NIfTI-MRS  #
-# requires. A DICOM folder (one series or a whole study) is split by SOP class first, so its       #
-# image series and its spectroscopy series each reach their own reader. A zip archive is unpacked  #
-# into a folder named after it in a temporary folder (removed when the interpreter exits, as some  #
-# readers map their files) and read like a folder whose format is unknown: every entry of a known  #
-# format is loaded, other folders are searched further; provenance paths name the archive and the  #
-# member.                                                                                          #
+# requires. A DICOM folder (one series or a whole study) is split by SOP class first, so its image #
+# series and its spectroscopy series each reach their own reader. A folder whose format is unknown #
+# is walked: every entry of a known format is loaded, other folders are searched further, and a    #
+# note names each entry passed over and why; a file another entry was read with is read again on   #
+# its own when its format has another reader. A zip archive is unpacked into a folder named after  #
+# it in a temporary folder and walked the same way, with provenance paths naming the archive and   #
+# the member. It is unpacked once per path and modification time, and the folder is removed when   #
+# no dataset read from it is left (each one's provenance holds it, as some readers map their       #
+# files).                                                                                          #
 #                                                                                                  #
 #**************************************************************************************************#
 class Loader:
     DICOM_FORMATS = (Format.DICOM_IMAGE, Format.DICOM_MRS, Format.CMRR_PHYSIO)
+    UNPACKED = weakref.WeakValueDictionary()  # (archive, modification time) -> Unpacked
 
     def __init__(self):
         self.sniffer = Sniffer()
@@ -301,6 +320,8 @@ class Loader:
     def _read(self, sniff: Sniff) -> list[Dataset]:
         if sniff.format == Format.ZIP_ARCHIVE:
             return self._archive(sniff)
+        if sniff.path.is_dir() and sniff.format == Format.UNKNOWN:
+            return self._folder(sniff)
         if sniff.path.is_dir() and sniff.format in self.DICOM_FORMATS:
             return self._dicom_folder(sniff)
         reader = self.readers.get(sniff.format)
@@ -311,71 +332,120 @@ class Loader:
     @staticmethod
     def _run(reader: Reader, sniff: Sniff) -> list[Dataset]:
         """The reader's datasets; whatever else a damaged or unusual file makes it raise becomes
-        a ReaderError that names the file, the format and the cause."""
+        a ReaderError that names the file, the format and the cause (for a size field that asks
+        for more memory than there is, the size where the error states it)."""
         try:
             return reader.read(sniff)
-        except (ReaderError, FileNotFoundError, MemoryError):
+        except (ReaderError, FileNotFoundError):
             raise
+        except MemoryError as e:  # numpy names the size and shape it could not allocate
+            asked = f" ({e})" if str(e) else ""
+            raise ReaderError(f"{sniff.path.name}: not readable as {sniff.format}: it asks for "
+                              f"more memory than there is{asked}") from e
         except Exception as e:  # noqa: BLE001
             raise ReaderError(f"{sniff.path.name}: not readable as {sniff.format} "
                               f"({type(e).__name__}: {e})") from e
 
+    def _folder(self, sniff: Sniff) -> list[Dataset]:
+        """Every dataset in a folder whose format is unknown, walked as an unpacked archive is."""
+        datasets, notes = self._walk(sniff.path, sniff.path.name, sniff)
+        for d in datasets:
+            d.provenance = dataclasses.replace(d.provenance, notes=d.provenance.notes + notes)
+        return datasets
+
     def _archive(self, sniff: Sniff) -> list[Dataset]:
-        """Every dataset in a zip archive. Members that would land outside the unpacked folder
-        are refused; members that fail to read are noted on the other datasets, and the error is
-        raised only when nothing could be read."""
-        temporary = Path(tempfile.mkdtemp(prefix="miox-zip-")).resolve()
-        atexit.register(shutil.rmtree, temporary, ignore_errors=True)
-        folder = temporary / sniff.path.stem  # names taken from folders match an unpacked copy
-        try:
-            with zipfile.ZipFile(sniff.path) as archive:
-                for member in archive.namelist():
-                    if not (folder / member).resolve().is_relative_to(folder):
-                        raise ReaderError(f"{sniff.path}: member {member!r} lies outside the "
-                                          "archive")
-                archive.extractall(folder)
-        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError,
-                OSError) as e:  # damaged, encrypted, of a compression method zipfile lacks
-            raise ReaderError(f"{sniff.path}: not a readable zip archive ({e})") from e
-        failed: list[str] = []
-        datasets = self._entries(folder, folder, failed)
-        if not datasets:
-            raise ReaderError("; ".join(failed) or f"{sniff.path.name}: nothing readable inside")
+        """Every dataset in a zip archive, its unpacked folder walked; each holds the folder."""
+        unpacked = self._unpack(sniff.path)
+        folder = unpacked.folder
+        datasets, notes = self._walk(folder, sniff.path.name)
         member = lambda p: sniff.path / p.relative_to(folder) if p.is_relative_to(folder) else p  # noqa: E731
         for d in datasets:
             d.provenance = dataclasses.replace(
                 d.provenance,
                 paths=tuple(member(Path(p)) for p in d.provenance.paths),
                 notes=d.provenance.notes + (f"read from the zip archive {sniff.path.name}",)
-                + tuple(failed),
+                + notes,
+                unpacked=d.provenance.unpacked + (unpacked,),
             )
         return datasets
 
-    def _entries(self, path: Path, folder: Path, failed: list[str]) -> list[Dataset]:
-        """The datasets of ``path`` if its format is known, else of the entries of a folder; a
-        file already read with another entry of the folder (the second of a pair) is not read
-        again."""
+    def _unpack(self, path: Path) -> Unpacked:
+        """The archive at ``path`` unpacked; the copy unpacked before is used while a dataset
+        still holds it and the archive is unchanged. Members that would land outside the
+        unpacked folder are refused."""
+        key = (path.resolve(), path.stat().st_mtime_ns)
+        if (unpacked := self.UNPACKED.get(key)) is not None:
+            return unpacked
+        unpacked = Unpacked(path)
         try:
-            sniff = self.sniffer.sniff(path)
-        except OSError as e:  # a member that is no file or folder (a broken link)
-            failed.append(f"{path.relative_to(folder)} not read: {type(e).__name__}: {e}")
+            with zipfile.ZipFile(path) as archive:
+                for member in archive.namelist():
+                    if not (unpacked.folder / member).resolve().is_relative_to(unpacked.folder):
+                        raise ReaderError(f"{path}: member {member!r} lies outside the archive")
+                archive.extractall(unpacked.folder)
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError,
+                OSError) as e:  # damaged, encrypted, of a compression method zipfile lacks
+            raise ReaderError(f"{path}: not a readable zip archive ({e})") from e
+        self.UNPACKED[key] = unpacked
+        return unpacked
+
+    def _walk(
+        self, top: Path, name: str, sniff: Sniff | None = None
+    ) -> tuple[list[Dataset], tuple[str, ...]]:
+        """The datasets of the folder ``top`` (of every entry under it when its format, or
+        ``sniff`` of it, is unknown) and notes naming the entries that were not read and why;
+        ReaderError when nothing could be read."""
+        failed: list[str] = []
+        passed: dict[str, list[str]] = defaultdict(list)  # why -> entries
+        datasets = self._entries(top, top, failed, passed, {}, sniff)
+        notes = tuple(failed) + tuple(
+            f"passed over, {why}: {', '.join(entries)}" for why, entries in passed.items())
+        if not datasets:
+            raise ReaderError("; ".join((f"{name}: nothing readable inside",) + notes))
+        return datasets, notes
+
+    def _entries(
+        self,
+        path: Path,
+        top: Path,
+        failed: list[str],
+        passed: dict[str, list[str]],
+        read: dict[Path, set[tuple[str, str]]],
+        sniff: Sniff | None = None,
+    ) -> list[Dataset]:
+        """The datasets of ``path`` if its format (``sniff`` when given) is known, else of the
+        entries of a folder. A file already read with another entry (``read``: the readers it
+        was read by) is read again on its own only when its format has another reader; the
+        second of a pair is not."""
+        entry = str(path.relative_to(top))
+        try:
+            sniff = sniff or self.sniffer.sniff(path)
+        except OSError as e:  # an entry that is no file or folder (a broken link)
+            failed.append(f"{entry} not read: {type(e).__name__}: {e}")
+            return []
+        reader = self.readers.table.get(sniff.format)
+        if path in read and (reader is None or reader in read[path]):
             return []
         if sniff.format != Format.UNKNOWN:
-            if sniff.format not in self.readers and sniff.format != Format.ZIP_ARCHIVE:
+            if reader is None and sniff.format != Format.ZIP_ARCHIVE:
+                passed[f"no reader for {sniff.format}"].append(entry)
                 return []
             try:
-                return self._read(sniff)
+                found = self._read(sniff)
             except ReaderError as e:
-                failed.append(f"{path.relative_to(folder)} not read: {e}")
+                failed.append(f"{entry} not read: {e}")
                 return []
+            for d in found:
+                for p in d.provenance.paths:
+                    read.setdefault(Path(p), set()).add(reader)
+            return found
         if not path.is_dir():
+            passed["format not recognised"].append(entry)
             return []
-        datasets, read = [], set()
+        datasets = []
         for child in sorted(path.iterdir()):
-            if not child.name.startswith((".", "__MACOSX")) and child not in read:
-                found = self._entries(child, folder, failed)
-                read.update(Path(p) for d in found for p in d.provenance.paths)
-                datasets += found
+            if not child.name.startswith((".", "__MACOSX")):
+                datasets += self._entries(child, top, failed, passed, read)
         return datasets
 
     def _dicom_folder(self, sniff: Sniff) -> list[MRSData | MRImage]:

@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -41,7 +41,8 @@ if TYPE_CHECKING:
 #                                            Provenance                                            #
 #**************************************************************************************************#
 #                                                                                                  #
-# How a dataset was read: the input files, their format, the reader and the package versions.      #
+# How a dataset was read: the input files, their format, the reader and the package versions; and  #
+# the unpacked archives the files lie in, kept on disk while a provenance holds them.              #
 #                                                                                                  #
 #**************************************************************************************************#
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class Provenance:
     reader: str
     versions: dict[str, str]
     notes: tuple[str, ...] = ()
+    unpacked: tuple[object, ...] = field(default=(), repr=False, compare=False)
 
 
 #**************************************************************************************************#

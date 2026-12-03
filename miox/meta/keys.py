@@ -8,8 +8,8 @@
 #                                                                                                  #
 # Purpose: Key table: the standard metadata vocabulary. The NIfTI-MRS required and standard keys   #
 #          are taken from the nifti-mrs package so the two never drift, plus the keys the standard #
-#          does not define. Each entry carries the unit its value is stored in, the MRS-BIDS       #
-#          sidecar name where one exists, and its sheet name and unit.                             #
+#          does not define. Each entry carries the unit its value is stored in and the types it    #
+#          takes.                                                                                  #
 #                                                                                                  #
 ####################################################################################################
 
@@ -28,8 +28,7 @@ from nifti_mrs.definitions import dimension_tags, nifti_mrs_version, required, s
 #                                               Key                                                #
 #**************************************************************************************************#
 #                                                                                                  #
-# One standard metadata key: its unit and type, where it comes from, and its names in MRS-BIDS and #
-# in the sheet view.                                                                               #
+# One standard metadata key: its unit and type, its meaning and where it comes from.               #
 #                                                                                                  #
 #**************************************************************************************************#
 @dataclass(frozen=True)
@@ -42,15 +41,6 @@ class Key:
     doc: str
     origin: str
     """``nifti-mrs:required``, ``nifti-mrs:standard``, ``miox``, ``bids`` or ``dcm2niix``."""
-    anon: bool = False
-    """Removed by anonymisation."""
-    bids: str | None = None
-    """MRS-BIDS sidecar field name (BIDS schema ``rules/sidecars/mrs.yaml``)."""
-    sheet: str | None = None
-    """Short name in the sheet view."""
-    sheet_unit: str | None = None
-    sheet_factor: float | None = None
-    """``sheet value = meta value * sheet_factor``; ``None`` means a derivation rule is needed."""
 
 
 #**************************************************************************************************#
@@ -62,36 +52,6 @@ class Key:
 #                                                                                                  #
 #**************************************************************************************************#
 class KeyTable(dict):
-    # NIfTI-MRS key -> MRS-BIDS sidecar name, only names in the BIDS schema
-    BIDS = {
-        "SpectrometerFrequency": "SpectrometerFrequency",
-        "ResonantNucleus": "ResonantNucleus",
-        "SpectralWidth": "SpectralWidth",
-        "EchoTime": "EchoTime",
-        "MixingTime": "MixingTime",
-        "ExcitationFlipAngle": "FlipAngle",
-        "WaterSuppressed": "WaterSuppression",
-        "WaterSuppressionType": "WaterSuppressionTechnique",
-        "Manufacturer": "Manufacturer",
-        "ManufacturersModelName": "ManufacturersModelName",
-        "DeviceSerialNumber": "DeviceSerialNumber",
-        "SoftwareVersions": "SoftwareVersions",
-        "InstitutionName": "InstitutionName",
-        "InstitutionAddress": "InstitutionAddress",
-        "RxCoil": "ReceiveCoilName",
-        "SequenceName": "SequenceName",
-        "EditCondition": "EditCondition",
-        "EditPulse": "EditPulse",
-    }
-
-    # NIfTI-MRS key -> sheet name, unit and factor (sheet times are in ms, the standard stores s)
-    SHEET = {
-        "EchoTime": ("TE", "ms", 1e3),
-        "MixingTime": ("TM", "ms", 1e3),
-        "SpectralWidth": ("Bandwidth", "Hz", 1.0),
-        "ResonantNucleus": ("Nucleus", None, 1.0),
-    }
-
     # keys the NIfTI-MRS standard does not define
     MIOX = (
         Key(
@@ -101,10 +61,6 @@ class KeyTable(dict):
             "Static field strength, derived from SpectrometerFrequency and the gyromagnetic ratio "
             "of ResonantNucleus unless the file states it.",
             "miox",
-            bids="MagneticFieldStrength",
-            sheet="Bfield",
-            sheet_unit="T",
-            sheet_factor=1.0,
         ),
         Key(
             "DwellTime",
@@ -134,10 +90,6 @@ class KeyTable(dict):
             (int,),
             "Number of complex samples per FID.",
             "miox",
-            bids="NumberOfSpectralPoints",
-            sheet="Samples",
-            sheet_unit=None,
-            sheet_factor=1.0,
         ),
         Key(
             "ReferencePPM",
@@ -224,19 +176,16 @@ class KeyTable(dict):
         Key(
             "StudyDateTime", None, (str,), "Date and time the study started (ISO 8601).", "miox"
         ),
-        Key("StudyInstanceUID", None, (str,), "DICOM UID of the study.", "miox", anon=True),
+        Key("StudyInstanceUID", None, (str,), "DICOM UID of the study.", "miox"),
         Key(
-            "AccessionNumber", None, (int, str), "Accession number of the study order.",
-            "miox", anon=True,
+            "AccessionNumber", None, (int, str), "Accession number of the study order.", "miox"
         ),
         Key(
-            "ReferringPhysicianName", None, (str,), "Name of the referring physician.", "miox",
-            anon=True,
+            "ReferringPhysicianName", None, (str,), "Name of the referring physician.", "miox"
         ),
         Key(
             "FrameOfReferenceUID", None, (str,),
-            "DICOM UID of the spatial frame of reference the positions are given in.", "miox",
-            anon=True,
+            "DICOM UID of the spatial frame of reference the positions are given in.", "miox"
         ),
         Key(
             "GroupDelay", None, (float,),
@@ -421,22 +370,16 @@ class KeyTable(dict):
         self._add_nifti_mrs(standard_defined, "nifti-mrs:standard")
         self.update({key.name: key for key in self.MIOX})
         for name, unit, kind, doc in self.BIDS_MRI:
-            self[name] = Key(name, unit, kind, doc, "bids", bids=name)
+            self[name] = Key(name, unit, kind, doc, "bids")
         for name, unit, kind, doc in self.DCM2NIIX:
-            self[name] = Key(name, unit, kind, doc, "dcm2niix", bids=name)
+            self[name] = Key(name, unit, kind, doc, "dcm2niix")
 
     def _add_nifti_mrs(self, definitions: dict, origin: str) -> None:
         for name, definition in definitions.items():
-            sheet, sheet_unit, sheet_factor = self.SHEET.get(name, (None, None, None))
             self[name] = Key(
                 name=name,
                 unit=definition.units,
                 type=definition.type,
                 doc=definition.doc,
                 origin=origin,
-                anon=definition.anon,
-                bids=self.BIDS.get(name),
-                sheet=sheet,
-                sheet_unit=sheet_unit,
-                sheet_factor=sheet_factor,
             )

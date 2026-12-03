@@ -135,9 +135,14 @@ class MrtrixReader(Reader):
         source = path if name == "." else path.parent / name
         notes = [] if name == "." else [f"data in {name}"]
         count = int(np.prod(dim))
+        size = count * dtype.itemsize if base != "bit" else (count + 7) // 8
         with self._open(source) as fh:
+            if not isinstance(fh, gzip.GzipFile) and size > source.stat().st_size - offset:
+                raise ReaderError(f"{source.name}: dim {','.join(map(str, dim))} asks for "
+                                  f"{size} bytes, the file holds {source.stat().st_size - offset} "
+                                  "after the offset")
             fh.seek(offset)
-            blob = fh.read(count * dtype.itemsize if base != "bit" else (count + 7) // 8)
+            blob = fh.read(size)
         if base == "bit":
             raw = np.unpackbits(np.frombuffer(blob, dtype=np.uint8))[:count]
         else:

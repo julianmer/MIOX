@@ -6,8 +6,7 @@
 #                                                                                                  #
 # Created: 01/10/26                                                                                #
 #                                                                                                  #
-# Purpose: Key table tests: the standard keys are present with their units and the sheet           #
-#          conversions are consistent.                                                             #
+# Purpose: Key table tests: the standard keys are present with their units.                        #
 #                                                                                                  #
 ####################################################################################################
 
@@ -28,13 +27,3 @@ def test_standard_keys_present():
         assert name in keys
     assert keys["EchoTime"].unit == "s"
     assert keys["SpectrometerFrequency"].origin == "nifti-mrs:required"
-
-
-def test_sheet_conversion_is_consistent():
-    keys = KeyTable()
-    te = keys["EchoTime"]
-    assert (te.sheet, te.sheet_unit, te.sheet_factor) == ("TE", "ms", 1e3)
-    assert keys["FieldStrength"].sheet == "Bfield"
-    for key in keys.values():
-        if key.sheet_factor is None:
-            assert key.sheet is None or key.origin == "miox"

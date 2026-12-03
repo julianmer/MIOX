@@ -6,8 +6,8 @@
 #                                                                                                  #
 # Created: 01/10/26                                                                                #
 #                                                                                                  #
-# Purpose: Coverage audit: every field of a file's vendor header, and whether a standard key, some #
-#          other key, or nothing is read from it.                                                  #
+# Purpose: Coverage audit: every field of each vendor header of a file, and whether a standard     #
+#          key, some other key, or nothing is read from it; one table per vendor header.           #
 #                                                                                                  #
 ####################################################################################################
 
@@ -62,7 +62,8 @@ class Field:
 #                                             Coverage                                             #
 #**************************************************************************************************#
 #                                                                                                  #
-# The audit of one file: all fields of its vendor header, with counts and a Markdown table.        #
+# The audit of one vendor header of a file: all its fields, the datasets that have it, counts and  #
+# a Markdown table.                                                                                #
 #                                                                                                  #
 #**************************************************************************************************#
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ class Coverage:
     path: Path
     format: Format
     fields: tuple[Field, ...]
+    datasets: tuple[str, ...] = ()
+    """Names of the datasets the header belongs to."""
 
     def summary(self) -> dict[Status, int]:
         counts = dict.fromkeys(Status, 0)
@@ -79,9 +82,11 @@ class Coverage:
 
     def to_markdown(self) -> str:
         s = self.summary()
+        names = ", ".join(name for name in self.datasets if name)
         lines = [
             f"# Coverage: `{self.path.name}` ({self.format})",
             "",
+            *([f"Datasets: {names}.", ""] if names else []),
             f"{len(self.fields)} header fields: {s[Status.STANDARD]} read into standard keys, "
             f"{s[Status.OTHER]} into other keys, {s[Status.UNUSED]} unused.",
             "",
@@ -97,8 +102,9 @@ class Coverage:
 #                                             Auditor                                              #
 #**************************************************************************************************#
 #                                                                                                  #
-# Loads a file and matches its vendor header against the fields its keys were read from. A key     #
-# read from a nested block covers every field inside it.                                           #
+# Loads a file and matches each of its vendor headers against the fields the keys of the datasets  #
+# with that header were read from (datasets whose headers hold the same fields share one; a        #
+# dataset without a header has none). A key read from a nested block covers every field inside it. #
 #                                                                                                  #
 #**************************************************************************************************#
 class Auditor:
@@ -108,10 +114,19 @@ class Auditor:
         self.loader = Loader()
         self.keys = KeyTable()
 
-    def audit(self, path: str | Path) -> Coverage:
-        """Audit the metadata coverage of one file (all datasets in it)."""
+    def audit(self, path: str | Path) -> list[Coverage]:
+        """Audit the metadata coverage of one file: one Coverage per vendor header in it (one
+        without fields when no dataset has a header)."""
         path = Path(path)
         datasets = self.loader.load(path)
+        headers: dict[str, list] = {}  # the header's fields as text -> the datasets that have it
+        for d in datasets:
+            if d.meta.vendor:
+                headers.setdefault(json.dumps(d.meta.vendor_fields(), default=str), []).append(d)
+        return [self._coverage(path, group) for group in list(headers.values()) or [datasets]]
+
+    def _coverage(self, path: Path, datasets: list) -> Coverage:
+        """The audit of the vendor header the ``datasets`` share."""
         read_from = {}  # vendor field -> key
         for d in datasets:
             read_from.update({field: key for key, field in d.meta.fields.items()})
@@ -125,7 +140,8 @@ class Auditor:
             else:
                 status = Status.OTHER
             fields.append(Field(field, status, key, self._preview(value)))
-        return Coverage(path, datasets[0].provenance.format, tuple(fields))
+        return Coverage(path, datasets[0].provenance.format, tuple(fields),
+                        tuple(d.name for d in datasets))
 
     @staticmethod
     def _key(field: str, read_from: dict[str, str]) -> str:

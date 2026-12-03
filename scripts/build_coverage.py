@@ -55,12 +55,13 @@ class CoverageBuilder:
         for path in records.targets():
             relpath = path.relative_to(PUBLIC_DATA).as_posix()
             try:
-                coverage = self.auditor.audit(path)
+                coverages = self.auditor.audit(path)
             except Exception as e:
                 if relpath in errors:
                     continue  # its error is in the read records
                 raise RuntimeError(f"{relpath}: not audited, and no read error recorded") from e
-            pages[coverage.format].append(coverage)
+            for coverage in coverages:
+                pages[coverage.format].append(coverage)
         for fmt, coverages in sorted(pages.items()):
             out = self.DOCS / f"{fmt}.md"
             out.write_text(self.page(str(fmt), coverages))

@@ -8,7 +8,7 @@
 #                                                                                                  #
 # Purpose: Console entry point for the ``miox`` command: ``info`` (what a file holds: data         #
 #          shape, standard keys and their sources), ``sniff`` (format of files or directories),    #
-#          ``audit`` (metadata coverage table of a file), ``view`` (a quick look at what a file    #
+#          ``audit`` (metadata coverage tables of a file), ``view`` (a quick look at what a file   #
 #          holds, in a window or saved to a file) and ``preview`` (one picture of a spectroscopy   #
 #          file, or the Quick Look page of a file of any kind).                                    #
 #                                                                                                  #
@@ -60,8 +60,7 @@ from miox.sniff import Format, Kind, Sniffer
 #**************************************************************************************************#
 class CLI:
     NOT_SPECTROSCOPY = (Kind.IMAGING, Kind.TRACTOGRAM, Kind.SURFACE, Kind.TRANSFORM, Kind.PHYSIO,
-                        Kind.SEQUENCE, Kind.PROTOCOL, Kind.PHANTOM, Kind.REPORT,
-                        Kind.RELAXOMETRY)
+                        Kind.SEQUENCE, Kind.PROTOCOL, Kind.PHANTOM, Kind.RELAXOMETRY)
     def __init__(self):
         self.parser = argparse.ArgumentParser(prog="miox", description="Open any MR file.")
         self.parser.add_argument("--version", action="version", version=f"miox {__version__}")
@@ -77,7 +76,8 @@ class CLI:
         sniff.add_argument("--json", action="store_true", help="one JSON object per line")
         sniff.set_defaults(func=self.sniff)
 
-        audit = commands.add_parser("audit", help="metadata coverage table for a file (Markdown)")
+        audit = commands.add_parser("audit", help="metadata coverage tables for a file, one per "
+                                    "vendor header (Markdown)")
         audit.add_argument("path", type=Path)
         audit.set_defaults(func=self.audit)
 
@@ -227,9 +227,10 @@ class CLI:
         return status
 
     def audit(self, args: argparse.Namespace) -> int:
-        """Coverage table as Markdown; status 2 if the file cannot be read."""
+        """Coverage tables as Markdown, one per vendor header; status 2 if the file cannot be
+        read."""
         try:
-            print(Auditor().audit(args.path).to_markdown(), end="")
+            print("\n".join(c.to_markdown() for c in Auditor().audit(args.path)), end="")
         except (ReaderError, OSError) as e:
             self._failed("audit", args.path, e)
             return 2
@@ -274,7 +275,7 @@ class CLI:
 
         sniffed = Sniffer().sniff(args.path)
         page = bool(args.to) and str(args.to).endswith(".html")  # the Quick Look page: every kind
-        declined = {Kind.REPORT} if page else set(self.NOT_SPECTROSCOPY)
+        declined = set() if page else set(self.NOT_SPECTROSCOPY)
         if sniffed.format == Format.UNKNOWN or sniffed.kind in declined:
             what = "has no page" if page else "is not spectroscopy"
             print(f"miox preview: {args.path.name} {what} ({sniffed.format})", file=sys.stderr)
