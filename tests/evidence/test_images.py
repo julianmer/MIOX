@@ -179,7 +179,7 @@ def test_hitachi_series_as_dcm2niix_converts_it(folder):
     """dcm2niix orders the voxels its own way; every voxel read here, placed by its world
     position on dcm2niix's grid, rebuilds dcm2niix's array exactly."""
     path = PUBLIC_DATA / folder
-    if not path.is_dir():
+    if not any(path.glob("*.dcm")):  # a download that failed leaves only its marker
         pytest.skip("TCIA Hitachi series not fetched")
     shape, checksum, rows = HITACHI[folder]
     [image] = load(path)
