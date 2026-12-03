@@ -213,17 +213,19 @@ class GePfileLayout:
 # read it): coils x (rows x echoes) frames x points after the data offset, frame 0 a noise         #
 # readout, then user19 reference and user4 / nex metabolite frames per echo; scaled and sign-      #
 # alternated as GELoad scales them; several echoes (or the edit waveform set) become the edit      #
-# dimension.                                                                                       #
+# dimension. Revisions whose header table lacks the echo, average and frame counts: those at the   #
+# offsets of ge_rdb_fields.COUNTS, checked against the table's own fields.                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileReading:
     WORDS = {4: "i4", 2: "i2"}  # sample size in bytes: integer type
 
     def __init__(self, path: Path, hdr: Any, version: float, endian: str):
-        self.path, self.hdr, self.endian = path, hdr, endian
+        self.path, self.hdr, self.endian, self.version = path, hdr, endian, version
         self.layout = GePfileLayout(hdr, version)
         self.header_end = max(offset + struct.calcsize(fmt)
                               for _, offset, fmt in ge_rdb_fields.layout(version))
+        self.notes: list[str] = []
 
     @property
     def data_offset(self) -> int:
@@ -319,16 +321,53 @@ class GePfileReading:
             return int((index - z * n[0] * n[1]) / n[1]), n[1] - int(index % n[1]) - 1, z
         return int(index % n[0]), int((index - z * n[0] * n[1]) / n[0]), z
 
+    def _counts(self) -> list:
+        """Echoes, averages, frames and the acquired x and y resolution (ge_rdb_fields.COUNTS).
+        Where the revision's table lacks them they are read at the offsets of later revisions and
+        must agree with the table's own fields: echoes with numecho, averages with nex, the x
+        resolution with the frame size, the y resolution with the frames and one baseline, and the
+        frames of all coils with the raw pass size; else a ReaderError names what did not hold."""
+        hdr = self.hdr
+        if all(hasattr(hdr, name) for name, _, _ in ge_rdb_fields.COUNTS):
+            return [getattr(hdr, name) for name, _, _ in ge_rdb_fields.COUNTS]
+        prefix = ">" if self.endian == "big" else "<"
+        with open(self.path, "rb") as handle:
+            head = handle.read(max(offset + struct.calcsize(fmt)
+                                   for _, offset, fmt in ge_rdb_fields.COUNTS))
+        counts = [struct.unpack_from(prefix + fmt, head, offset)[0]
+                  for _, offset, fmt in ge_rdb_fields.COUNTS]
+        echoes, nex, frames, points, rows = counts
+        coils, word = self.layout.coils, 2 * hdr.rhr_rh_point_size
+        failed = [text for holds, text in (
+            (echoes == hdr.rhi_numecho, f"rh_nechoes {echoes} is not numecho {hdr.rhi_numecho}"),
+            (nex == hdr.rhi_nex, f"rh_navs {nex} is not nex {hdr.rhi_nex:g}"),
+            (points == hdr.rhr_rh_frame_size,
+             f"rh_da_xres {points} is not the frame size {hdr.rhr_rh_frame_size}"),
+            (rows == frames + 1, f"rh_da_yres {rows} is not rh_nframes {frames} + 1"),
+            (points * rows * echoes * coils * word == hdr.rhr_rh_raw_pass_size,
+             f"{points} x {rows} x {echoes} echoes x {coils} coils x {word} bytes is not the raw "
+             f"pass size {hdr.rhr_rh_raw_pass_size}"),
+        ) if not holds]
+        if failed:
+            raise ReaderError(
+                f"{self.path.name}: the header table of revision {self.version:g} holds no echo, "
+                "average or frame counts, and those at the offsets of later revisions "
+                f"(pfile-tools) do not hold: {'; '.join(failed)}")
+        self.notes.append(
+            f"rh_nechoes, rh_navs, rh_nframes, rh_da_xres, rh_da_yres not in the header table of "
+            f"revision {self.version:g}: read at the offsets of later revisions (pfile-tools), "
+            "checked against numecho, nex, the frame size and the raw pass size")
+        return counts
+
     def edited(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(raw, unsuppressed, suppressed): raw (1, 1, 1, points, frames, coils); the others
         (1, 1, 1, points, coils, frames[, conditions])."""
         hdr = self.hdr
-        echoes, nex, frames = hdr.rhr_rh_nechoes, hdr.rhr_rh_navs, hdr.rhr_rh_nframes
+        echoes, nex, frames, points, rows = self._counts()
         for name, value in (("echoes (rhr_rh_nechoes)", echoes), ("averages (rhr_rh_navs)", nex)):
             if not value > 0:
                 raise ReaderError(f"{self.path.name}: number of {name} {value}: the frames "
                                   "cannot be counted")
-        points, rows = hdr.rhr_rh_da_xres, hdr.rhr_rh_da_yres
         data_frames, ref_frames = hdr.rhr_rh_user4 / nex, int(hdr.rhr_rh_user19)
         coils, cv24 = self.layout.coils, hdr.rhi_user24
         total = rows * echoes
@@ -401,8 +440,10 @@ class GePfileReading:
 # 80 ms alternating; the first block's transients short TE, the rest HERCULES (A to D in turn,     #
 # whole sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL, sLASER CNI, PRESS CSI): k-space   #
 # Fourier transformed (shifted) along x, y, z. Keys from the header in s, Hz, degrees; the nucleus #
-# from the frequency over the field strength (1H, 13C, 31P; else 1H). oSLASER with other than 8    #
-# water frames: one _ref. Spectroscopic imaging of several time points: DIM_COIL x DIM_DYN.        #
+# from the frequency over the field strength (GeRdbHeader.nucleus; 1H when the field strength is   #
+# 0, left out when no nucleus matches). oSLASER with other than 8 water frames: one _ref.          #
+# Spectroscopic imaging of several time points: DIM_COIL x DIM_DYN. no_layout names why a          #
+# sequence has no layout here (the P-file reader then gives its frames as acquired).               #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileMrs:
@@ -412,11 +453,13 @@ class GePfileMrs:
     EDITED = ("jpress", "jpress_ac", "gaba", "hbcd", "hbcd1", "hbcd2", "probe-p-mega_rml",
               "repress7")
     CSI = ("probe-p", "probe-sl", "slaser_cni", "presscsi")
+    SINGLE_VOXEL = ("mrs-press", "probe-p", "probe-s", "probe-p_ach", "slaser", "probe-sl",
+                    "hbcd2", "hbcd", "jpress", "jpress_ac", "gaba", "probe-p-mega_rml",
+                    "repress7", "oslaser")  # and slaser_cni with one echo
     HERCULES_PULSES = {"A": {"PulseOffset": [4.58, 1.90], "PulseDuration": 0.02},
                        "B": {"PulseOffset": [4.18, 1.90], "PulseDuration": 0.02},
                        "C": {"PulseOffset": 4.58, "PulseDuration": 0.02},
                        "D": {"PulseOffset": 4.18, "PulseDuration": 0.02}}
-    NUCLEI = ((42.57, "1H"), (10.7, "13C"), (17.2, "31P"))
     SEX = {1: "M", 2: "F"}
 
     def __init__(self, path: Path, hdr: Any, version: float, endian: str):
@@ -471,22 +514,52 @@ class GePfileMrs:
 
     # --- datasets --------------------------------------------------------------------------------
 
+    @property
+    def single_voxel(self) -> bool:
+        return np.prod(self.layout.voxels) == 1
+
+    def _reading(self) -> str | None:
+        """How the data block is read: standard, slaser (standard with user19 water frames) or
+        edited; None for a sequence with no reading here."""
+        psd, numecho = self.psd, self.hdr.rhi_numecho
+        if psd in self.STANDARD or (psd == "probe-sl" and numecho > 1):
+            return "standard"
+        if psd in self.SLASER and numecho == 1:
+            return "slaser"
+        if psd in self.EDITED or psd == "oslaser":
+            return "edited"
+        return None
+
+    def no_layout(self) -> str | None:
+        """Why the datasets of the sequence cannot be laid out here (no reading of its data
+        block, no spectroscopic imaging or single-voxel layout), or None."""
+        psd, numecho = self.psd, self.hdr.rhi_numecho
+        if self._reading() is None:
+            return f"no layout for {self.psdname} with {numecho} echoes"
+        if not self.single_voxel:
+            return None if psd in self.CSI else ("no spectroscopic imaging layout for "
+                                                 f"{self.psdname}")
+        if psd in self.SINGLE_VOXEL or (psd == "slaser_cni" and numecho == 1):
+            return None
+        return f"no single-voxel processing for {self.psdname}"
+
     def spectra(self) -> tuple[list[GeSpectrum], np.ndarray]:
         """The datasets and the affine."""
         psd, numecho, hdr = self.psd, self.hdr.rhi_numecho, self.hdr
-        single_voxel = np.prod(self.layout.voxels) == 1
-        if psd in self.STANDARD or (psd == "probe-sl" and numecho > 1):
+        reason = self.no_layout()
+        if reason:
+            raise ReaderError(f"{self.path.name}: {reason}")
+        reading = self._reading()
+        if reading == "standard":
             if not hdr.rhi_nex:
                 raise ReaderError(f"{self.path.name}: number of excitations (rhi_nex) 0: the "
                                   "water reference frames (16 / nex) cannot be counted")
             raw, water, metab = self.reading.standard(int(16 / hdr.rhi_nex))
-        elif psd in self.SLASER and numecho == 1:
+        elif reading == "slaser":
             raw, water, metab = self.reading.standard(int(hdr.rhr_rh_user19))
-        elif psd in self.EDITED or psd == "oslaser":
-            raw, water, metab = self.reading.edited()
         else:
-            raise ReaderError(f"no layout for {self.psdname} with {numecho} echoes")
-        if not single_voxel:
+            raw, water, metab = self.reading.edited()
+        if not self.single_voxel:
             spacing = self.layout.voxel_spacing(from_fov=psd == "probe-sl" and numecho > 1)
             return self._noted(self._csi(raw)), self.layout.affine_grid(spacing)
         order = [0, 1, 2, 5, 4, 3]  # to (x, y, z, points, coils, frames)
@@ -498,11 +571,8 @@ class GePfileMrs:
             spectra = self._slaser(np.transpose(metab, order), np.transpose(water, order))
         elif psd == "hbcd2":
             spectra = self._isthmus(raw)
-        elif psd in ("hbcd", "jpress", "jpress_ac", "gaba", "probe-p-mega_rml", "repress7",
-                     "oslaser"):
+        else:  # hbcd, jpress, jpress_ac, gaba, probe-p-mega_rml, repress7, oslaser
             spectra = self._edited(metab, water)
-        else:
-            raise ReaderError(f"no single-voxel processing for {self.psdname}")
         empty = [self.path.stem + s.suffix for s in spectra if not s.data.size]
         spectra = [s for s in spectra if s.data.size]
         for spectrum in spectra if empty else ():
@@ -512,8 +582,9 @@ class GePfileMrs:
 
     def _noted(self, spectra: list[GeSpectrum]) -> list[GeSpectrum]:
         note = self.nucleus()[1]
-        for spectrum in spectra if note else ():
-            spectrum.notes.append(note)
+        notes = self.reading.notes + ([note] if note else [])
+        for spectrum in spectra:
+            spectrum.notes.extend(notes)
         return spectra
 
     def _probe_p(self, raw, metab, water) -> list[GeSpectrum]:
@@ -612,8 +683,6 @@ class GePfileMrs:
         ]
 
     def _csi(self, raw: np.ndarray) -> list[GeSpectrum]:
-        if self.psd not in self.CSI:
-            raise ReaderError(f"no spectroscopic imaging layout for {self.psdname}")
         data = np.transpose(raw, [0, 1, 2, 5, 4, 3])
         if data.shape[5] == 1:
             data = data.squeeze(axis=5)
@@ -626,16 +695,16 @@ class GePfileMrs:
 
     # --- keys ------------------------------------------------------------------------------------
 
-    def nucleus(self) -> tuple[str, str | None]:
-        """The nucleus from the frequency over the field strength, and a note where it is taken
-        as 1H for want of either."""
+    def nucleus(self) -> tuple[str | None, str | None]:
+        """The nucleus of the frequency over the field strength (GeRdbHeader.nucleus), and a note
+        where it is taken as 1H for want of a field strength or left out for want of a match."""
         hdr = self.hdr
         if not hdr.rhe_magstrength:
             return "1H", "field strength 0 in the header: nucleus taken as 1H"
-        gamma = hdr.rhr_rh_ps_mps_freq * 1e-7 / (hdr.rhe_magstrength / 10000.0)
-        nucleus = next((n for g, n in self.NUCLEI if abs(gamma - g) < 0.3), None)
+        nucleus = GeRdbHeader.nucleus(hdr.rhr_rh_ps_mps_freq, hdr.rhe_magstrength)
         if nucleus is None:
-            return "1H", f"{gamma:.2f} MHz/T matches no known nucleus: taken as 1H"
+            ratio = hdr.rhr_rh_ps_mps_freq * 1e-7 / (hdr.rhe_magstrength / 10000.0)
+            return None, f"{ratio:.2f} MHz/T matches no known nucleus: the nucleus is left out"
         return nucleus, None
 
     def values(self, water_suppressed: bool) -> dict:
@@ -645,7 +714,7 @@ class GePfileMrs:
         nucleus = self.nucleus()[0]
         values = {
             "SpectrometerFrequency": ([frequency], "rhr_rh_ps_mps_freq"),
-            "ResonantNucleus": ([nucleus], "rhe_magstrength"),
+            **({"ResonantNucleus": ([nucleus], "rhe_magstrength")} if nucleus else {}),
             "EchoTime": (float(hdr.rhi_te) / 1e6, "rhi_te"),
             "RepetitionTime": (float(hdr.rhi_tr) / 1e6, "rhi_tr"),
             "ExcitationFlipAngle": (float(hdr.rhi_mr_flip), "rhi_mr_flip"),

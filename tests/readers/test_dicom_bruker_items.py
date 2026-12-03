@@ -298,5 +298,6 @@ def test_scanarchive_without_a_stated_frame_count(tmp_path):
     ge._archive(path, packets, elements, bytes(header))
     [image] = miox.load(path)
     assert image.shape == (ge.VIEWS, ge.COILS, ge.SAMPLES)
-    assert image.flags_of(0) == ["FIRST_IN_SLICE"] and image.flags_of(ge.VIEWS - 1) == []
-    assert any("does not state the frame count" in note for note in image.provenance.notes)
+    assert image.flags_of(0) == ["FIRST_IN_SLICE"]
+    assert image.flags_of(ge.VIEWS - 1) == ["LAST_IN_SLICE"]
+    assert not any("frame count" in note for note in image.provenance.notes)

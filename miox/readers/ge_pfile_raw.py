@@ -90,10 +90,13 @@ class GePfileRaw:
         if offset is None:
             offset = size - needed * passes  # the frames fill the end of the file
         available = size - offset
-        if needed * passes > available or needed == 0:
+        if needed == 0:
+            raise ReaderError(f"{self.path.name}: frame size (rhr_rh_frame_size) {samples}: no "
+                              "points per frame")
+        if needed * passes > available:
             raise ReaderError(
-                f"{self.path.name}: {needed * passes} bytes of frames expected after the header, "
-                f"{available} present"
+                f"{self.path.name}: truncated: the header states {needed * passes} bytes of "
+                f"frames, the file holds {max(available, 0)} after the header"
             )
         dtype = self.header.prefix + ("i2" if point_size == 2 else "i4")
         pass_size = v.get("rhr_rh_raw_pass_size") or needed

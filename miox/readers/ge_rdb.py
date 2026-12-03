@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+from mrs_tools.constants import GYRO_MAG_RATIO
 
 # own
 from miox.meta import Meta
@@ -43,7 +44,8 @@ from miox.readers.base import ReaderError
 # direction their cross product, the centre between the second and third point; the points are     #
 # rotated into LPS for the patient entry and position and shifted so that the first slice's centre #
 # equals the image header's centre, which the table's points lack), the patient position as a      #
-# DICOM code and the standard keys.                                                                #
+# DICOM code and the standard keys. NUCLEI is the nucleus table of the GE readers: the nucleus     #
+# whose gyromagnetic ratio is the frequency over the field strength within 1 %, none otherwise.    #
 #                                                                                                  #
 #**************************************************************************************************#
 class GeRdbHeader:
@@ -82,6 +84,9 @@ class GeRdbHeader:
         ("SpectrometerFrequency", "rhr_rh_ps_mps_freq", 1e7, True),
     )
     INTEGER_KEYS = ("SeriesNumber", "PatientAge", "NumberOfAverages")  # whole numbers as int
+    NUCLEI = {**GYRO_MAG_RATIO, "7Li": 16.546, "19F": 40.052, "23Na": 11.262,
+              "129Xe": 11.777}  # |gyromagnetic ratio| in MHz/T
+    NUCLEUS_TOLERANCE = 0.01  # relative; the nearest two (129Xe, 23Na) lie 4.5 % apart
 
     def __init__(self, raw: bytes):
         self.raw = raw
@@ -144,6 +149,23 @@ class GeRdbHeader:
     @property
     def data_offset(self) -> int | None:
         return self.values.get("rhr_rdb_hdr_off_data")
+
+    @property
+    def end(self) -> int:
+        """Where the last field of the revision's layout ends: the size of a whole header."""
+        return max(offset + struct.calcsize(fmt)
+                   for _, offset, fmt in ge_rdb_fields.layout(self.version))
+
+    @classmethod
+    def nucleus(cls, frequency: float, field: float) -> str | None:
+        """The nucleus of NUCLEI whose gyromagnetic ratio is the frequency (rh_ps_mps_freq, in
+        0.1 Hz) over the field strength (rhe_magstrength, in gauss); None when the field is 0 or
+        no nucleus matches."""
+        if not field:
+            return None
+        ratio = frequency * 1e-7 / (field * 1e-4)
+        return next((n for n, g in cls.NUCLEI.items()
+                     if abs(ratio - g) <= cls.NUCLEUS_TOLERANCE * g), None)
 
     # --- geometry --------------------------------------------------------------------------------
 

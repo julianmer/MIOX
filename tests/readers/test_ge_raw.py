@@ -275,7 +275,8 @@ def test_scanarchive_frames_follow_their_control_packets(tmp_path):
     assert image.headers["acquisition_time_stamp"].tolist() == [1005 + 10 * i for i in range(9)]
     assert image.headers["scan_counter"].tolist() == list(range(9))
     assert image.headers["user_int"][:, 0].tolist() == [1] * 9
-    assert image.flags_of(0) == ["FIRST_IN_SLICE"] and image.flags_of(7) == ["LAST_IN_SLICE"]
+    assert [image.flags_of(i) for i in (0, 1, 6, 7, 8)] == [
+        ["FIRST_IN_SLICE"], ["FIRST_IN_SLICE"], ["LAST_IN_SLICE"], [], ["LAST_IN_SLICE"]]
     for i, (s, v) in enumerate(order[:8]):
         j = s * VIEWS + v - 1
         assert np.array_equal(image.data[i], reference.data[j])

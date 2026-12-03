@@ -843,3 +843,21 @@ def layout(version: float) -> tuple[tuple[str, int, str], ...] | None:
                 fields += [(name, start + offset, fmt) for name, offset, fmt in section[table]]
             return tuple(sorted(fields, key=lambda f: f[1]))
     return None
+
+
+#**************************************************************************************************#
+#                                              counts                                              #
+#**************************************************************************************************#
+#                                                                                                  #
+# The echo, average and frame counts and the acquired x and y resolution, which the raw tables of  #
+# revisions 7 to 12 and 20.001 to 23 do not hold, at the offsets pfile-tools (University of        #
+# Wisconsin, BSD) maps for revisions 16, 20.006, 20.007 and 24; rh_navs, which pfile-tools leaves  #
+# out, between rh_nechoes and rh_nframes as in the tables of revisions 14, 16 and 24. The raw      #
+# section is laid out alike up to rh_user0 in every revision before 26; a reader checks what it    #
+# reads at these offsets against the fields of the revision's own table.                           #
+#                                                                                                  #
+#**************************************************************************************************#
+COUNTS = (
+    ("rhr_rh_nechoes", 70, "h"), ("rhr_rh_navs", 72, "h"), ("rhr_rh_nframes", 74, "h"),
+    ("rhr_rh_da_xres", 102, "H"), ("rhr_rh_da_yres", 104, "h"),
+)

@@ -50,13 +50,19 @@ from miox.sniff import Format, Sniff
 # 48-byte header with the channel count at byte 32, the sample count at byte 36 and the frame      #
 # index at byte 40, then the samples of every channel as integer pairs, then six bytes per         #
 # channel) and XML updates. A control packet with opcode 1 names one frame; a hyper-frame packet   #
-# (opcode 6, EPI) names the block of frames whose count is at byte 20, with the slice number at    #
-# bytes 13-14; the other opcodes (1024, 3072) carry no frames. The frames become one RawData in    #
-# file order (readouts x coils x samples) with headers in the ISMRMRD layout as the P-file reader  #
-# fills them (the packet's slice number is the acquisition index, kept in the second user counter; #
-# the slice counter is the spatial index from the data acquisition table), the frame time stamp as #
-# the acquisition time stamp and the packet words in the user integers; frames of view 0 form a    #
-# baseline stream.                                                                                 #
+# (opcode 6, EPI) names the block of frames of an echo train whose count is at byte 20, with the   #
+# slice number at bytes 13-14 and the first view and the signed view step as big-endian byte pairs #
+# at bytes 15-16 and 17-18; the other opcodes (1024, 3072) carry no frames. The frames become one  #
+# RawData in file order (readouts x coils x samples) with headers in the ISMRMRD layout (the       #
+# packet's slice number is the acquisition index, kept in the second user counter; the slice       #
+# counter is the spatial index from the data acquisition table), the frame time stamp as the       #
+# acquisition time stamp and the packet words in the user integers; frames of view 0 form a        #
+# baseline stream. A frame packet's echo is the contrast when the header states several echoes,    #
+# else the index in the echo train (FSE), kept as the segment. The first and last frame of every   #
+# slice (and repetition) in file order are flagged FIRST_IN_SLICE and LAST_IN_SLICE. In an echo    #
+# train, a frame whose ky line (first view + position x view step) rowflip.param flips is flagged  #
+# IS_REVERSE, and the frames beyond the header's view count (rh_nframes), the first ones acquired, #
+# IS_PHASECORR_DATA.                                                                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class GeScanArchiveReader(Reader):
@@ -73,6 +79,8 @@ class GeScanArchiveReader(Reader):
     OPCODE_HYPER = 6
     FIRST_IN_SLICE = 7  # flag bits as in ismrmrd.h
     LAST_IN_SLICE = 8
+    IS_REVERSE = 22
+    IS_PHASECORR_DATA = 24
     DESCRIPTIONS = {  # the archive's own XML documents: vendor header key
         "Header.xml": "header", "ArchiveMetaData/ArchivedFiles.xml": "archived_files",
         "Acquisition/StorageMetaData.xml": "storage",
@@ -101,10 +109,11 @@ class GeScanArchiveReader(Reader):
         if geometry is None:
             notes.append("no slice geometry: the header does not locate the data acquisition table")
         views = header.values.get("rhr_rh_nframes")
-        if views is None:  # not every revision's field table holds it; the packets lay out
-            notes.append(  # the frames, so only the flag of a slice's last view depends on it
+        trains = any(self.packet(raw)["opcode"] == self.OPCODE_HYPER for raw in packets)
+        if views is None and trains:  # not every revision's field table holds it
+            notes.append(
                 f"the header layout of revision {header.version:g} does not state the frame "
-                "count (rh_nframes): the last view of a slice is not flagged"
+                "count (rh_nframes): the reference frames of the echo trains are not flagged"
             )
         datasets = []
         for name, keep in ((sniff.path.stem, False), (sniff.path.stem + "_baseline", True)):
@@ -114,7 +123,8 @@ class GeScanArchiveReader(Reader):
             if not chosen:
                 continue
             data, headers = self._readouts(
-                frames, packets, assignment, chosen, point_size, header, geometry, views or 0
+                frames, packets, assignment, chosen, point_size, header, geometry, views or 0,
+                self._rowflip(files),
             )
             encoding = {
                 "readout_order": "file order", "frames": len(chosen), "coils": int(data.shape[1]),
@@ -168,6 +178,26 @@ class GeScanArchiveReader(Reader):
             )
         return GeRdbHeader(raw)
 
+    @staticmethod
+    def _rowflip(files: dict[str, Any]) -> dict[int, int]:
+        """The flip (1, or -1 for a reversed readout) of every ky line number in the archive's
+        rowflip.param (line 0 is the baseline view); empty without the file or a readable
+        table."""
+        text = next((v for k, v in files.items() if k.endswith("rowflip.param")), None)
+        if not isinstance(text, str):
+            return {}
+        flips, table = {}, False
+        for line in text.splitlines():
+            words = line.lstrip("#").split()
+            if line.startswith("#"):
+                table = words[:2] == ["ky", "line"]
+            elif table and len(words) == 2:
+                try:
+                    flips[int(words[0])] = int(words[1])
+                except ValueError:
+                    return {}
+        return flips
+
     def _elements(
         self, group: h5py.Group, notes: list[str]
     ) -> tuple[list[bytes], list[bytes], list[str]]:
@@ -218,6 +248,8 @@ class GeScanArchiveReader(Reader):
             "opcode": opcode, "time": struct.unpack_from("<I", raw, 4)[0], "echo": raw[10],
             "slice": (raw[13] << 8 | raw[14]) if hyper else (raw[15] << 8 | raw[16]),
             "view": raw[19] << 8 | raw[20], "frames": words[10] if hyper else 0,
+            "first_view": (raw[15] << 8 | raw[16]) if hyper else 0,
+            "view_skip": struct.unpack_from(">h", raw, 17)[0] if hyper else 0,
             "index": struct.unpack_from("<I", raw, 40)[0], "words": list(words),
         }
 
@@ -249,6 +281,7 @@ class GeScanArchiveReader(Reader):
     def _readouts(
         self, frames: list[bytes], packets: list[bytes], assignment: list, chosen: list[int],
         point_size: int, header: GeRdbHeader, geometry: list[dict] | None, views: int,
+        flips: dict[int, int],
     ) -> tuple[np.ndarray, np.ndarray]:
         heads = [struct.unpack_from("<12I", frames[i], 0) for i in chosen]
         coils = max(h[8] for h in heads)
@@ -261,6 +294,9 @@ class GeScanArchiveReader(Reader):
         headers["measurement_uid"] = header.values.get("rhi_rawrunnum") or 0
         geometric = header.geometric_slices() if geometry else {}
         repetitions: dict[int, int] = {}
+        first: dict[tuple[int, int], int] = {}  # (slice, repetition): its first and last row
+        last: dict[tuple[int, int], int] = {}
+        echoes = header.values.get("rhr_rh_nechoes") or 1
         decoded = [self.packet(p) for p in packets]
         for row, i in enumerate(chosen):
             head, element = heads[row], frames[i]
@@ -283,20 +319,30 @@ class GeScanArchiveReader(Reader):
             h["idx"]["user"][1] = p["slice"]
             h["user_int"] = [p["opcode"], p["index"], *p["words"][6:11], p["echo"]]
             if p["opcode"] == self.OPCODE_FRAME:
-                h["idx"]["contrast"] = p["echo"]
+                # one echo stated (FSE): the packet's echo is the index in the echo train
+                h["idx"]["contrast" if echoes > 1 else "segment"] = p["echo"]
                 if p["view"]:
                     h["idx"]["kspace_encode_step_1"] = p["view"] - 1
-                    flags = (1 << (self.FIRST_IN_SLICE - 1)) if p["view"] == 1 else 0
-                    flags |= (1 << (self.LAST_IN_SLICE - 1)) if p["view"] == views else 0
-                    h["flags"] = flags
             elif p["opcode"] == self.OPCODE_HYPER:
                 h["idx"]["kspace_encode_step_1"] = position
                 if position == 0:
                     repetitions[p["slice"]] = repetitions.get(p["slice"], -1) + 1
                 h["idx"]["repetition"] = repetitions.get(p["slice"], 0)
+                flags = 0
+                if flips.get(p["first_view"] + position * p["view_skip"]) == -1:
+                    flags |= 1 << (self.IS_REVERSE - 1)
+                if views and position < p["frames"] - views:  # acquired before the image lines
+                    flags |= 1 << (self.IS_PHASECORR_DATA - 1)
+                h["flags"] = flags
+            if p["opcode"] == self.OPCODE_HYPER or p["view"]:
+                key = (p["slice"], int(h["idx"]["repetition"]))
+                first.setdefault(key, row)
+                last[key] = row
             if k is not None:
                 for field in self.GEOMETRY:
                     h[field] = geometry[k][field]
+        headers["flags"][list(first.values())] |= np.uint64(1 << (self.FIRST_IN_SLICE - 1))
+        headers["flags"][list(last.values())] |= np.uint64(1 << (self.LAST_IN_SLICE - 1))
         return data, headers
 
     # --- metadata --------------------------------------------------------------------------------

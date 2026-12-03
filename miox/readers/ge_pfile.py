@@ -20,7 +20,7 @@ from __future__ import annotations
 
 # own
 from miox.data import MRSData, RawData
-from miox.readers.base import Reader
+from miox.readers.base import Reader, ReaderError
 from miox.readers.ge_pfile_mrs import GePfileMrs
 from miox.readers.ge_pfile_raw import GePfileRaw
 from miox.readers.ge_rdb import GeRdbHeader
@@ -33,8 +33,9 @@ from miox.sniff import Format, Sniff
 #                                                                                                  #
 # Reads one P-file. Spectroscopy sequences with a known layout (GePfileMrs) give one MRSData per   #
 # dataset the sequence holds (metabolites, _ref, _edited, ...); any other P-file is raw k-space    #
-# (GePfileRaw). Keys the rdb header's reading adds (study, series, station, scan duration,         #
-# patient, stated field strength) are set on every dataset.                                        #
+# (GePfileRaw), and so is a spectroscopy sequence with no layout here, with a note saying so. Keys #
+# the rdb header's reading adds (study, series, station, scan duration, patient, stated field      #
+# strength) are set on every dataset. A file shorter than its header is refused as truncated.      #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileReader(Reader):
@@ -49,9 +50,18 @@ class GePfileReader(Reader):
 
     def read(self, sniff: Sniff) -> list[MRSData | RawData]:
         header = GeRdbHeader.from_file(sniff.path)
+        size = sniff.path.stat().st_size
+        if size < header.end:
+            raise ReaderError(f"{sniff.path.name}: truncated: {size} bytes, the rdb header of "
+                              f"revision {header.version:g} takes {header.end}")
         if not GePfileMrs.recognises(header.hdr):
             return GePfileRaw(sniff.path, header, self.provenance(sniff)).datasets()
         mrs = GePfileMrs(sniff.path, header.hdr, header.version, header.endian)
+        reason = mrs.no_layout()
+        if reason:
+            note = (f"{reason}: the sequence has no spectroscopy layout here, so its frames are "
+                    "given as acquired (raw k-space)")
+            return GePfileRaw(sniff.path, header, self.provenance(sniff, (note,))).datasets()
         notes: list[str] = []
         with self.captured(notes):
             spectra, affine = mrs.spectra()
