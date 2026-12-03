@@ -353,7 +353,9 @@ class SiemensTwixRaw:
             if key in self.TEXT_KEYS:
                 value = str(int(value)) if isinstance(value, float) else str(value)
             if key == "PatientSex":
-                value = self.SEX.get(int(value), str(value))
+                value = self.SEX.get(value) if isinstance(value, (int, float)) else None
+                if value is None:  # 0: unknown or anonymised
+                    continue
             meta.set(key, value, f"{self.SOURCE}: {buffer}/{field}", f"{buffer}/{field}")
         phoenix = self.vendor.get("Phoenix", {})
         slab, images = phoenix.get("sSliceArray.asSlice[0].dThickness"), phoenix.get(

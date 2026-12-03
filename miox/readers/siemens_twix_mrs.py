@@ -18,15 +18,13 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 # own
-from miox import __version__
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
 
@@ -155,11 +153,11 @@ class TwixMrs:
 
     @property
     def sequence(self) -> str:
-        return str(self.hdr["Meas"]["tSequenceString"])
+        return str(self.hdr["Meas"].get("tSequenceString", ""))
 
     @property
     def sequence_file(self) -> str:
-        return str(self.hdr["Meas"]["tSequenceFileName"])
+        return str(self.hdr["Meas"].get("tSequenceFileName", ""))
 
     def matrix(self, key: str) -> int:
         """lFinalMatrixSize<key>, 0 where unset."""
@@ -548,25 +546,28 @@ class TwixMrs:
                 values = self._values_xa()
         meas, config = self.hdr["Meas"], self.hdr["Config"]
         dicom = self.hdr["Dicom"]
-        values |= {
-            "EchoTime": (self.hdr["Phoenix"][("alTE", "0")] * 1e-6, "Phoenix/alTE[0]"),
-            "Manufacturer": (dicom["Manufacturer"], "Dicom/Manufacturer"),
-            "ManufacturersModelName": (dicom["ManufacturersModelName"],
+        te = self.hdr["Phoenix"].get(("alTE", "0"))
+        serial = dicom.get("DeviceSerialNumber")
+        sequence_file = config.get("SequenceFileName")
+        stated = {
+            "EchoTime": (None if te is None else te * 1e-6, "Phoenix/alTE[0]"),
+            "Manufacturer": (dicom.get("Manufacturer"), "Dicom/Manufacturer"),
+            "ManufacturersModelName": (dicom.get("ManufacturersModelName"),
                                        "Dicom/ManufacturersModelName"),
-            "DeviceSerialNumber": (self._text(dicom["DeviceSerialNumber"]),
+            "DeviceSerialNumber": (None if serial is None else self._text(serial),
                                    "Dicom/DeviceSerialNumber"),
-            "SoftwareVersions": (dicom["SoftwareVersions"], "Dicom/SoftwareVersions"),
-            "InstitutionName": (dicom["InstitutionName"], "Dicom/InstitutionName"),
-            "SequenceName": (meas["tSequenceString"], "Meas/tSequenceString"),
-            "ProtocolName": (dicom["tProtocolName"], "Dicom/tProtocolName"),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            "SoftwareVersions": (dicom.get("SoftwareVersions"), "Dicom/SoftwareVersions"),
+            "InstitutionName": (dicom.get("InstitutionName"), "Dicom/InstitutionName"),
+            "SequenceName": (meas.get("tSequenceString"), "Meas/tSequenceString"),
+            "ProtocolName": (dicom.get("tProtocolName"), "Dicom/tProtocolName"),
+            **Reader.conversion(),
             "OriginalFile": ([Path(self.twix[stream].filename).name], None),
             "kSpace": ([False, False, False], None),
-            "PulseSequenceFile": ({"Value": config["SequenceFileName"],
-                                   "Description": "Sequence binary path."},
+            "PulseSequenceFile": (None if sequence_file is None else
+                                  {"Value": sequence_file, "Description": "Sequence binary path."},
                                   "Config/SequenceFileName"),
         }
+        values |= {key: entry for key, entry in stated.items() if entry[0] is not None}
         if "InstitutionAddress" in dicom:
             values["InstitutionAddress"] = (dicom["InstitutionAddress"],
                                             "Dicom/InstitutionAddress")
@@ -619,16 +620,18 @@ class TwixMrs:
         meas = self.hdr["Meas"]
         nucleus = str(self.yaps[("sTXSPEC", "asNucleusInfo", "0", "tNucleus")]).strip('"')
         offset = self.yaps.get(("sSpecPara", "dDeltaFrequency"), 0.0)
-        values = {
+        tr, flip = self.yaps.get(("alTR", "0")), self.yaps.get(("adFlipAngleDegree", "0"))
+        stated = {
             "SpectrometerFrequency": ([self.hdr["Dicom"]["lFrequency"] / 1e6], "Dicom/lFrequency"),
             "ResonantNucleus": ([nucleus], "MeasYaps/sTXSPEC.asNucleusInfo[0].tNucleus"),
-            "RepetitionTime": (float(self.yaps[("alTR", "0")] / 1e6), "MeasYaps/alTR[0]"),
-            "ExcitationFlipAngle": (float(self.yaps[("adFlipAngleDegree", "0")]),
+            "RepetitionTime": (None if tr is None else float(tr / 1e6), "MeasYaps/alTR[0]"),
+            "ExcitationFlipAngle": (None if flip is None else float(flip),
                                     "MeasYaps/adFlipAngleDegree[0]"),
             "TxOffset": (0.0 if offset == "" else offset, "MeasYaps/sSpecPara.dDeltaFrequency"),
-            "PatientPosition": (meas["tPatientPosition"], "Meas/tPatientPosition"),
-            "PatientName": (meas["tPatientName"], "Meas/tPatientName"),
+            "PatientPosition": (meas.get("tPatientPosition"), "Meas/tPatientPosition"),
+            "PatientName": (meas.get("tPatientName"), "Meas/tPatientName"),
         }
+        values = {key: entry for key, entry in stated.items() if entry[0] is not None}
         sex = self.SEX.get(meas.get("PatientSex"))
         if sex is not None:
             values["PatientSex"] = (sex, "Meas/PatientSex")

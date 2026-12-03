@@ -20,14 +20,12 @@ from __future__ import annotations
 
 import io
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 # own
-from miox import __version__
 from miox.data import BasisSet, MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.sniff import Format, Sniff, Sniffer
@@ -74,8 +72,7 @@ class JmruiReader(Reader):
             data, header, values, info = self._binary(sniff.path, notes)
             vendor = dict(header, text=values["AdditionalInformation"][0]["Value"])
         values["OriginalFile"] = ([sniff.path.name], None)
-        values["ConversionMethod"] = (f"miox {__version__}", None)
-        values["ConversionTime"] = (datetime.now().isoformat(timespec="milliseconds"), None)
+        values |= Reader.conversion()
         tags = (("DIM_USER_0", info, None),) if data.ndim > 1 else ()
         data = data.reshape((1, 1, 1) + data.shape)
         data, tags = self.without_zero_indices(data, tags, notes)
@@ -111,7 +108,8 @@ class JmruiReader(Reader):
         values = {
             "SpectrometerFrequency": ([float(frequency)], "TransmitterFrequency"),
             "ResonantNucleus": ([nucleus], field),
-            "DwellTime": (header["SamplingInterval"] * 1e-3, "SamplingInterval"),
+            "DwellTime": (self._dwelltime(header.get("SamplingInterval"), "SamplingInterval",
+                                          path), "SamplingInterval"),
         }
         named = self._text_header(path)  # keys as written, also those with spaces
         for key, names in (("ManufacturersModelName", ("Spectrometer",)),
@@ -173,13 +171,21 @@ class JmruiReader(Reader):
             "SpectrometerFrequency": ([frequency], "transmitter_frequency"),
             "ResonantNucleus": ([nucleus], field),
             "TxOffset": (header["reference_frequency_ppm"], "reference_frequency_ppm"),
-            "DwellTime": (header["sampling_interval"] * 1e-3, "sampling_interval"),
+            "DwellTime": (self._dwelltime(header["sampling_interval"], "sampling_interval", path),
+                          "sampling_interval"),
             "AdditionalInformation": ({"Value": text, "Description": "jMRUI .mrui string field."},
                                       "text"),
         }
         return data, header, values, "jMRUI frames"
 
     # --- keys ------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _dwelltime(interval: Any, field: str, path: Path) -> float:
+        """The sampling interval (ms) in s; a ReaderError where none is stated."""
+        if not isinstance(interval, (int, float)) or not interval > 0:
+            raise ReaderError(f"{path.name}: {field} {interval}: no dwell time")
+        return interval * 1e-3
 
     def _nucleus(self, stated: Any, frequency: float, field: float,
                  notes: list[str]) -> tuple[str, str]:

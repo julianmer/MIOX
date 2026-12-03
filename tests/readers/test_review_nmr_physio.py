@@ -190,14 +190,32 @@ def test_jcamp_comment_after_a_data_line(tmp_path):
     assert d.data[0, 0, 0].tolist() == [1, 2, 3, 4, 5, 6, 7, 8]
 
 
-@pytest.mark.parametrize("label", ["XYDATA", "XYPOINTS"])
+@pytest.mark.parametrize("label", ["XYDATA", "XYPOINTS", "PEAK TABLE"])
 def test_jcamp_xy_pairs(tmp_path, label):
-    """(XY..XY) tables hold X and Y pairs, X scaled by XFACTOR and Y by YFACTOR."""
+    """(XY..XY) tables and peak tables hold X and Y pairs, X scaled by XFACTOR and Y by
+    YFACTOR."""
     [d] = jcamp(tmp_path / "p.jdx", SPECTRUM + f"##XFACTOR= 10\n##YFACTOR= 2\n##{label}= (XY..XY)\n"
                 "70, 1; 60, 2; 50, 3; 40, 4\n30, 5; 20, 6; 10, 7; 0, 8\n##END=\n")
     assert d.data[0, 0, 0].tolist() == [2, 4, 6, 8, 10, 12, 14, 16]
     assert d.meta["SpectralWidth"] == pytest.approx(800.0)
     assert d.meta["ReferencePPM"] == pytest.approx(3.0)  # 300 Hz at 100 MHz
+
+
+@pytest.mark.parametrize("table, values, decimal", [
+    ("(X++(Y..Y))\n700,0 1,5 2,5 3,5 4,5\n300,0 5,5 6,5 7,5 8,5\n",
+     [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5], True),
+    ("(XY..XY)\n" + "".join(f"{700 - 100 * k},0 {k + 1},5\n" for k in range(8)),
+     [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5], True),
+    ("(X++(Y..Y))\n700 1,2,3,4\n300 5,6,7,8\n", [1, 2, 3, 4, 5, 6, 7, 8], False),
+])
+def test_jcamp_decimal_commas(tmp_path, table, values, decimal):
+    """Commas between digits are decimal points where only that reading gives the NPOINTS 8
+    values; commas that separate 8 values stay separators."""
+    [d] = jcamp(tmp_path / "d.jdx", SPECTRUM + f"##XYDATA= {table}##END=\n")
+    assert d.data[0, 0, 0].tolist() == values
+    noted = any("commas between digits read as decimal points" in n
+                for n in d.provenance.notes)
+    assert noted == decimal
 
 
 def test_jcamp_pages_of_one_page_value_are_rows(tmp_path):

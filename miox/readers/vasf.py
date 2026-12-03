@@ -58,6 +58,10 @@ class VasfReader(Reader):
             raise ReaderError(f"{rsp.name}: data_type {data_type!r} is not read "
                               f"({', '.join(self.TYPES)})")
         values = np.fromfile(rsd, dtype=order + kind)
+        points = int(float(m["measure_size_spectral"]))
+        if points < 1 or not values.size or values.size % (2 * points):
+            raise ReaderError(f"{rsd.name}: truncated: {values.size} values do not make whole "
+                              f"FIDs of {points} complex points (measure_size_spectral)")
         data = self._shape(values[0::2] + 1j * values[1::2], m)
         field = f"{self.MEASUREMENT}/"
         frequency = float(m["frequency"]) / 1e6

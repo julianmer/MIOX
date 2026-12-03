@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import re
 import warnings
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +31,10 @@ with warnings.catch_warnings():  # nibabel.nicom warns on import that it is expe
     from nibabel.nicom import csareader
 
 # own
-from miox import __version__
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
-from miox.sniff import open_dicom
+from miox.sniff import read_dicom
 
 
 #**************************************************************************************************#
@@ -75,6 +73,7 @@ class SiemensDicomMrs:
 
     def __init__(self):
         self.notes: list[str] = []
+        self.expected: dict = {}  # SeriesInstanceUID: (sequence file, files of a complete series)
 
     # --- series ----------------------------------------------------------------------------------
 
@@ -82,7 +81,7 @@ class SiemensDicomMrs:
         """The datasets of one series."""
         files = []
         for index, path in enumerate(paths):
-            ds = self.dataset(path)
+            ds = read_dicom(path)
             try:
                 kind = self.kind(ds)
             except ReaderError as e:
@@ -109,6 +108,12 @@ class SiemensDicomMrs:
                           suffix, spectrum, path, ds, position))
         if not files:
             raise ReaderError("no Siemens spectroscopy file in the series")
+        for uid, (sequence, total) in self.expected.items():  # instances 1 to n of a dkd series
+            stored = {f[1] for f in files if f[6].get("SeriesInstanceUID") == uid}
+            if 1 < len(stored) < total and stored == set(range(1, len(stored) + 1)):
+                self.notes.append(f"{sequence}: {len(stored)} of {total} files stored, the series "
+                                  "stopped early: the reference transients after the scan are "
+                                  "missing")
         first = files[0][6]
         name = str(first.get("SeriesDescription") or first.get("SeriesInstanceUID") or "")
         files.sort(key=lambda f: (f[0], f[1]))
@@ -155,11 +160,6 @@ class SiemensDicomMrs:
         return data, ("DIM_DYN",) if data.ndim > 4 else ()
 
     # --- files -----------------------------------------------------------------------------------
-
-    @staticmethod
-    def dataset(path: Path) -> pydicom.Dataset:
-        with open_dicom(path) as fh:
-            return pydicom.dcmread(fh, force=True)
 
     def software(self, ds: pydicom.Dataset) -> str:
         """'vx' (syngo VA to VE) or 'xa'."""
@@ -370,28 +370,40 @@ class SiemensDicomMrs:
             return 0, ""
         refs = int(protocol[("sSpecPara", "lAutoRefScanNo")])
         transients = int(protocol[("lAverages",)])
+        total = self.dkd_files(name, mode, refs, transients)
+        if total is not None:
+            self.expected[ds.get("SeriesInstanceUID")] = (name, total)
         if re.search(r"svs_slaser(voi)?_dkd2?$", name) and mode == 8.0:
-            total = transients + refs * 4
             if instance <= refs or (total - 2 * refs) < instance <= (total - refs):
                 return 1, "_rf_off"
             if instance <= refs * 2 or (total - refs) < instance <= total:
                 return 2, "_rf_grads_ovs_off"
             return 0, ""
         if re.search(r"svs_slaser(voi)?_dkd2", name) and mode == 2.0:
-            total = transients + refs * 2
             return (1, "_vapor_ovs_rfoff") if instance <= refs or instance > total - refs \
                 else (0, "")
         if re.search(r"dkd_svs_mslaser_msspnav$", name) and mode == 8.0:
-            total = transients * 2 + refs * 4  # MEGA on
             if instance <= refs:
                 return 1, "_ws_ovs_off"
             if transients + refs < instance < transients + refs * 4:
                 return 2, "_empty_data"
             return (1, "_ws_ovs_off") if instance > total - refs else (0, "")
         if re.search(r"dkd_svs_slaser_moconav$", name) and mode == 8.0:
-            total = transients + refs * 2
             return (1, "_wref") if instance <= refs or instance > total - refs else (0, "")
         return 0, ""
+
+    @staticmethod
+    def dkd_files(name: str, mode: float, refs: int, transients: int) -> int | None:
+        """The files of a complete CMRR dkd series, None for another sequence or scan mode."""
+        if re.search(r"svs_slaser(voi)?_dkd2?$", name) and mode == 8.0:
+            return transients + refs * 4
+        if re.search(r"svs_slaser(voi)?_dkd2", name) and mode == 2.0:
+            return transients + refs * 2
+        if re.search(r"dkd_svs_mslaser_msspnav$", name) and mode == 8.0:
+            return transients * 2 + refs * 4  # MEGA on
+        if re.search(r"dkd_svs_slaser_moconav$", name) and mode == 8.0:
+            return transients + refs * 2
+        return None
 
     # --- keys ------------------------------------------------------------------------------------
 
@@ -488,8 +500,7 @@ class SiemensDicomMrs:
 
     @staticmethod
     def _conversion() -> dict:
-        return {"ConversionMethod": (f"miox {__version__}", None),
-                "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+        return {**Reader.conversion(),
                 "kSpace": ([False, False, False], None)}
 
     @staticmethod

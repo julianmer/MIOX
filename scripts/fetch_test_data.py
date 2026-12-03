@@ -496,8 +496,11 @@ class DataFetcher:
         "TOSHIBA_MRT150-16-MONO2-ACR_NEMA_2.dcm", "gdcm-MR-SIEMENS-16-2.acr",
         "gdcm-ACR-LibIDO.acr",
     )
-    GDCMDATA_FILES = {name: f"gdcmdata/master/{name}" for name in GDCMDATA} | {  # + GDCM MD5s
-        "gdcmMD5DataImages.cxx": "GDCM/master/Testing/Source/Data/gdcmMD5DataImages.cxx",
+    GDCMDATA_FILES = {  # at a commit, + GDCM's MD5s of the decoded images
+        name: f"gdcmdata/9b38ac7a8baee4e943505ab3c56fb7d19d54754f/{name}" for name in GDCMDATA
+    } | {
+        "gdcmMD5DataImages.cxx": "GDCM/2cd05d13222b175e791b5ae3c08feeabcc1ed1f0/Testing/Source/"
+                                 "Data/gdcmMD5DataImages.cxx",
     }
     CORONADO = (  # one scan of rmcoronado/IEE3773_2-2023
         f"{GITHUB}/rmcoronado/IEE3773_2-2023/63d240996e938f5b4ea79bacc8fef3238f61c4cb/"

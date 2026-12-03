@@ -20,6 +20,7 @@
 #*************#
 from __future__ import annotations
 
+import os
 import shutil
 import struct
 
@@ -149,6 +150,22 @@ def test_ge_slice_of_another_orientation_is_not_stacked(public_data, tmp_path):
     assert axial.shape == (4, 4, 2)
     [sagittal] = miox.load(files[4])
     assert sagittal.shape == (4, 4, 1)
+
+
+@pytest.mark.data
+def test_ge_unreadable_sibling_is_passed_over(public_data, tmp_path):
+    files = ge5_copy(public_data, tmp_path / "ge")
+    [whole] = miox.load(files[0])
+    sibling = files[0].with_name("113766.003.099")
+    shutil.copy(files[2], sibling)
+    sibling.chmod(0)
+    try:
+        if os.access(sibling, os.R_OK):
+            pytest.skip("files stay readable for this user")
+        [im] = miox.load(files[0])
+    finally:
+        sibling.chmod(0o644)
+    assert im.shape == whole.shape and np.array_equal(im.data, whole.data)
 
 
 @pytest.mark.data

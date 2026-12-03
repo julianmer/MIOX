@@ -56,7 +56,8 @@ from tests.conftest import PUBLIC_DATA, RECORDS
 # Builds, stores and compares the read records. Floats compare with a relative tolerance; every    #
 # other value must be equal. Data are pinned by their norm and by a probe of where the values lie  #
 # (see probe), spectroscopy and images also by their affine; the arrays and tables of the other    #
-# kinds (samples, waveforms, meshes, streamlines, matrices, events, curves, peaks) by a probe too. #
+# kinds (samples, waveforms, meshes, labels, streamlines, matrices, events, shapes, curves, peaks) #
+# by a probe too.                                                                                  #
 #                                                                                                  #
 #**************************************************************************************************#
 class ReadRecords:
@@ -257,6 +258,7 @@ class ReadRecords:
                                 for k, v in d.vertex_data.items()},
                 "vertex_data_probe": {k: self.probe(v) for k, v in d.vertex_data.items()},
                 "labels": {k: len(v["table"]) for k, v in d.labels.items()},
+                "labels_probe": {k: self.probe(self.numbers(v)) for k, v in d.labels.items()},
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }
             return json.loads(json.dumps(record, default=str))
@@ -281,6 +283,7 @@ class ReadRecords:
                 "sampling_frequency": d.sampling_frequency,
                 "start_time": d.start_time,
                 "events": {k: len(v) for k, v in d.events.items()},
+                "events_probe": {k: self.probe(self.numbers(v)) for k, v in d.events.items()},
                 "data_head": d.data[:3].tolist(),
                 "data_sum": float(np.nansum(d.data)),
                 "data_probe": self.probe(d.data),
@@ -338,6 +341,7 @@ class ReadRecords:
                 "events_probe": {name: self.probe(self.numbers(table))
                                  for name, table in d.events.items()},
                 "shapes": len(d.shapes),
+                "shapes_probe": self.probe(self.numbers(d.shapes)),
                 "definitions": d.definitions,
                 "meta": {k: v for k, v in d.meta.items() if k not in self.VOLATILE},
             }

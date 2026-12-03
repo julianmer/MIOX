@@ -17,13 +17,11 @@
 #*************#
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
 # own
-from miox import __version__
 from miox.data import MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
@@ -111,8 +109,7 @@ class SiemensRdaReader(Reader):
             "DwellTime": (dwelltime, "DwellTime"),
             "Manufacturer": ("Siemens", None),
             "kSpace": ([False, False, False], None),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([sniff.path.name], None),
         }
         values |= self._values(header, notes)

@@ -401,11 +401,11 @@ class GeSignaReader(Reader):
         for f in sorted(folder.iterdir()):
             if not f.is_file() or f.name.startswith("."):
                 continue
-            if size not in (None, f.stat().st_size) or not GeHeader.recognised(f):
-                continue
-            try:
+            try:  # a sibling that cannot be read is no slice
+                if size not in (None, f.stat().st_size) or not GeHeader.recognised(f):
+                    continue
                 headers.append(GeHeader(f))
-            except (ReaderError, struct.error, KeyError, IndexError, ValueError):
+            except (OSError, ReaderError, struct.error, KeyError, IndexError, ValueError):
                 continue
         if not headers:
             raise ReaderError(f"{path.name}: no GE Signa image")

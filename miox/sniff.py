@@ -57,6 +57,12 @@ def open_dicom(path: Path) -> BinaryIO:
     return gzip.open(path, "rb") if gzipped else open(path, "rb")
 
 
+def read_dicom(path: Path) -> pydicom.Dataset:
+    """The whole file as pydicom reads it, also gzipped and without the preamble (ACR-NEMA)."""
+    with open_dicom(path) as fh:
+        return pydicom.dcmread(fh, force=True)
+
+
 #**************************************************************************************************#
 #                                              Format                                              #
 #**************************************************************************************************#

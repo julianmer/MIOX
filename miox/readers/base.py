@@ -23,6 +23,7 @@ import re
 import sys
 import warnings
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from importlib.metadata import version
 from typing import Any
 
@@ -271,6 +272,18 @@ class Reader:
                 notes.append(f"SpectrometerFrequency {frequencies} is in Hz; divided by 1e6")
                 changed = True
         return changed
+
+    @staticmethod
+    def hamming(n: int) -> np.ndarray:
+        """The Hamming window over ``n`` k-space points, 1 at the centre point n // 2."""
+        return 0.54 + 0.46 * np.cos(2 * np.pi * (np.arange(n) - n // 2) / n)
+
+    @staticmethod
+    def conversion() -> dict[str, tuple[str, None]]:
+        """ConversionMethod and ConversionTime of a dataset converted now, as (value, field)."""
+        from miox import __version__  # the package is initialised once a reader runs
+        return {"ConversionMethod": (f"miox {__version__}", None),
+                "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None)}
 
     @staticmethod
     def without_zero_indices(data: np.ndarray, tags: tuple, notes: list[str]) -> tuple:

@@ -17,15 +17,13 @@
 #*************#
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 # own
-from miox import __version__
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
 from miox.readers.bruker_2dseq import Bruker2dseq
 from miox.readers.philips_dicom_mrs import Spectrum
 
@@ -63,7 +61,6 @@ class BrukerMrs:
     TAGS = {"repetition": "DIM_DYN", "channel": "DIM_COIL"}
     COMPLEX = "FG_COMPLEX"  # the frame group of the real and the imaginary part
     GROUP_TAGS = {"FG_CYCLE": "DIM_DYN"}  # frame groups with a NIfTI-MRS tag
-    LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])  # visu_pars axes to NIfTI's
 
     def __init__(self, path: Path, header: dict):
         self.path = path
@@ -246,9 +243,9 @@ class BrukerMrs:
         if spatial == 0:
             data, affine = fid.reshape((1, 1, 1) + fid.shape), self.voxel()
         elif spatial == 2:  # (y, x, points) -> (x, y, 1, points)
-            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], self._grid(dataset)
+            data, affine = np.swapaxes(fid, 0, 1)[:, :, np.newaxis], dataset.affine(0)
         elif spatial == 3:  # (z, y, x, points) -> (x, y, z, points)
-            data, affine = np.swapaxes(fid, 0, 2), self._grid(dataset)
+            data, affine = np.swapaxes(fid, 0, 2), dataset.affine(0)
         else:
             raise ReaderError(f"{self.path}: a spectroscopic 2dseq of {spatial} spatial "
                               "dimensions has no known layout")
@@ -326,20 +323,6 @@ class BrukerMrs:
                               "three dimensions can be kept")
         return spectrum, tuple(tags)
 
-    def _grid(self, dataset: Bruker2dseq) -> np.ndarray:
-        """Affine of a CSI reconstruction, as visu_pars states the grid: the read and phase
-        directions times the extent over the matrix, the slice normal times the frame thickness
-        (the third extent of a 3-D grid), at the position of the first voxel."""
-        orientation = dataset.orientation(0)
-        dims = zip(dataset.spacing(), dataset.dim_desc, strict=True)
-        spacing = [s for s, d in dims if d == "spatial"]
-        lps = np.eye(4)
-        lps[:3, 0] = orientation[0] * spacing[0]
-        lps[:3, 1] = orientation[1] * spacing[1]
-        lps[:3, 2] = orientation[2] * (spacing[2] if len(spacing) > 2 else dataset.thickness())
-        lps[:3, 3] = dataset.position(0)
-        return self.LPS_TO_RAS @ lps
-
     # --- geometry, keys --------------------------------------------------------------------------
 
     def voxel(self) -> np.ndarray | None:
@@ -410,8 +393,7 @@ class BrukerMrs:
         offset = self._first(self.method.get("PVM_FrqWorkOffsetPpm"))
         values = {
             "Manufacturer": ("Bruker", None),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([self.original_file()], None),
             "kSpace": ([False, False, False], None),
         }

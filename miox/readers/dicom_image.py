@@ -39,7 +39,7 @@ from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.dicom_derived import DerivedKeys, Tag, find_tag, seconds_of_day
 from miox.readers.dicom_mrs import DicomMrsReader
-from miox.sniff import Format, Sniff, open_dicom
+from miox.sniff import Format, Sniff, open_dicom, read_dicom
 
 
 #**************************************************************************************************#
@@ -165,8 +165,7 @@ class DicomImageReader(Reader):
         paths = self._files(sniff)
         frames, legacy, seen, duplicates = [], {}, set(), 0
         for path in paths:
-            with open_dicom(path) as fh:
-                ds = pydicom.dcmread(fh, force=True)
+            ds = read_dicom(path)
             if "PixelData" not in ds:
                 continue
             legacy |= dict.fromkeys(self._legacy(ds))

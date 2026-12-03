@@ -67,7 +67,6 @@ class BrukerReader(Reader):
     RENAMED_METHOD = "_method"  # a method file renamed <name>_method
     SOURCE = "Bruker visu_pars"
     SPECTROSCOPY_SOURCE = "Bruker parameters"
-    LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
     MS = 1e-3
     IMAGE_KEYS = {  # standard key: (visu_pars field, factor or None)
         "Manufacturer": ("VisuManufacturer", None),
@@ -240,30 +239,20 @@ class BrukerReader(Reader):
         """The slice step from the first and last slice positions; when that step does not run
         along the slice normal of VisuCoreOrientation (a contradiction in the file), the normal
         times the frame thickness, noted."""
-        orientation = dataset.orientation(first)
-        dims = zip(dataset.spacing(), dataset.dim_desc, strict=True)
-        spacing = [s for s, d in dims if d == "spatial"]
-        lps = np.eye(4)
-        lps[:3, 0] = orientation[0] * spacing[0]
-        lps[:3, 1] = orientation[1] * spacing[1]
+        affine = dataset.affine(first)
         if slices is not None and slices > 1:
+            normal = dataset.orientation(first)[2]
             last = dataset.position(first + (slices - 1) * self._slice_stride(dataset))
             step = (last - dataset.position(first)) / (slices - 1)
             length = np.linalg.norm(step)
-            if length and abs(step @ orientation[2]) < self.ALONG_NORMAL * length:
-                lps[:3, 2] = orientation[2] * dataset.thickness()
+            if length and abs(step @ normal) < self.ALONG_NORMAL * length:
+                step = normal * dataset.thickness()
                 if notes is not None:
                     notes.append("slice positions do not advance along the slice normal of "
                                  "VisuCoreOrientation: the normal times VisuCoreFrameThickness "
                                  "is used")
-            else:
-                lps[:3, 2] = step
-        elif len(spacing) > 2:
-            lps[:3, 2] = orientation[2] * spacing[2]
-        else:
-            lps[:3, 2] = orientation[2] * dataset.thickness()
-        lps[:3, 3] = dataset.position(first)
-        return self.LPS_TO_RAS @ lps
+            affine[:3, 2] = dataset.LPS_TO_RAS[:3, :3] @ step
+        return affine
 
     ALONG_NORMAL = 0.99  # cosine between slice step and normal below which they contradict
 

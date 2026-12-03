@@ -39,6 +39,7 @@ from miox.readers.bruker_raw import BrukerRaw
 
 BRUKER = "spec2nii_test_data/bruker"
 PFILE = "tarquin/data/ge/P1751_1.5T_030_2000.7"  # revision 9, PROBE-P, 16 water frames / nex 2
+GE_PFILES = "spec2nii_test_data/ge/pFiles"
 VASF = ("vespa_io/docs/user_manuals/files/tutorial_data_analysis/tutorial_analysis/"
         "tutorial_01_import-file/press_cp0")
 
@@ -82,11 +83,13 @@ def _set(path: Path, name: str, text: str | None) -> None:
     path.write_bytes(content.encode("latin-1"))
 
 
-def _pfile(public_data: Path, tmp_path: Path, size: int | None = None, **fields) -> Path:
-    """A copy of the revision 9 PROBE-P P-file with the rdb header ``fields`` set, its first
-    ``size`` bytes where given."""
-    raw = bytearray(_sample(public_data, PFILE).read_bytes())
-    layout = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(9.0)}
+def _pfile(public_data: Path, tmp_path: Path, size: int | None = None, source: str = PFILE,
+           **fields) -> Path:
+    """A copy of a P-file (the revision 9 PROBE-P one unless ``source``) with the rdb header
+    ``fields`` set, its first ``size`` bytes where given."""
+    raw = bytearray(_sample(public_data, source).read_bytes())
+    revision = struct.unpack_from("<f", raw)[0]
+    layout = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(revision)}
     for name, value in fields.items():
         offset, fmt = layout[name]
         if fmt.endswith("s"):
@@ -295,6 +298,26 @@ def test_pfile_damaged(public_data, tmp_path, size, fields, match):
         miox.load(_pfile(public_data, tmp_path, size, **fields))
 
 
+@pytest.mark.parametrize("source, field", [
+    ("big_gaba/S01_GABA_68.7", "rhr_rh_navs"), ("big_gaba/S01_GABA_68.7", "rhr_rh_nechoes"),
+    ("MRSI/P13824.7", "rhr_rh_frame_size"),
+])
+def test_pfile_count_of_zero_is_named(public_data, tmp_path, source, field):
+    path = _pfile(public_data, tmp_path, source=f"{GE_PFILES}/{source}", **{field: 0})
+    with pytest.raises(ReaderError, match=rf"{path.name}: .*{field}\) 0"):
+        miox.load(path)
+
+
+def test_pfile_slaser_without_water_frames(public_data, tmp_path):
+    """user19 0 states no water frames: the empty reference left out, noted."""
+    path = _pfile(public_data, tmp_path, source=f"{GE_PFILES}/sLASER/"
+                  "sub-01_ses-01_acq-slaser_svs_noID.7", rhr_rh_user19=0.0)
+    [d] = miox.load(path)
+    assert d.name == path.stem and d.shape[-1] == 66
+    assert f"{path.stem}_ref_ecc left out: the header states no frames for it" in \
+        d.provenance.notes
+
+
 def test_pfile_truncated_with_a_stated_data_offset(public_data, tmp_path):
     source = _sample(public_data, "spec2nii_test_data/ge/pFiles/svMRS/P03072.7")
     path = tmp_path / source.name
@@ -333,6 +356,15 @@ def test_jmrui_encodings_spellings_and_unstated_values(public_data, tmp_path):
     assert d.meta["AdditionalInformation"]["Value"].endswith("Müller")
 
 
+@pytest.mark.parametrize("line", ["SamplingInterval: 0E0\n", ""])
+def test_jmrui_without_a_sampling_interval(public_data, tmp_path, line):
+    source = _sample(public_data, "spec2nii_test_data/jmrui/P31rest_proc_jmrui.txt")
+    path = tmp_path / "interval.txt"
+    path.write_text(re.sub(r"SamplingInterval:[^\n]*\n", line, source.read_text()))
+    with pytest.raises(ReaderError, match=r"interval.txt: SamplingInterval (0.0|None): no dwell"):
+        miox.load(path)
+
+
 #**************************************************************************************************#
 #                                               VASF                                               #
 #**************************************************************************************************#
@@ -360,6 +392,16 @@ def test_vasf_sample_types_and_unstated_values(public_data, tmp_path):
     for key in ("ExcitationFlipAngle", "NumberOfAverages", "EchoTime", "RepetitionTime"):
         assert key in original.meta and key not in d.meta
     assert np.array_equal(d.data, original.data)
+
+
+@pytest.mark.parametrize("cut", [4, 8, 32768])  # of one 4096-point FID: half a point, a point, all
+def test_vasf_truncated_data(public_data, tmp_path, cut):
+    rsp = _sample(public_data, VASF + ".rsp")
+    shutil.copy(rsp, tmp_path / rsp.name)
+    data = rsp.with_suffix(".rsd").read_bytes()
+    (tmp_path / "press_cp0.rsd").write_bytes(data[:len(data) - cut])
+    with pytest.raises(ReaderError, match="press_cp0.rsd: truncated: .* complex points"):
+        miox.load(tmp_path / rsp.name)
 
 
 #**************************************************************************************************#
@@ -416,3 +458,24 @@ def test_varian_console_without_comment_repetition_time_and_receivers(public_dat
     [d] = miox.load(folder)
     assert "PatientName" not in d.meta and "RepetitionTime" not in d.meta
     assert d.shape == original.shape and np.array_equal(d.data, original.data)
+
+
+@pytest.mark.parametrize("removed, match", [
+    (("seqfil",), None), (("sw",), "states no sw"), (("sfrq", "tn"), "states no sfrq, tn"),
+])
+def test_varian_console_without_sequence_width_or_frequency(public_data, tmp_path, removed,
+                                                            match):
+    """No sequence: no ProtocolName; no spectral width, frequency or nucleus: named."""
+    source = _sample(public_data, "spec2nii_test_data/varian/13C_spuls_01.fid")
+    folder = tmp_path / source.name
+    shutil.copytree(source, folder)
+    procpar = ng.varian.read_procpar(str(folder / "procpar"))
+    for name in removed:
+        del procpar[name]
+    ng.varian.write_procpar(str(folder / "procpar"), procpar, overwrite=True)
+    if match is not None:
+        with pytest.raises(ReaderError, match=f"{source.name}: procpar {match}"):
+            miox.load(folder)
+        return
+    [d] = miox.load(folder)
+    assert "ProtocolName" not in d.meta and "ProtocolName" in miox.load(source)[0].meta

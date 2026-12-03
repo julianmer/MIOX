@@ -38,7 +38,7 @@ from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
 from miox.readers.siemens_twix_mrs import TwixMrs
 from miox.readers.uih_dicom_mrs import UihDicomMrs
-from miox.sniff import Format, Sniff, open_dicom
+from miox.sniff import Format, Sniff, open_dicom, read_dicom
 
 
 #**************************************************************************************************#
@@ -171,8 +171,7 @@ class DicomMrsReader(Reader):
     def header(self, path: Path) -> dict:
         """Complete header of one DICOM file: elements, CSA headers and Siemens protocol (from
         the CSA series header, or from the XA series header (0021,1019) of enhanced files)."""
-        with open_dicom(path) as fh:
-            ds = pydicom.dcmread(fh, force=True)  # also files without preamble (ACR-NEMA)
+        ds = read_dicom(path)
         header = {"file_meta": self._dataset(ds.file_meta), "dicom": self._dataset(ds)}
         for kind in ("image", "series"):
             csa = csareader.get_csa_header(ds, kind)

@@ -20,20 +20,18 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
 # own
-from miox import __version__
 from miox.data import MRSData, RawData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.dicom_mrs import DicomMrsReader
 from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 from miox.readers.philips_list_raw import PhilipsListRaw
 from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
-from miox.sniff import Format, Sniff, Sniffer
+from miox.sniff import Format, Sniff, Sniffer, read_dicom
 
 
 #**************************************************************************************************#
@@ -260,7 +258,7 @@ class PhilipsDataListReader(Reader):
     def _dicom_values(self, path: Path, notes: list[str]) -> tuple[dict, float, np.ndarray, dict]:
         """Keys (value, field), dwell time, voxel and vendor header of a Philips DICOM."""
         philips = PhilipsDicomMrs()
-        ds = philips.dataset(path)
+        ds = read_dicom(path)
         affine, voxel_notes = philips.voxel(ds, path)
         notes += voxel_notes
         values = philips.values(ds, [path.name])
@@ -279,8 +277,7 @@ class PhilipsDataListReader(Reader):
         """The keys of a data/list read by itself: what the head of the .list states."""
         values = {
             "Manufacturer": ("Philips", None),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "kSpace": ([False, False, False], None),
         }
         for key, name in (("ProtocolName", "Scan name"),
@@ -344,7 +341,7 @@ class PhilipsDataListReader(Reader):
         if not spars:
             series = set()
             if len(dicoms) > 1:
-                series = {str(PhilipsDicomMrs.dataset(p).get("SeriesInstanceUID")) for p in dicoms}
+                series = {str(read_dicom(p).get("SeriesInstanceUID")) for p in dicoms}
             if len(series) > 1:
                 notes.append(f"spectroscopy DICOMs of {len(series)} series next to the data/list "
                              f"({', '.join(p.name for p in dicoms)}), which states nothing that "

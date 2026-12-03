@@ -33,6 +33,7 @@ from mapvbvd import mapVBVD
 # own
 import miox
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
+from miox.readers.siemens_twix_raw import SiemensTwixRaw
 from tests.conftest import PUBLIC_DATA
 from tests.readers.test_twix_items import Stream, measurement, signal
 
@@ -204,6 +205,28 @@ def test_twix_without_optional_header_keys():
     assert values["SpectrometerFrequency"] == ([123.2], "Dicom/lFrequency")
 
 
+def test_twix_without_the_keys_the_spectra_do_not_need():
+    """Neither echo time, scanner, protocol, sequence nor patient: those keys are left out."""
+    mrs = measurement(image=Stream(signal(8, 4), ["Col", "Ave"]))
+    hdr = mrs.hdr
+    for key in ("Manufacturer", "ManufacturersModelName", "DeviceSerialNumber", "InstitutionName",
+                "tProtocolName"):
+        del hdr["Dicom"][key]
+    for key in ("tSequenceString", "tSequenceFileName", "tPatientPosition", "tPatientName"):
+        del hdr["Meas"][key]
+    for key in (("alTR", "0"), ("adFlipAngleDegree", "0")):
+        del hdr["MeasYaps"][key]
+    del hdr["Phoenix"][("alTE", "0")], hdr["Config"]["SequenceFileName"]
+    values = mrs.values("image")
+    assert not {"EchoTime", "Manufacturer", "ManufacturersModelName", "DeviceSerialNumber",
+                "InstitutionName", "SequenceName", "ProtocolName", "PulseSequenceFile",
+                "RepetitionTime", "ExcitationFlipAngle", "PatientPosition", "PatientName"} & \
+        set(values)
+    assert values["SpectrometerFrequency"] == ([123.2], "Dicom/lFrequency")
+    [d] = mrs.spectra("image")
+    assert d.data.shape == (1, 1, 1, 8, 4) and d.tags == ("DIM_DYN",)
+
+
 def test_vx_keys_stay_vx_without_the_optional_ones():
     """Frequency and nucleus in the Meas buffer, no repetition time, flip angle or patient."""
     meas = {"Frequency": 123.2e6, "ResonantNucleus": "1H"}
@@ -284,6 +307,26 @@ def test_dkd_series_without_instance_numbers(tmp_path):
     assert any("without InstanceNumber" in n for n in d.provenance.notes)
 
 
+def test_dkd_series_stopped_early_is_noted(tmp_path):
+    """Instances 1 to 5 of 6 (one reference, four transients, one reference): the scan and the
+    first reference split as stored, the missing last reference noted; one file alone is no
+    stopped series."""
+    files = sorted(DKD2.glob("*")) if DKD2.is_dir() else []
+    if len(files) != 6:
+        pytest.skip("sLASER special cases not fetched")
+    for path in files:
+        if int(pydicom.dcmread(path, stop_before_pixels=True).InstanceNumber) <= 5:
+            (tmp_path / "series").mkdir(exist_ok=True)
+            shutil.copy(path, tmp_path / "series" / path.name)
+    scan, reference = load(tmp_path / "series")
+    assert scan.data.shape[-1] == 4 and reference.data.ndim == 4
+    for d in (scan, reference):
+        assert any("5 of 6 files stored, the series stopped early" in n
+                   for n in d.provenance.notes)
+    assert not any("stopped early" in n for d in load(files[2]) for n in d.provenance.notes)
+    assert not any("stopped early" in n for d in load(DKD2) for n in d.provenance.notes)
+
+
 def test_dicom_pulse_sequence_file_is_the_twix_one():
     assert load(VE_SVS)[0].meta["PulseSequenceFile"] == load(VE_TWIX)[0].meta["PulseSequenceFile"]
 
@@ -336,6 +379,15 @@ def test_reflected_readout_is_kept_as_acquired(tmp_path):
     original, reflected = load(RADIAL)[0], load(copy)[0]
     assert reflected.flagged("REFLECT")[3] and not original.flagged("REFLECT")[3]
     assert np.array_equal(reflected.data, original.data)
+
+
+@pytest.mark.parametrize("sex, expected", [(1.0, "F"), (2.0, "M"), (3.0, "O"), (0.0, None),
+                                           ("XXXXXXXXXXX", None)])
+def test_raw_twix_patient_sex(sex, expected):
+    """As the spectroscopy reader: 1 F, 2 M, 3 O; unknown or anonymised left out."""
+    raw = object.__new__(SiemensTwixRaw)
+    raw.vendor = {"Meas": {"PatientSex": sex}}
+    assert raw._meta({}, (1, 1, 8)).get("PatientSex") == expected
 
 
 def test_vd_mdh_fields_beyond_the_ismrmrd_layout_are_kept():

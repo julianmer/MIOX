@@ -52,7 +52,9 @@ from miox.sniff import Format, Sniff
 # (their $OFFSET and $SW_p may belong to another processing), else at the centre of its spectrum   #
 # (point N / 2 + 1) on the .SHIFT REFERENCE axis. A comment after the values of a data line is     #
 # taken out before nmrglue reads the file (it would join the line with the next); (XY..XY) tables  #
-# are X, Y pairs; NTUPLES pages that repeat a page value are further rows.                         #
+# and peak tables are X, Y pairs scaled by XFACTOR and YFACTOR; commas between digits are decimal  #
+# points where only that gives the NPOINTS values; NTUPLES pages that repeat a page value are      #
+# further rows.                                                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class JcampReader(Reader):
@@ -67,6 +69,7 @@ class JcampReader(Reader):
     PAGE = re.compile(r"^\s*(\w+)\s*=\s*(\S+)")
     PLAIN = re.compile(r"[\s,0-9.eE+-]*")  # the characters of an AFFN table
     PACKED = re.compile(r"[0-9.][+-]")  # a sign right after a digit: PAC form
+    DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
     KEYS = (  # (standard key, label, kind)
         ("SequenceName", ".PULSESEQUENCE", str),
         ("Solvent", ".SOLVENTNAME", str),
@@ -203,11 +206,11 @@ class JcampReader(Reader):
             return np.linspace(first, last, n), values
         for label in ("XYDATA", "XYPOINTS"):  # X and Y pairs, each scaled by its factor
             if label in block and "XY..XY" in block[label][0].partition("\n")[0]:
-                x, y = self._pairs(block[label][0])
-                return (x * float(self._first(block, "XFACTOR") or 1),
-                        y * float(self._first(block, "YFACTOR") or 1))
+                return self._scaled(block, *self._counted(block, block[label][0], self._pairs,
+                                                          notes))
         if "XYDATA" in block:
-            values, _ = jcampdx._parse_data(block["XYDATA"][0])
+            values = self._counted(block, block["XYDATA"][0],
+                                   lambda text: jcampdx._parse_data(text)[0], notes)
             stated = self._first(block, "NPOINTS")
             if stated and int(float(stated)) != values.size:
                 notes.append(f"NPOINTS {stated} but {values.size} values, which FIRSTX, "
@@ -220,8 +223,35 @@ class JcampReader(Reader):
                 raise ReaderError(f"XYDATA without {' and '.join(missing)}")
             return np.linspace(float(ends[0]), float(ends[1]), values.size), values
         if "PEAKTABLE" in block:
-            return self._pairs(block["PEAKTABLE"][0])
+            return self._scaled(block, *self._counted(block, block["PEAKTABLE"][0], self._pairs,
+                                                      notes))
         raise ReaderError("no XYDATA, DATA TABLE or PEAK TABLE")
+
+    def _scaled(self, block: dict, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return (x * float(self._first(block, "XFACTOR") or 1),
+                y * float(self._first(block, "YFACTOR") or 1))
+
+    def _counted(self, block: dict, text: str, read, notes: list[str]) -> Any:
+        """``read(text)``; where that does not give the NPOINTS values but reading the commas
+        between digits as decimal points does, the latter, noted."""
+        stated = self._first(block, "NPOINTS")
+        try:
+            result, error = read(text), None
+        except (ReaderError, ValueError) as e:
+            result, error = None, e
+        if stated and (result is None or np.shape(result)[-1] != int(float(stated))) \
+                and self.DECIMAL_COMMA.search(text):
+            try:
+                decimal = read(self.DECIMAL_COMMA.sub(".", text))
+            except (ReaderError, ValueError):
+                decimal = None
+            if decimal is not None and np.shape(decimal)[-1] == int(float(stated)):
+                notes.append(f"commas between digits read as decimal points: so the table holds "
+                             f"the NPOINTS {stated} values")
+                return decimal
+        if error is not None:
+            raise error
+        return result
 
     @staticmethod
     def _pairs(text: str) -> tuple[np.ndarray, np.ndarray]:

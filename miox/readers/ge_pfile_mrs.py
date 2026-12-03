@@ -24,16 +24,14 @@ from __future__ import annotations
 import math
 import struct
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 # own
-from miox import __version__
 from miox.readers import ge_rdb_fields
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
 from miox.readers.ge_rdb import GeRdbHeader
 
 
@@ -263,6 +261,9 @@ class GePfileReading:
         if min(layout.voxels) < 1:
             raise ReaderError(f"{self.path.name}: the spectroscopic imaging grid "
                               f"{layout.voxels.tolist()} (rhr_xcsi, ycsi, zcsi) holds no voxel")
+        if not hdr.rhr_rh_frame_size > 0:
+            raise ReaderError(f"{self.path.name}: frame size (rhr_rh_frame_size) "
+                              f"{hdr.rhr_rh_frame_size}: no points per frame")
         coils, times, points = layout.coils, layout.time_points, hdr.rhr_rh_frame_size
         fid = points * 2
         per_coil = layout.kspace_points * fid * hdr.rhr_rh_point_size * times
@@ -323,6 +324,10 @@ class GePfileReading:
         (1, 1, 1, points, coils, frames[, conditions])."""
         hdr = self.hdr
         echoes, nex, frames = hdr.rhr_rh_nechoes, hdr.rhr_rh_navs, hdr.rhr_rh_nframes
+        for name, value in (("echoes (rhr_rh_nechoes)", echoes), ("averages (rhr_rh_navs)", nex)):
+            if not value > 0:
+                raise ReaderError(f"{self.path.name}: number of {name} {value}: the frames "
+                                  "cannot be counted")
         points, rows = hdr.rhr_rh_da_xres, hdr.rhr_rh_da_yres
         data_frames, ref_frames = hdr.rhr_rh_user4 / nex, int(hdr.rhr_rh_user19)
         coils, cv24 = self.layout.coils, hdr.rhi_user24
@@ -498,6 +503,11 @@ class GePfileMrs:
             spectra = self._edited(metab, water)
         else:
             raise ReaderError(f"no single-voxel processing for {self.psdname}")
+        empty = [self.path.stem + s.suffix for s in spectra if not s.data.size]
+        spectra = [s for s in spectra if s.data.size]
+        for spectrum in spectra if empty else ():
+            spectrum.notes.append(f"{', '.join(empty)} left out: the header states no frames "
+                                  "for it")
         return self._noted(spectra), self.layout.affine()
 
     def _noted(self, spectra: list[GeSpectrum]) -> list[GeSpectrum]:
@@ -642,8 +652,7 @@ class GePfileMrs:
             "WaterSuppressed": (water_suppressed, None),
             "Manufacturer": ("GE", None),
             "DwellTime": (self.dwelltime, "rhr_spectral_width"),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([self.path.name], None),
             "kSpace": ([False, False, False], None),
         }

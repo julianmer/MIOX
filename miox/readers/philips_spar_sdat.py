@@ -19,14 +19,12 @@ from __future__ import annotations
 
 import re
 import warnings
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
 # own
-from miox import __version__
 from miox.data import MRSData
 from miox.processing import Spectral
 from miox.readers.base import Reader, ReaderError
@@ -246,8 +244,7 @@ class PhilipsSparSdatReader(Reader):
             "TxOffset": (float(header["offset_frequency"]) / frequency, "offset_frequency"),
             "Manufacturer": ("Philips", None),
             "kSpace": ([False, False, False], None),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([sdat.name], None),
         }
         inversion = header.get("spectrum_inversion_time")

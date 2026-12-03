@@ -19,14 +19,12 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from pathlib import Path
 
 import nmrglue as ng
 import numpy as np
 
 # own
-from miox import __version__
 from miox.data import MRSData
 from miox.readers.base import Reader, ReaderError
 from miox.readers.varian_raw import VarianRaw
@@ -81,6 +79,7 @@ class VarianReader(Reader):
         if data.ndim > 4:
             raise ReaderError(f"{folder}: {data.ndim} dimensions, NIfTI-MRS holds at most 4")
         procpar = header["procpar"]
+        self._require(procpar, folder)
         number = lambda name: float(procpar[name][0])  # noqa: E731
         width, frequency = number("sw"), number("sfrq")
         nucleus = self.NUCLEUS.sub(r"\2\1", procpar["tn"][0])
@@ -158,6 +157,7 @@ class VarianReader(Reader):
         notes: list[str] = []
         blocks, file_header, _ = VarianRaw(folder, header, self.provenance(sniff))._blocks(notes)
         procpar = header["procpar"]
+        self._require(procpar, folder)
         receivers = max(1, (procpar.get("rcvrs") or [""])[0].count("y"))
         transients = float(procpar["arraydim"][0]) / receivers
         if not transients.is_integer():
@@ -173,17 +173,17 @@ class VarianReader(Reader):
             notes.append(f"{acquired} transients in the file, arraydim states {transients}")
         data = np.ascontiguousarray(
             data.transpose().reshape((1, 1, 1, points, receivers, acquired)))
-        if "press" in procpar["seqfil"][0] or "steam" in procpar["seqfil"][0]:
+        sequence = (procpar.get("seqfil") or [""])[0]
+        if "press" in sequence or "steam" in sequence:
             notes.append("voxel position (pos1-3, vox1-3, vpsi/vtheta/vphi) not read: no checked "
                          "sample")
         values = {
             "SpectrometerFrequency": ([float(procpar["sfrq"][0])], "procpar/sfrq"),
             "ResonantNucleus": ([self.NUCLEUS.sub(r"\2\1", procpar["tn"][0])], "procpar/tn"),
             "Manufacturer": ("Varian", None),
-            "ProtocolName": (procpar["seqfil"][0], "procpar/seqfil"),
+            "ProtocolName": (sequence, "procpar/seqfil"),
             "PatientName": ((procpar.get("comment") or [""])[0], "procpar/comment"),
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([folder.name], None),
             "kSpace": ([False, False, False], None),
         }
@@ -200,6 +200,14 @@ class VarianReader(Reader):
         values["DwellTime"] = (1.0 / width, "procpar/sw")
         return self.dataset(sniff, data, 1.0 / width, values, header, folder.stem, notes,
                             "procpar", dim_tags=("DIM_COIL", "DIM_DYN"))
+
+    @staticmethod
+    def _require(procpar: dict, folder: Path) -> None:
+        """A ReaderError naming the spectral width, frequency or nucleus procpar does not state."""
+        missing = [name for name in ("sw", "sfrq", "tn") if not (procpar.get(name) or [""])[0]]
+        if missing:
+            raise ReaderError(f"{folder.name}: procpar states no {', '.join(missing)} (spectral "
+                              "width, frequency, nucleus)")
 
     @staticmethod
     def _echo_time(procpar: dict, pulse_acquire: bool) -> tuple[float, str] | None:

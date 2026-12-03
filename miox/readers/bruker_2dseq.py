@@ -44,6 +44,8 @@ class Bruker2dseq:
         "_64BIT_FLOAT": "f8",
     }
 
+    LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])  # visu_pars axes to NIfTI's
+
     def __init__(self, path: Path, visu: dict):
         self.path = path
         self.visu = visu
@@ -130,6 +132,19 @@ class Bruker2dseq:
 
     def thickness(self) -> float:
         return float(np.atleast_1d(self.visu.get("VisuCoreFrameThickness", 1.0))[0])
+
+    def affine(self, frame: int) -> np.ndarray:
+        """The grid of a frame in RAS: the read and phase directions times the extent over the
+        matrix, the slice normal times the third extent of a 3-D grid (else the frame thickness),
+        at the position of the frame's first voxel."""
+        orientation = self.orientation(frame)
+        spacing = [s for s, d in zip(self.spacing(), self.dim_desc, strict=True) if d == "spatial"]
+        lps = np.eye(4)
+        lps[:3, 0] = orientation[0] * spacing[0]
+        lps[:3, 1] = orientation[1] * spacing[1]
+        lps[:3, 2] = orientation[2] * (spacing[2] if len(spacing) > 2 else self.thickness())
+        lps[:3, 3] = self.position(frame)
+        return self.LPS_TO_RAS @ lps
 
     def spectral_axis(self) -> int | None:
         """Index into ``size`` of the spectroscopic dimension, None for an image."""

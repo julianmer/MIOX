@@ -17,17 +17,16 @@
 #*************#
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pydicom
 
 # own
-from miox import __version__
+from miox.readers.base import Reader
 from miox.readers.philips_dicom_mrs import Spectrum
 from miox.readers.siemens_rda import SiemensRdaReader
-from miox.sniff import open_dicom
+from miox.sniff import read_dicom
 
 
 #**************************************************************************************************#
@@ -60,7 +59,7 @@ class UihDicomMrs:
         spectra, suffixes = [], []
         name = ""
         for index, path in enumerate(paths):
-            ds = self.dataset(path)
+            ds = read_dicom(path)
             if int(ds.Rows) * int(ds.Columns) > 1:
                 found, found_suffixes = [self._csi(ds, path)], [""]
             else:
@@ -89,11 +88,6 @@ class UihDicomMrs:
         for index, (spectrum, suffix) in enumerate(zip(spectra, suffixes, strict=True)):
             spectrum.name = f"{name}_{index:03}{suffix}" if len(paths) > 1 else name + suffix
         return spectra
-
-    @staticmethod
-    def dataset(path: Path) -> pydicom.Dataset:
-        with open_dicom(path) as fh:
-            return pydicom.dcmread(fh, force=True)
 
     @staticmethod
     def _complex(ds: pydicom.Dataset, tag: tuple[int, int]) -> np.ndarray:
@@ -176,8 +170,7 @@ class UihDicomMrs:
             if keyword in ds:
                 values[key] = (str(ds.data_element(keyword).value), f"dicom/{keyword}")
         values |= {
-            "ConversionMethod": (f"miox {__version__}", None),
-            "ConversionTime": (datetime.now().isoformat(timespec="milliseconds"), None),
+            **Reader.conversion(),
             "OriginalFile": ([path.name], None),
             "kSpace": ([False, False, False], None),
             "DwellTime": (1.0 / ds.SpectralWidth, "dicom/SpectralWidth"),

@@ -207,10 +207,6 @@ class TwixCsi:
         self.mrs, self.twix = mrs, mrs.twix
         self.protocol = mrs.yaps
 
-    @staticmethod
-    def hamming(n: int) -> np.ndarray:
-        return 0.54 + 0.46 * np.cos(2 * np.pi * (np.arange(n) - n // 2) / n)
-
     @property
     def verified(self) -> bool:
         """Checked against the scanner: VD and later, 2D, and 3D with transverse slices."""
@@ -241,7 +237,7 @@ class TwixCsi:
         for axis in (1, 2, 3):
             shape = [1] * k.ndim
             shape[axis] = k.shape[axis]
-            k = k * self.hamming(k.shape[axis]).reshape(shape)
+            k = k * Reader.hamming(k.shape[axis]).reshape(shape)
         final = [max(1, int(self.protocol.get(("sSpecPara", f"lFinalMatrixSize{d}"), 1) or 1))
                  for d in ("Phase", "Read", "Slice")]
         grid = np.zeros((k.shape[0], *final, k.shape[-1]), dtype=np.complex128)

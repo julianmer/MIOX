@@ -19,17 +19,15 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pydicom
 
 # own
-from miox import __version__
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
 from miox.readers.philips_spar_sdat import PhilipsSparSdatReader
-from miox.sniff import open_dicom
+from miox.sniff import read_dicom
 
 
 #**************************************************************************************************#
@@ -101,11 +99,11 @@ class PhilipsDicomMrs:
 
     def read(self, paths: list[Path]) -> list[Spectrum]:
         """The datasets of one series."""
-        first = self.dataset(paths[0])
+        first = read_dicom(paths[0])
         name = str(first.get("SeriesDescription") or paths[0].stem)
         files = []
         for i, path in enumerate(paths):
-            ds = self.dataset(path) if i else first
+            ds = read_dicom(path) if i else first
             files.append(self._csi(ds, path) if self.csi(ds) else self._svs(ds, path))
         if len(files) == 1:
             for spectrum, suffix in zip(files[0], ("", "_ref"), strict=True):
@@ -153,11 +151,6 @@ class PhilipsDicomMrs:
         return all(len({repr(x) for x in values}) <= 1 for values in (
             [s.data.shape for s in spectra], [s.affine.round(9).tolist() for s in spectra],
             [s.dwelltime for s in spectra]))
-
-    @staticmethod
-    def dataset(path: Path) -> pydicom.Dataset:
-        with open_dicom(path) as fh:
-            return pydicom.dcmread(fh, force=True)
 
     def enhanced(self, ds: pydicom.Dataset) -> bool:
         sop = str(ds.file_meta.get("MediaStorageSOPClassUID", ""))
@@ -420,8 +413,7 @@ class PhilipsDicomMrs:
             if ds.get(keyword):
                 values[key] = (str(ds.data_element(keyword).value), f"dicom/{keyword}")
         values["DwellTime"] = (self.dwelltime(ds), self.dwell_field(ds))
-        values["ConversionMethod"] = (f"miox {__version__}", None)
-        values["ConversionTime"] = (datetime.now().isoformat(timespec="milliseconds"), None)
+        values |= Reader.conversion()
         values["kSpace"] = ([False, False, False], None)
         values["OriginalFile"] = (list(files), None)
         return values

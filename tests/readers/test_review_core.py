@@ -34,7 +34,15 @@ import scipy.io
 # own
 import miox
 from miox.cli import CLI, main
-from miox.data import MRSData, Phantom, Provenance, PulseSequence, Surface, Tractogram
+from miox.data import (
+    MRSData,
+    Phantom,
+    Provenance,
+    PulseSequence,
+    Surface,
+    Tractogram,
+    Transform,
+)
 from miox.meta import Meta
 from miox.meta.keys import KeyTable
 from miox.readers.base import Reader, ReaderError
@@ -304,9 +312,13 @@ def test_summaries_name_the_sources():
         Phantom(np.zeros((1, 3)), {}, {}, [], meta, _provenance()),
         Tractogram(None, np.array([0]), "RAS", {}, {}, None, meta, _provenance()),
         Surface(None, None, "RAS", {}, {}, meta, _provenance()),
+        Transform("affine", "RAS", np.eye(4), None, None, None, {"file": "a"}, {"file": "b"},
+                  meta, _provenance()),
     )
     for d in objects:
         assert d.to_dict()["source"] == {"Manufacturer": "test"}
+    assert objects[-1].to_dict()["source_space"] == {"file": "a"}
+    assert objects[-1].to_dict()["target_space"] == {"file": "b"}
 
 
 #**************************************************************************************************#

@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+# own
+from miox.readers.base import Reader
+
 
 #**************************************************************************************************#
 #                                           UihSpectrum                                            #
@@ -179,17 +182,13 @@ class UihIsmrmrdMrs:
                                 [self.UNCHECKED, self.KSPACE])
         return [image, noise_fid]
 
-    @staticmethod
-    def hamming(n: int) -> np.ndarray:
-        return 0.54 + 0.46 * np.cos(2 * np.pi * (np.arange(n) - n // 2) / n)
-
     def reconstruct(self, kspace: np.ndarray) -> np.ndarray:
         """(x, y, z, points, coils) from the k-space laid out the same way."""
         axes = (0, 1, 2)
         for axis in axes:
             shape = [1] * kspace.ndim
             shape[axis] = kspace.shape[axis]
-            kspace = kspace * self.hamming(kspace.shape[axis]).reshape(shape)
+            kspace = kspace * Reader.hamming(kspace.shape[axis]).reshape(shape)
         image = np.fft.fftshift(np.fft.ifftn(np.fft.ifftshift(kspace, axes=axes), axes=axes),
                                 axes=axes)
         return np.flip(image, 0)

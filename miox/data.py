@@ -1345,9 +1345,11 @@ class Transform:
             "matrix": None if self.matrix is None else self.matrix.tolist(),
             "field_shape": None if self.field is None else list(self.field.shape),
             "ras_matrix": None if self.ras_matrix is None else self.ras_matrix.tolist(),
-            "source": self.source,
-            "target": self.target,
+            "source_space": self.source,
+            "target_space": self.target,
             "meta": dict(self.meta),
+            "source": dict(self.meta.source),
+            "vendor_fields": len(self.meta.vendor_fields()),
             "notes": list(self.provenance.notes),
             "versions": self.provenance.versions,
         }
