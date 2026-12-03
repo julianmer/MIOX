@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import struct
 import warnings
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -73,19 +74,22 @@ class Frame:
 #**************************************************************************************************#
 #                                                                                                  #
 # Frames are grouped into images by series, echo time, image type (from its third value: M, P,     #
-# FIELD_MAP, ...), orientation and matrix size, as dcm2niix splits them; each image's slices are   #
-# sorted along the slice normal and its volumes, per position, by acquisition number, temporal     #
-# position, time and instance number. Data are indexed (column, row, slice, volume); the affine is #
-# the DICOM one (row and column cosines times the pixel spacing, the step between the first and    #
-# last slice, the first position) with x and y negated for RAS. Values are rescaled (slope,        #
-# intercept); Philips values as floating point, (stored * slope + intercept) / (slope * private    #
-# MRScaleSlope), as dcm2niix writes them. Siemens mosaics are cut into their                       #
+# FIELD_MAP, ...), orientation and matrix size, as dcm2niix splits them; frames at one slice depth #
+# but another in-plane position (side-by-side stacks) make images of their own. Each image's       #
+# slices are sorted along the slice normal and its volumes, per position, by acquisition number,   #
+# temporal position, time and instance number; uneven or missing slice positions are noted, and a  #
+# last volume that stops part way is dropped with a note. Data are indexed (column, row, slice,    #
+# volume); the affine is the DICOM one (row and column cosines times the pixel spacing, the step   #
+# between the first and last slice, the first position) with x and y negated for RAS. Values are   #
+# rescaled (slope, intercept); Philips values as floating point, (stored * slope + intercept) /    #
+# (slope * private MRScaleSlope), as dcm2niix writes them; each file with its own factors (noted   #
+# where Philips classic files differ). Siemens mosaics are cut into their                          #
 # NumberOfImagesInMosaic tiles; the first tile's position is corrected from the mosaic's corner    #
 # and the slice direction is the CSA SliceNormalVector. Enhanced files are read frame by frame     #
-# from their functional groups (private sequences, which repeat classic tags, are skipped).        #
-# UIH grids (NumberOfImagesInGrid, one private item per slice with its position and time) are      #
-# cut the same way, ceil(sqrt(n)) columns and as many rows as needed. GE field-map series hold the #
-# field map in Hz as their first volume (one instance per slice location) and the magnitude as the #
+# from their functional groups (private sequences, which repeat classic tags, are skipped). UIH    #
+# grids (NumberOfImagesInGrid, one private item per slice with its position and time) are cut the  #
+# same way, ceil(sqrt(n)) columns and as many rows as needed. GE field-map series hold the field   #
+# map in Hz as their first volume (one instance per slice location) and the magnitude as the       #
 # second; they become two images. A Philips diffusion series carries its derived isotropic (ADC)   #
 # volume among the frames; it becomes an image of its own. Colour images (RGB) keep their samples  #
 # as a last dimension.                                                                             #
@@ -181,11 +185,18 @@ class DicomImageReader(Reader):
         groups = defaultdict(list)
         for frame in frames:
             groups[frame.group].append(frame)
-        names = self._names(list(groups))
+        stacks = {}
+        for key, held in groups.items():
+            split = self._stacks(held)
+            for n, stack in enumerate(split):
+                note = (f"stack {n + 1} of {len(split)} at the same slice positions, split by "
+                        "in-plane position",) if len(split) > 1 else ()
+                stacks[key + ((n,) if n else ())] = stack, note
+        names = self._names(list(stacks))
         images, failed = [], []
-        for group, name in zip(groups.values(), names, strict=True):
+        for (group, note), name in zip(stacks.values(), names, strict=True):
             try:
-                images.append(self._image(sniff, group, name))
+                images.append(self._image(sniff, group, name, note))
             except ReaderError as e:
                 failed.append(f"image {name} not read: {e}")
         if not images:
@@ -363,9 +374,43 @@ class DicomImageReader(Reader):
 
     # --- assembly --------------------------------------------------------------------------------
 
-    def _image(self, sniff: Sniff, frames: list[Frame], name: str) -> MRImage:
+    def _stacks(self, frames: list[Frame]) -> list[list[Frame]]:
+        """The frames split by in-plane position (side-by-side stacks) where one slice depth holds
+        frames at more than one; otherwise all of them as one stack. In-plane positions closer
+        than half a pixel count as one."""
         first = frames[0]
-        notes = []
+        if self._is_mosaic(first.ds) or self._uih_grid(first.ds):
+            return [frames]
+        row, column = first.orientation[:3], first.orientation[3:]
+        normal = np.cross(row, column)
+        tolerance = min(first.spacing) / 2
+        planes = list(zip(*(self._clusters([float(f.position @ axis) for f in frames], tolerance)
+                            for axis in (row, column)), strict=True))
+        depths = defaultdict(set)
+        for frame, plane in zip(frames, planes, strict=True):
+            depths[round(float(frame.position @ normal), 3)].add(plane)
+        if all(len(held) == 1 for held in depths.values()):
+            return [frames]
+        stacks = defaultdict(list)
+        for frame, plane in zip(frames, planes, strict=True):
+            stacks[plane].append(frame)
+        return [stacks[plane] for plane in sorted(stacks)]
+
+    @staticmethod
+    def _clusters(values: list[float], tolerance: float) -> list[int]:
+        """Each value's cluster, counted upwards; values within the tolerance of their neighbour
+        share one."""
+        ordered = sorted(range(len(values)), key=values.__getitem__)
+        labels, label = [0] * len(values), 0
+        for previous, i in zip(ordered, ordered[1:], strict=False):
+            label += values[i] - values[previous] > tolerance
+            labels[i] = label
+        return labels
+
+    def _image(self, sniff: Sniff, frames: list[Frame], name: str,
+               notes: tuple[str, ...] = ()) -> MRImage:
+        first = frames[0]
+        notes = list(notes)
         slice_times = None
         if self._is_mosaic(first.ds) or self._uih_grid(first.ds):
             data, affine, grid, slice_times = self._mosaic(frames, notes)
@@ -423,19 +468,29 @@ class DicomImageReader(Reader):
             positions[round(float(frame.position @ normal), 3)].append(frame)
         keys = sorted(positions)
         volumes = {len(v) for v in positions.values()}
+        nvol = max(volumes)
         if len(volumes) != 1:  # volume v: the v-th frame in time at each position
-            counts = [sum(len(held) > v for held in positions.values())
-                      for v in range(max(volumes))]
-            raise ReaderError("; ".join(f"volume {v + 1} has {k} of {len(keys)} slices"
-                                        for v, k in enumerate(counts) if k < len(keys)))
-        nvol = volumes.pop()
+            if not self._drop_partial_volume(positions, nvol, notes):
+                counts = [sum(len(held) > v for held in positions.values()) for v in range(nvol)]
+                raise ReaderError("; ".join(f"volume {v + 1} has {k} of {len(keys)} slices"
+                                            for v, k in enumerate(counts) if k < len(keys)))
+            nvol -= 1
         steps = np.diff(keys)
         if len(steps) > 1:
             median = float(np.median(steps))
-            if np.any(np.abs(steps - median) > max(0.01 * abs(median), 0.01)):
+            tolerance = max(0.01 * abs(median), 0.01)
+            if np.any(np.abs(steps - median) > tolerance):
                 notes.append(f"uneven slice positions: steps {steps.min():g} to {steps.max():g} "
                              "mm; mean spacing used")
+                smallest = float(steps.min())
+                multiples = np.round(steps / max(smallest, tolerance))
+                if smallest > tolerance and np.all(
+                        np.abs(steps - multiples * smallest) <= tolerance):
+                    missing = int(np.sum(multiples - 1))
+                    notes.append(f"missing slices? {missing} position(s) of the {smallest:g} mm "
+                                 "grid hold no slice")
         rows, columns = int(first.ds.Rows), int(first.ds.Columns)
+        self._note_scale_factors(frames, notes)
         first_pixels = self._pixels(first)
         shape = (columns, rows, len(keys), nvol) + first_pixels.shape[2:]
         data = np.empty(shape, dtype=first_pixels.dtype)
@@ -452,6 +507,25 @@ class DicomImageReader(Reader):
             step = normal * (float(first.ds.get("SpacingBetweenSlices") or first.thickness or 1))
         affine = self._affine(first, positions[keys[0]][0].position, step)
         return self._narrow(data[:, :, :, 0] if nvol == 1 else data), affine, grid
+
+    @staticmethod
+    def _drop_partial_volume(positions: dict[float, list[Frame]], nvol: int,
+                             notes: list[str]) -> bool:
+        """A last volume that stops part way (every position holds nvol or nvol - 1 frames, and
+        the nvol-th frames come after all others): its frames are dropped from ``positions``,
+        with a note. False where the frames do not fit that pattern."""
+        ordered = {key: sorted(held, key=lambda f: f.order) for key, held in positions.items()}
+        if nvol < 2 or {len(held) for held in ordered.values()} != {nvol - 1, nvol}:
+            return False
+        kept = [f.order for held in ordered.values() for f in held[:nvol - 1]]
+        extra = [held[-1].order for held in ordered.values() if len(held) == nvol]
+        if max(kept) >= min(extra):
+            return False
+        for key, held in ordered.items():
+            positions[key] = held[:nvol - 1]
+        notes.append(f"last volume incomplete ({len(extra)} of {len(ordered)} slices): its "
+                     f"{len(extra)} frame(s) dropped, {nvol - 1} complete volume(s) kept")
+        return True
 
     def _mosaic(
         self, frames: list[Frame], notes: list[str]
@@ -489,11 +563,20 @@ class DicomImageReader(Reader):
     def _siemens_geometry(self, first: Frame) -> tuple[int, int, int, np.ndarray, np.ndarray]:
         """Slice count, grid columns and rows, position of the first slice (the mosaic's
         position is that of the large mosaic frame) and the step between slices."""
-        csa = csareader.get_csa_header(first.ds, "image")
+        try:
+            csa = csareader.get_csa_header(first.ds, "image")
+        except (csareader.CSAError, struct.error) as e:
+            raise ReaderError(f"{first.path.name}: Siemens mosaic whose CSA image header is not "
+                              f"read ({e}): the tiles cannot be cut") from e
         if csa is None:
             raise ReaderError(f"{first.path.name}: Siemens mosaic without CSA image header: the "
                               "tiles cannot be cut")
         csa = csa["tags"]
+        absent = [name for name in ("NumberOfImagesInMosaic", "SliceNormalVector")
+                  if not csa.get(name, {}).get("items")]
+        if absent:
+            raise ReaderError(f"{first.path.name}: Siemens mosaic whose CSA image header lacks "
+                              f"{' and '.join(absent)}: the tiles cannot be cut")
         count = int(csa["NumberOfImagesInMosaic"]["items"][0])
         tiles = math.ceil(math.sqrt(count))
         rows, columns = int(first.ds.Rows) // tiles, int(first.ds.Columns) // tiles
@@ -537,6 +620,20 @@ class DicomImageReader(Reader):
         lps[:3, 2] = step
         lps[:3, 3] = position
         return self.LPS_TO_RAS @ lps
+
+    def _note_scale_factors(self, frames: list[Frame], notes: list[str]) -> None:
+        """A note where Philips classic files state different scale factors (rescale slope and
+        intercept, MRScaleSlope); each file's own are applied."""
+        first = frames[0]
+        if ("philips" not in str(first.ds.get("Manufacturer", "")).lower()
+                or "PerFrameFunctionalGroupsSequence" in first.ds):
+            return
+        factors = {(self._value(f.ds, "RescaleSlope", f.index),
+                    self._value(f.ds, "RescaleIntercept", f.index), self._philips_scale(f))
+                   for f in frames}
+        if len(factors) > 1:
+            notes.append(f"scale factors (RescaleSlope, RescaleIntercept, MRScaleSlope) differ "
+                         f"between files ({len(factors)} sets): each file's own applied")
 
     def _pixels(self, frame: Frame) -> np.ndarray:
         """The frame's stored values (rows, columns), rescaled; Philips as floating point

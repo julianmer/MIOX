@@ -92,8 +92,9 @@ def test_dicom_incomplete_last_volume_is_named(tmp_path):
         for z in positions:
             number += 1
             _slice(tmp_path, number, z, volume, np.zeros((2, 3)))
-    with pytest.raises(ReaderError, match="volume 2 has 2 of 3 slices"):
-        miox.load(tmp_path)
+    [im] = miox.load(tmp_path)
+    assert im.shape == (3, 2, 3)
+    assert any(n.startswith("last volume incomplete (2 of 3 slices)") for n in im.provenance.notes)
 
 
 def test_dicom_undecoded_pixel_data_names_the_reason(tmp_path):
@@ -169,12 +170,10 @@ def test_ge_unreadable_sibling_is_passed_over(public_data, tmp_path):
 
 
 @pytest.mark.data
-def test_ge_repeated_slice_position_is_noted(public_data, tmp_path):
+def test_ge_repeated_slice_position_is_split(public_data, tmp_path):
     files = ge5_copy(public_data, tmp_path / "ge")
     shutil.copy(files[2], files[2].with_name("113766.003.099"))  # echo 1 at the middle position
-    [im] = miox.load(files[0])
-    assert im.shape == (4, 4, 4)
-    assert "repeated slice positions: 102 mm" in im.provenance.notes
+    assert [im.shape for im in miox.load(files[0])] == [(4, 4, 3), (4, 4, 1)]
 
 
 def test_ge_genesis_v2_image_fields_do_not_overlap():

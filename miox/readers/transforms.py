@@ -286,15 +286,22 @@ class ItkReader(Reader):
 #                                                                                                  #
 # AFNI affine matrices: rows of 12 numbers, the 3 x 4 matrix row by row in DICOM (LPS)             #
 # coordinates, one row per transform (3dvolreg -1Dmatrix_save, 3dAllineate .aff12.1D); "#" lines   #
-# are comments. ras_matrix is the same map in RAS.                                                 #
+# are comments. ras_matrix is the same map in RAS. Rows whose comments name shifts and angles      #
+# (3dAllineate -1Dparam_save) are parameters, not a matrix: refused.                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class AfniReader(Reader):
     FORMATS = (Format.TRANSFORM_AFNI,)
     PACKAGES = ("miox",)
 
+    PARAMETERS = re.compile(r"\b[xyz]-(shift|angle)\b")  # 3dAllineate -1Dparam_save columns
+
     def read(self, sniff: Sniff) -> list[Transform]:
-        rows = [line.split() for line in sniff.path.read_text().splitlines()
+        lines = sniff.path.read_text().splitlines()
+        if any(self.PARAMETERS.search(line) for line in lines if line.lstrip().startswith("#")):
+            raise ReaderError(f"{sniff.path}: rows of 12 parameters (shifts, angles, scales, "
+                              "shears), not 3 x 4 matrices: not read")
+        rows = [line.split() for line in lines
                 if line.strip() and not line.lstrip().startswith("#")]
         if not rows or any(len(r) != 12 for r in rows):
             raise ReaderError(f"{sniff.path}: rows of 12 numbers expected")

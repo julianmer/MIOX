@@ -40,8 +40,9 @@ from miox.sniff import Format, Sniff
 # A GIFTI file holds data arrays by intent: a pointset (vertices in mm, in the coordinate system   #
 # its DataSpace names, RAS as in NIfTI) and triangles make the mesh, label arrays use the file's   #
 # label table (key: name, RGBA from 0 to 1), every other array (shape, time series, ...) is        #
-# per-vertex data under its Name (or intent); arrays of one name are stacked as columns. Each      #
-# array's encoding, data type and coordinate system go to the vendor header.                       #
+# per-vertex data under its Name (or intent); arrays of one name, label arrays as the others, are  #
+# stacked as columns. Each array's encoding, data type and coordinate system go to the vendor      #
+# header.                                                                                          #
 #                                                                                                  #
 #**************************************************************************************************#
 class GiftiReader(Reader):
@@ -60,7 +61,7 @@ class GiftiReader(Reader):
         vertices = faces = None
         space = "not stated"
         data: dict[str, list[np.ndarray]] = {}
-        labels = {}
+        label_arrays: dict[str, list[np.ndarray]] = {}
         table = {int(label.key): (label.label, tuple(np.nan if c is None else float(c)
                                                      for c in label.rgba))
                  for label in image.labeltable.labels}
@@ -77,12 +78,17 @@ class GiftiReader(Reader):
             elif intent == "triangle":
                 faces = values.astype(np.int64)
             elif intent == "label":
-                labels[name] = {"values": values, "table": table}
+                label_arrays.setdefault(name, []).append(values)
             else:
                 data.setdefault(name, []).append(values)
         vertex_data = {
             name: values[0] if len(values) == 1 else np.column_stack(values)
             for name, values in data.items()
+        }
+        labels = {
+            name: {"values": values[0] if len(values) == 1 else np.column_stack(values),
+                   "table": table}
+            for name, values in label_arrays.items()
         }
         vendor = {
             "version": image.version,

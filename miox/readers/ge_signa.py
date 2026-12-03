@@ -378,11 +378,13 @@ class GeHeader:
 #                                                                                                  #
 # Assembles the files of a folder into one image per series and echo (a single file is read with   #
 # the siblings of its series and echo: files of its size, as the slices of a series share header   #
-# layout and matrix), slices ordered along the slice axis. Only files whose first bytes carry the  #
-# marks of a GE Signa header are read whole. Image corners are in patient RAS millimetres          #
-# already; the top-left corner marks the edge of the field of view, so the first voxel centre      #
-# lies half a pixel inside. Checked against ITK's GE readers (whose origin is that corner) and     #
-# their MetaImage baselines.                                                                       #
+# layout and matrix), slices ordered along the slice axis. Where slice positions repeat, the files #
+# are split into stacks that hold each position once (by in-plane position, then in file order);   #
+# uneven or missing slice positions are noted. Only files whose first bytes carry the marks of a   #
+# GE Signa header are read whole. Image corners are in patient RAS millimetres already; the        #
+# top-left corner marks the edge of the field of view, so the first voxel centre lies half a pixel #
+# inside. Checked against ITK's GE readers (whose origin is that corner) and their MetaImage       #
+# baselines.                                                                                       #
 #                                                                                                  #
 #**************************************************************************************************#
 class GeSignaReader(Reader):
@@ -416,7 +418,12 @@ class GeSignaReader(Reader):
             mine = self._group(GeHeader(path))
             groups = {k: v for k, v in groups.items() if k == mine}
         ordered = sorted(groups.items(), key=lambda kv: str(kv[0]))
-        return [self._image(sniff, group) for _, group in ordered]
+        images = []
+        for _, group in ordered:
+            stacks = self._stacks(group)
+            images += [self._image(sniff, stack, (n + 1, len(stacks)))
+                       for n, stack in enumerate(stacks)]
+        return images
 
     @staticmethod
     def _group(h: GeHeader) -> tuple:
@@ -424,22 +431,52 @@ class GeSignaReader(Reader):
         normal = tuple(None if np.isnan(v) else v for v in np.round(h.axes()[2], 3).tolist())
         return h.series_key, h.echo, h.matrix, h.pixel_size, normal
 
-    def _image(self, sniff: Sniff, group: list[GeHeader]) -> MRImage:
+    @staticmethod
+    def _stacks(group: list[GeHeader]) -> list[list[GeHeader]]:
+        """The files as stacks that hold each slice position once: where a position repeats, a
+        file joins the first stack of its in-plane position (within half a pixel) that has no
+        file at its depth, else starts a stack of its own (in file order)."""
+        ex, ey, ez = group[0].axes()
+        centres = {id(h): h.first_voxel_centre() for h in group}
+        depths = sorted(float(np.dot(c, ez)) for c in centres.values())
+        if not np.any(np.abs(np.diff(depths)) < 1e-2):
+            return [group]
+        tolerance = min(group[0].pixel_size) / 2
+        stacks: list[list[GeHeader]] = []
+        for h in group:
+            centre = centres[id(h)]
+            for stack in stacks:
+                offset = centre - centres[id(stack[0])]
+                if (abs(np.dot(offset, ex)) <= tolerance and abs(np.dot(offset, ey)) <= tolerance
+                        and all(abs(np.dot(centre - centres[id(g)], ez)) >= 1e-2 for g in stack)):
+                    stack.append(h)
+                    break
+            else:
+                stacks.append([h])
+        return stacks
+
+    def _image(self, sniff: Sniff, group: list[GeHeader], stack: tuple[int, int]) -> MRImage:
         first = group[0]
         ex, ey, ez = first.axes()
         ranked = sorted(group, key=lambda h: float(np.dot(h.first_voxel_centre(), ez)))
         positions = [float(np.dot(h.first_voxel_centre(), ez)) for h in ranked]
         notes = list(first.notes)
+        if stack[1] > 1:
+            notes.append(f"stack {stack[0]} of {stack[1]}: slice positions repeat in this series "
+                         "and echo, split into stacks")
         if len(ranked) > 1:
             steps = np.diff(positions)
             step = float(np.mean(steps))
             if not np.allclose(steps, step, atol=1e-2):
-                notes.append("uneven slice positions; mean spacing used")
-            repeated = dict.fromkeys(round(positions[i], 3)
-                                     for i in np.flatnonzero(np.abs(steps) < 1e-2))
-            if repeated:
-                notes.append("repeated slice positions: "
-                             + ", ".join(f"{p:g} mm" for p in repeated))
+                notes.append(f"uneven slice positions: steps {steps.min():g} to {steps.max():g} "
+                             "mm; mean spacing used")
+                smallest = float(steps.min())
+                multiples = np.round(steps / max(smallest, 1e-2))
+                if smallest > 1e-2 and np.allclose(steps, multiples * smallest,
+                                                   atol=max(0.01 * smallest, 1e-2), rtol=0):
+                    missing = int(np.sum(multiples - 1))
+                    notes.append(f"missing slices? {missing} position(s) of the {smallest:g} mm "
+                                 "grid hold no slice")
         else:
             step = first.thickness + first.gap
         data = np.stack([h.pixels() for h in ranked], axis=2)
@@ -456,6 +493,8 @@ class GeSignaReader(Reader):
         name = f"exam{first.series_key[0]}_series{first.series_key[1]}"
         if first.blocks["image"].get("echoes", 1) > 1:
             name += f"_echo{first.echo}"
+        if stack[1] > 1:
+            name += f"_{stack[0]}"
         return MRImage(data, affine, meta, self.provenance(sniff, tuple(notes)), name)
 
     def _keys(self, meta: Meta, h: GeHeader, nslices: int, step: float) -> None:
