@@ -37,7 +37,8 @@ from tests.records.records import ReadRecords  # noqa: E402
 #                                                                                                  #
 # Audits every public file that has a reader and writes one page per format: a summary per file,   #
 # the fields keys are read from, and the unused fields grouped by the first part of their path     #
-# (list indices and Siemens ``[n]`` indices folded to ``*``).                                      #
+# (list indices and Siemens ``[n]`` indices folded to ``*``). The vendor headers of one file are   #
+# counted together: a field is read when a key is read from it in any of them.                     #
 #                                                                                                  #
 #**************************************************************************************************#
 class CoverageBuilder:
@@ -60,13 +61,29 @@ class CoverageBuilder:
                 if relpath in errors:
                     continue  # its error is in the read records
                 raise RuntimeError(f"{relpath}: not audited, and no read error recorded") from e
+            by_format = defaultdict(list)
             for coverage in coverages:
-                pages[coverage.format].append(coverage)
+                by_format[coverage.format].append(coverage)
+            for fmt, group in by_format.items():
+                pages[fmt].append(self.merged(group))
         for fmt, coverages in sorted(pages.items()):
             out = self.DOCS / f"{fmt}.md"
             out.write_text(self.page(str(fmt), coverages))
             print(f"{len(coverages)} files -> {out}")
         return 0
+
+    @staticmethod
+    def merged(coverages: list[Coverage]) -> Coverage:
+        """The vendor headers of one file as one Coverage: every field once, with its best
+        status."""
+        rank = list(Status)
+        fields = {}
+        for c in coverages:
+            for f in c.fields:
+                if f.path not in fields or rank.index(f.status) < rank.index(fields[f.path].status):
+                    fields[f.path] = f
+        names = tuple(name for c in coverages for name in c.datasets)
+        return Coverage(coverages[0].path, coverages[0].format, tuple(fields.values()), names)
 
     def page(self, fmt: str, coverages: list[Coverage]) -> str:
         lines = [
