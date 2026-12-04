@@ -185,7 +185,7 @@ def test_bruker_lists_of_times_in_seconds(public_data, tmp_path):
 
 
 def test_bruker_single_voxel_transients_keep_their_order(public_data, tmp_path):
-    # brukerapi reads PVM_EncSteps1=( 1 ) 0 as the number 0; the transients are no lines
+    # PVM_EncSteps1=( 1 ) 0 is read as the number 0; the transients are no lines
     original = _sample(public_data, f"{BRUKER}/PV-360.3.5/19/pdata/1/fid_proc.64")
     scan = _scan(public_data, tmp_path, "PV-360.3.5/19", "acqp", "method", "pdata")
     _set(scan / "method", "PVM_EncSteps1", "( 1 )\n0")

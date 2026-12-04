@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from brukerapi.jcampdx import JCAMPDX
 from mrs_tools.constants import GYRO_MAG_RATIO
 
 # own
@@ -31,6 +30,7 @@ from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.bruker_2dseq import Bruker2dseq
 from miox.readers.bruker_mrs import BrukerMrs
+from miox.readers.bruker_parameters import BrukerParameters
 from miox.readers.bruker_raw import BrukerRaw
 from miox.readers.dicom_image import DicomImageReader
 from miox.sniffing import Format, Kind, Sniff, Sniffer
@@ -60,7 +60,6 @@ from miox.sniffing import Format, Kind, Sniff, Sniffer
 #**************************************************************************************************#
 class BrukerReader(Reader):
     FORMATS = (Format.BRUKER,)
-    PACKAGES = Reader.PACKAGES + ("brukerapi",)
     REFERENCE = "method/PVM_FrqWorkPpm"
     MODES = ("fid", "fid_proc.64", "2dseq", "rawdata.job0")
     PROCESSED = ("2dseq", "fid_proc.64")  # stored in <study>/<scan>/pdata/<n>/
@@ -500,10 +499,4 @@ class BrukerReader(Reader):
         return renamed[0] if len(renamed) == 1 else None
 
     def _parameters(self, path: Path) -> dict[str, Any]:
-        parameters = {}
-        for key, parameter in JCAMPDX(path).params.items():
-            try:
-                parameters[key] = self.plain(parameter.value)
-            except Exception:
-                parameters[key] = parameter.val_str
-        return parameters
+        return BrukerParameters().read(path)

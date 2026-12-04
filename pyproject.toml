@@ -26,7 +26,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
-    "brukerapi>=0.2.5,<0.2.6",  # later releases strip the <> of texts the Bruker readers match
     "f90nml>=1.5",
     "h5py>=3.13",
     "mat-io>=1.0",
