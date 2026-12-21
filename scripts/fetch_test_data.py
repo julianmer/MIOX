@@ -17,8 +17,9 @@
 #          imaging scans) read through HTTP range requests, and zip archives (nmrglue's NMR test   #
 #          data, Spinsolve sets); NMR samples of BMRB entries, NMRPipe, SIMPSON and RS2D files;    #
 #          RNMRTK files written by nmrglue's converter from its Bruker samples; MaRGE files,       #
-#          member by member, from the zip of a TU Graz repository record. Repositories, files,     #
-#          archives and Zenodo records write a marker (.fetched in their folder) as their last     #
+#          member by member, from the zip of a TU Graz repository record; with --all, CheShImP's   #
+#          ParaVision folders from its Dataverse dataset. Repositories, files, archives, Zenodo    #
+#          records and Dataverse datasets write a marker (.fetched in their folder) as their last  #
 #          step; --check reports what each source holds without fetching anything.                 #
 #                                                                                                  #
 ####################################################################################################
@@ -85,6 +86,12 @@ class DataFetcher:
     }
     ZENODO_ALL = {  # with --all: further files of large records (CC BY 4.0)
         "osi2one_lumc": ("partial_fourier.zip",),
+    }
+    DATAVERSE_ALL = {  # with --all; folder: (server, dataset DOI, folders and files)
+        "cheshimp": (  # CheShImP (CC0): ParaVision 360 CSI of an egg, EPSI and STEAM of chips;
+            "https://dataverse.csuc.cat", "doi:10.34810/data2815",  # its two zips left out
+            ("Egg/", "EPSI/", "ReadMe.txt"),
+        ),
     }
 
     # LFS include patterns for the subset: one small example per format and vendor
@@ -804,6 +811,10 @@ class DataFetcher:
             more = self.ZENODO_ALL.get(name, ()) if self.everything else ()
             yield name, self.zenodo, self.zenodo_status, (
                 self.dest / name, record, None if keys is None else keys + more)
+        dataverse = self.DATAVERSE_ALL if self.everything else {}
+        for name, (server, doi, wanted) in dataverse.items():
+            yield name, self.dataverse, self.dataverse_status, (
+                self.dest / name, server, doi, wanted)
         for name, (url, paths) in self.REPOSITORIES.items():
             yield name, self.repository, self.repository_status, (self.dest / name, url, paths)
         files: dict[str, dict[str, str]] = {}  # folder: {relative path: URL}
@@ -1379,6 +1390,57 @@ class DataFetcher:
             self.mark(dest, marked)
         self.mark(dest, marked, complete=True)
         print(f"Zenodo record {record} in {dest}")
+
+    def dataverse_status(self, dest: Path, server: str, doi: str, wanted: tuple[str, ...]
+                         ) -> tuple[bool, str]:
+        """Whether ``dataverse`` would fetch, and why."""
+        if not dest.exists():
+            return True, "missing"
+        marker = self.marker(dest) or {}
+        files = marker.get("files", {})
+        present = all((dest / k).is_file() and (dest / k).stat().st_size == f["size"]
+                      for k, f in files.items())
+        if marker.get("dataset") == doi and marker.get("wanted") == list(wanted) and files \
+                and present:
+            return False, self.COMPLETE
+        return True, ("incomplete or not marked (the next run compares the files with the "
+                      "dataset's sizes and MD5 checksums)")
+
+    def dataverse(self, dest: Path, server: str, doi: str, wanted: tuple[str, ...]) -> None:
+        """Download the files of a Dataverse dataset whose path starts with one of ``wanted``
+        to .part names, renamed once size and MD5 equal the dataset's; a file present but not
+        marked is checked the same way."""
+        _, state = self.dataverse_status(dest, server, doi, wanted)
+        if state == self.COMPLETE:
+            print(f"Dataverse dataset {doi} in {dest}")
+            return
+        with urllib.request.urlopen(
+                f"{server}/api/datasets/:persistentId/?persistentId={doi}") as resp:
+            entries = json.load(resp)["data"]["latestVersion"]["files"]
+        progress = {} if self.unmarked(dest) else self.progress(dest)
+        known = progress.get("files", {}) if progress.get("dataset") == doi else {}
+        marked = {"dataset": doi, "wanted": list(wanted), "files": dict(known)}
+        self.mark(dest, marked)
+        for entry in entries:
+            data = entry["dataFile"]
+            key = "/".join(filter(None, (entry.get("directoryLabel"), data["filename"])))
+            if not key.startswith(wanted):
+                continue
+            target = dest / key
+            stated = {"size": data["filesize"], "checksum": f"md5:{data['md5']}"}
+            if not (target.is_file() and self.matches(target, stated, known.get(key) != stated)):
+                print(f"downloading {key} ({stated['size'] / 1e6:.1f} MB)")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                partial = target.with_name(target.name + ".part")
+                urllib.request.urlretrieve(f"{server}/api/access/datafile/{data['id']}", partial)
+                if not self.matches(partial, stated, True):
+                    partial.unlink()
+                    raise OSError(f"{key}: size or checksum differs from the dataset's")
+                partial.replace(target)
+            marked["files"][key] = stated
+            self.mark(dest, marked)
+        self.mark(dest, marked, complete=True)
+        print(f"Dataverse dataset {doi} in {dest}")
 
 
 #**************************************************************************************************#

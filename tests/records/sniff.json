@@ -11319,6 +11319,1956 @@
   "vendor": "brainvoyager",
   "kind": "transform"
  },
+ "cheshimp/.fetched": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/2/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/3/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/4/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/5/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow-Iterations/6/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjRefPow/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/FreqAdjustment/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/lists/pp/AdjRefPow.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/lists/pp/AdjSf.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/lists/pp/AdjShim.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/lists/pp/FLASH.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E1_P1_Im1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/AdjRefPowReport1.xml": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_10.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_11.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_12.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_13.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_14.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_15.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_16.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_17.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_2.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_3.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_4.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_5.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_6.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_7.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_8.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/reports/AdjRefPowReport1/Figures/Figure_9.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/1_Localiser/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/2/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/3/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/4/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/5/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/6/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow-Iterations/7/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjRefPow/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/FreqAdjustment/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/lists/pp/AdjRefPow.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/lists/pp/AdjSf.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/lists/pp/AdjShim.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/lists/pp/FLASH.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E2_P1_Im1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/AdjRefPowReport1.xml": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_10.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_11.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_12.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_13.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_14.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_15.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_16.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_17.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_2.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_3.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_4.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_5.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_6.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_7.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_8.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/reports/AdjRefPowReport1/Figures/Figure_9.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/2_T1Flash_Small/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E4_P1_Im1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/lists/pp/FLASH.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E4_P1_Im1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/4_T1FlashBig/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/MapShim": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E5_P1_Im001.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/lists/pp/AdjShim.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/lists/pp/EPSI.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/dicom/DGC_EPSIProcessingTests_HCoil_DGC_EPSIProcessingTests_HCoil_Chip8Try2_E5_P1_Im001.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img/SpectraTimePoint_1.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img/SpectraTimePoint_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img/SpectraTimePoint_1_Phased.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img/SpectraTimePoint_1_Phased.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_1.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_1_Phased.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_1_Phased.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_ColorGrid_1_Sat0.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/tmp_img_OLD/SpectraTimePoint_ColorGrid_1_Sat0.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjProtocols/B0Map_Standard_PROTOCOL_true": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjProtocols/WOBBLE_Standard_PROTOCOL_true": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710391.679/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710398.687/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710422.696/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710562.788/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710567.797/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710593.807/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710613.829/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715710791.890/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715711057.963/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715711283.1040/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjResult/2.16.756.5.5.200.8323328.24227.1715711287.1059/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/AdjStatePerStudy": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/ResultState": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/study.MR": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/subject": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/2/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/3/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/4/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/5/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/6/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/7/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/8/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow-Iterations/9/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjRefPow/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/FreqAdjustment/1/Results": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/lists/pp/AdjRefPow.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/lists/pp/AdjSf.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/lists/pp/AdjShim.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/lists/pp/FLASH.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/AdjRefPowReport1.xml": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_10.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_11.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_12.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_2.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_3.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_4.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_5.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_6.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_7.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_8.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/reports/AdjRefPowReport1/Figures/Figure_9.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/1/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/MapShim": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/lists/pp/AdjShim.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/lists/pp/STEAM.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/fid_refscan.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/rawdata.Navigator": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/2/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/lists/pp/FieldMap.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/3/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/lists/pp/RARE.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/4/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/lists/pp/evolEPSI.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_1.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_1_Phased.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_1_Phased.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_2.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_2.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_2_Phased.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_2_Phased.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat0.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat0.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/5_EPSI/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/lists/pp/RARE.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/6/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/99999/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/99999/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/99999/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjProtocols/B0Map_Standard_PROTOCOL_true": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858049.13254/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858053.13263/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858076.13273/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858102.13295/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858142.13351/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjResult/2.16.756.5.5.200.8323328.41448.1752858254.13396/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/AdjStatePerStudy": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/ResultState": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/study.MR": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/EPSI/20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/subject": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/lists/pp/CSI.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/fid_proc.64": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_1.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_1.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_1_Phased.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_1_Phased.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat0.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat0.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat75_RGB_0-3-3-7-0-0.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat75_RGB_0-3-3-7-0-0.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat75_RGB_7.6-10-0-0-0-0.fig": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/tmp_img/SpectraTimePoint_ColorGrid_1_Sat75_RGB_7.6-10-0-0-0-0.svg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "spectroscopy"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/AdjStatePerScan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/acqp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/acqp.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/configscan": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/dicom/ESL_EggsImages_ESL_EggsImages_ESL_EggsImages_E18_P1_EnIm1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/lists/pp/FLASH.ppg": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/method": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/dicom/ESL_EggsImages_ESL_EggsImages_ESL_EggsImages_E18_P1_EnIm1.dcm": {
+  "format": "dicom_image",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/methreco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/pulseprogram.precomp": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/rawdata.job0": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "raw"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/reco": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/reco.out": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/18_Proton/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "imaging"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/99999/pdata/1/2dseq": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/99999/pdata/1/id": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/99999/pdata/1/visu_pars": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjProtocols/WOBBLE_Standard_PROTOCOL_true": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714655767.3938/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714655774.3947/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714655796.3957/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714655818.3979/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714655936.4051/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714656159.4127/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714656175.4174/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714656999.4324/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714657514.4381/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714658028.4439/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714658893.4499/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714669569.4694/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjResult/2.16.756.5.5.200.8323328.15242.1714670529.4867/result.jcamp": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/AdjStatePerStudy": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/ResultState": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/study.MR": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/subject": {
+  "format": "bruker",
+  "vendor": "bruker",
+  "kind": "unknown"
+ },
+ "cheshimp/ReadMe.txt": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
  "cows/sub-01_acq-01_svs_slaser_vapor7_metab_PFL.dat": {
   "format": "siemens_twix",
   "vendor": "siemens",

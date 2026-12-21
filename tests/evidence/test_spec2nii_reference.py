@@ -1023,6 +1023,8 @@ def test_bruker_equals_spec2nii(public_data, tmp_path):
     if not files:
         pytest.skip("no Bruker data fetched")
     fetched = 7 if SUBSET else 21  # every spectroscopy dataset fetched
+    if (public_data / "cheshimp").is_dir():  # with --all: CheShImP's STEAM, raw and processed
+        fetched += 2
     assert _compare_all_bruker(files, tmp_path) == fetched
 
 

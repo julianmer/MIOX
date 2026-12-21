@@ -174,6 +174,35 @@ def test_zenodo_file_of_another_checksum_is_not_kept(fetcher, tmp_path, monkeypa
     assert fetcher.zenodo_status(dest, "1", ("scan.dat",)) == (False, fetcher.COMPLETE)
 
 
+def test_dataverse_takes_the_wanted_folders_and_checks_their_checksums(fetcher, tmp_path,
+                                                                      monkeypatch):
+    server = tmp_path / "server"
+    for number in (1, 2):
+        (server / "api/access/datafile").mkdir(parents=True, exist_ok=True)
+        (server / f"api/access/datafile/{number}").write_bytes(b"data")
+    entries = [  # the dataset listing: one file in a wanted folder, one outside
+        {"directoryLabel": "Egg/1", "dataFile": {"id": 1, "filename": "fid", "filesize": 4,
+                                                 "md5": "0"}},
+        {"dataFile": {"id": 2, "filename": "Chip.zip", "filesize": 4, "md5": "0"}},
+    ]
+    urlopen = fetch_test_data.urllib.request.urlopen
+
+    def listing(url, *args, **kwargs):
+        if str(url).startswith(server.as_uri() + "/api/datasets/"):
+            return io.BytesIO(json.dumps({"data": {"latestVersion": {"files": entries}}}).encode())
+        return urlopen(url, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_test_data.urllib.request, "urlopen", listing)
+    dest, args = fetcher.dest / "dataverse", (server.as_uri(), "doi:1", ("Egg/",))
+    with pytest.raises(OSError, match="checksum"):
+        fetcher.dataverse(dest, *args)
+    assert not (dest / "Egg/1/fid").exists()
+    entries[0]["dataFile"]["md5"] = "8d777f385d3dfec8815d20f7496026dc"  # md5 of b"data"
+    fetcher.dataverse(dest, *args)
+    assert (dest / "Egg/1/fid").read_bytes() == b"data" and not (dest / "Chip.zip").exists()
+    assert fetcher.dataverse_status(dest, *args) == (False, fetcher.COMPLETE)
+
+
 def test_folders_from_before_markers_are_marked_without_a_download(fetcher, tmp_path):
     files = fetcher.dest / "files"
     files.mkdir(parents=True)
