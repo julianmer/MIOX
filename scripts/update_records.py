@@ -63,7 +63,7 @@ class RecordUpdater:
         ".zip",
         ".part",  # a download in progress
     }
-    IGNORE_NAMES = {".DS_Store"}
+    IGNORE_NAMES = {".DS_Store", ".fetched", ".fetching"}  # the last two: fetch markers
     INDEX = re.compile(r"\[\d+\]")  # the index of a dataset or value in a record's path
     IGNORE_FOLDERS = {"augmentrum_reference"}  # arrays derived by scripts, not files of a format
 

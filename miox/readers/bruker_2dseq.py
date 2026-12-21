@@ -32,7 +32,8 @@ import numpy as np
 # parts, ...). Each frame's orientation (direction cosines of the read, phase and slice axes) and  #
 # position (centre of the first voxel) are in patient coordinates, the same values the vendor      #
 # writes into ImageOrientationPatient and ImagePositionPatient of its DICOM export; the extent     #
-# over the matrix size is the voxel spacing. Spectroscopic dimensions carry their width in ppm.    #
+# over the matrix size is the voxel spacing. Spectroscopic dimensions carry their width in ppm,    #
+# wherever they are stored (CSI: first; EPSI: between the spatial ones).                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class Bruker2dseq:
@@ -73,6 +74,12 @@ class Bruker2dseq:
         offset = self._per_frame("VisuCoreDataOffs", 0.0)
         shape = (self.frame_count,) + (1,) * len(self.size)
         return raw * slope.reshape(shape) + offset.reshape(shape)
+
+    def spectral_frames(self) -> np.ndarray:
+        """The frames with the spectroscopic dimension last, wherever it is stored (CSI: first,
+        EPSI: between the spatial ones): (frame, spatial size[-1], ..., spatial size[0], points)."""
+        frames = self.frames()
+        return np.moveaxis(frames, frames.ndim - 1 - self.spectral_axis(), -1)
 
     def _per_frame(self, name: str, default: float) -> np.ndarray:
         values = np.atleast_1d(np.asarray(self.visu.get(name, default), dtype=float)).ravel()

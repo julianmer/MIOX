@@ -54,7 +54,11 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # time from SW_h (else, and for a further job, the job's sample rate) or, for a 2dseq,             #
 # VisuAcqPixelBandwidth. Where the working offset is turned back, ReferencePPM is PVM_FrqWorkPpm   #
 # less that offset. CSI reconstructions of two or three spatial dimensions are laid out (x, y, z,  #
-# points); others are refused.                                                                     #
+# points); others are refused. An EPSI scan (ACQ_dim_desc spatial, spectroscopic, spatial) is read #
+# from ParaVision's fid_proc.64, a FID per voxel stored (read, echo, phase, repetition), laid out  #
+# on the grid of visu_pars (its spatial dimensions in their order), the echo spacing               #
+# (PVM_EpiEchoSpacing) as dwell time and visu_pars' echo time (PVM_EchoTime states the echo        #
+# spacing); the working offset stays, as for CSI.                                                  #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -64,6 +68,7 @@ class BrukerMrs:
     TAGS = {"repetition": "DIM_DYN", "channel": "DIM_COIL"}
     COMPLEX = "FG_COMPLEX"  # the frame group of the real and the imaginary part
     GROUP_TAGS = {"FG_CYCLE": "DIM_DYN"}  # frame groups with a NIfTI-MRS tag
+    EPSI = ["Spatial", "Spectroscopic", "Spatial"]  # ACQ_dim_desc of echo-planar spectroscopy
 
     def __init__(self, path: Path, header: dict):
         self.path = path
@@ -86,6 +91,8 @@ class BrukerMrs:
         if self.kind == "2dseq":
             return self._reconstruction()
         description = self.acqp.get("ACQ_dim_desc")
+        if description == self.EPSI:
+            return self._epsi()
         svs = description == "Spectroscopic" or description == ["Spectroscopic"]
         csi = description == ["Spectroscopic", "Spatial", "Spatial"]
         if not (svs or csi):
@@ -183,6 +190,43 @@ class BrukerMrs:
             where = (slice(None), slice(None)) + index
             data[where] = data[where][:, order]
         return data
+
+    # --- EPSI ------------------------------------------------------------------------------------
+
+    def _epsi(self) -> Spectrum:
+        """The voxel FIDs of an EPSI scan: ParaVision's fid_proc.64, stored (read, echo, phase,
+        repetition), laid out on the grid of visu_pars (phase, read, 1, echo, repetition)."""
+        read, echoes, phase = (int(n) for n in self.method["PVM_EpiMatrix"][:3])
+        repetitions = int(self.acqp.get("NR", 1))
+        stored = self._stored(self._dtype(), (2 * read, echoes, phase, repetitions))
+        data = (stored[0::2] + 1j * stored[1::2]).conj().transpose(2, 0, 1, 3)
+        data = data[:, :, np.newaxis]
+        affine = None
+        if self.visu.get("VisuCoreSize") is not None:
+            grid = Bruker2dseq(self.path, self.visu)
+            if grid.size != [phase, echoes, read]:
+                raise ReaderError(f"{self.path}: visu_pars states a {grid.size} grid, the method "
+                                  f"{[phase, echoes, read]}")
+            affine = grid.affine(0)
+        else:
+            self.notes.append("no visu_pars: no geometry")
+        values = self._values(self.acqp.get("BF1"), self.acqp.get("NUCLEUS"),
+                              self.acqp.get("ACQ_sw_version"), self.method.get("Method"),
+                              ("acqp/BF1", "acqp/NUCLEUS", "acqp/ACQ_sw_version", "method/Method"))
+        if self.visu.get("VisuAcqEchoTime") is not None:  # PVM_EchoTime: the echo spacing
+            values["EchoTime"] = (float(self.visu["VisuAcqEchoTime"] * 1e-3),
+                                  "visu_pars/VisuAcqEchoTime")
+        if self.method.get("PVM_RepetitionTime") is not None:
+            values["RepetitionTime"] = (float(self.method["PVM_RepetitionTime"] / 1e3),
+                                        "method/PVM_RepetitionTime")
+        dwelltime = float(self.method["PVM_EpiEchoSpacing"]) * 1e-3
+        values["DwellTime"] = (dwelltime, "method/PVM_EpiEchoSpacing")
+        self.notes.append("voxel FIDs of echo-planar spectroscopy as ParaVision reconstructs them "
+                          "(fid_proc.64); one point per echo")
+        tags = self._tags(data, ["repetition"])
+        if data.shape[-1] == 1:
+            data, tags = data[..., 0], ()
+        return Spectrum(self.name(), data, dwelltime, affine, values, tags)
 
     def _dtype(self) -> np.dtype:
         order = "<" if str(self.acqp.get("BYTORDA")) == "little" else ">"
@@ -327,7 +371,7 @@ class BrukerMrs:
             raise ReaderError(f"{self.path}: frame groups of {counts} frames, "
                               f"{dataset.frame_count} frames stored")
         axis = len(groups) - 1 - names.index(self.COMPLEX)  # the first group is the last axis
-        frames = dataset.frames()
+        frames = dataset.spectral_frames()
         frames = frames.reshape(tuple(counts[::-1]) + frames.shape[1:])
         if len(types) == dataset.frame_count:  # a type per frame: those of the first pair
             numbers = np.moveaxis(np.arange(dataset.frame_count).reshape(counts[::-1]), axis, 0)
@@ -459,7 +503,7 @@ class BrukerMrs:
 
     def original_file(self) -> str:
         """The data file from its scan folder on, e.g. 10/pdata/2/2dseq."""
-        scan = self.path.parents[2] if self.kind in ("2dseq", "fid_proc") else self.path.parent
+        scan = self.scan_folder(self.path)
         return str(self.path.relative_to(scan.parent))
 
     def name(self) -> str:
@@ -468,7 +512,9 @@ class BrukerMrs:
         if self.kind == "fid":
             return f"FID_{self.path.parent.name}"
         if self.kind == "fid_proc":
-            return f"FID_{self.path.parents[2].name}_{self.path.parent.name}"
+            scan = self.scan_folder(self.path)
+            return f"FID_{scan.name}" if scan == self.path.parent else \
+                f"FID_{scan.name}_{self.path.parent.name}"
         if self.kind == "rawdata":
             job = self.path.name.removeprefix("rawdata.")
             prefix = "Rawdata" if job == "job0" else f"Rawdata_{job}"
@@ -477,6 +523,11 @@ class BrukerMrs:
         study = self.visu.get("VisuStudyNumber", "")
         return f"2DSEQ_{self.path.parents[2].name}_{self.path.parent.name}_{subject}_{study}" \
             .rstrip("_")
+
+    @staticmethod
+    def scan_folder(path: Path) -> Path:
+        """The scan folder of a data file: <scan>/pdata/<n>/<file> or <scan>/<file>."""
+        return path.parents[2] if path.parent.parent.name == "pdata" else path.parent
 
     def _dim_desc_first(self) -> Any:
         description = self.acqp.get("ACQ_dim_desc")

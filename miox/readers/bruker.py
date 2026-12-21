@@ -146,7 +146,7 @@ class BrukerReader(Reader):
         if "method" not in header:
             raise ReaderError(f"{path}: the scan folder has no method file")
         notes: list[str] = []
-        scan = path.parents[2] if path.name in self.PROCESSED else path.parent
+        scan = BrukerMrs.scan_folder(path)
         method = self.method_file(scan)
         if method is not None and method.name != "method":
             notes.append(f"method file read from {method.name}")
@@ -362,7 +362,7 @@ class BrukerReader(Reader):
     # --- magnitude spectra -----------------------------------------------------------------------
 
     def _spectra(self, sniff: Sniff, dataset: Bruker2dseq, header: dict) -> list[MRImage]:
-        frames = dataset.frames()  # (frame, [y, x,] points)
+        frames = dataset.spectral_frames()  # (frame, [y, x,] points)
         groups = dataset.groups()
         counts = [c for _, c in groups]
         names = [self.GROUP_DIMS.get(name, name.lower().removeprefix("fg_")) for name, _ in groups]
@@ -477,7 +477,7 @@ class BrukerReader(Reader):
 
     def _header(self, data_file: Path) -> dict:
         """All parameters of the files that describe ``data_file``, by file name."""
-        if data_file.name in self.PROCESSED:
+        if data_file.parent.parent.name == "pdata":  # <study>/<scan>/pdata/<n>/2dseq
             folders = (data_file.parent, data_file.parents[2], data_file.parents[3])
         else:  # <study>/<scan>/fid
             folders = (data_file.parent, data_file.parents[1])

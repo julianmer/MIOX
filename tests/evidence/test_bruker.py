@@ -8,13 +8,14 @@
 #                                                                                                  #
 # Purpose: Bruker 2dseq images against the vendor's own DICOM exports, complex 2dseq spectra       #
 #          against the magnitude spectra and single-voxel ones against the scan's fid, rawdata     #
-#          transients as dynamics, and imaging k-space (fid, rawdata.job0) against the             #
-#          2dseq images of the same scans: the lines placed by the encoding steps and objects      #
+#          transients as dynamics, and imaging k-space (fid, rawdata.job0) against the 2dseq       #
+#          images of the same scans: the lines placed by the encoding steps and objects            #
 #          reconstruct, with zero-filling to the recon matrix, to the vendor's image of every      #
 #          slice up to the in-plane orientation. The fid and rawdata of CSI scans say they are     #
 #          k-space and point to the scanner's reconstruction, which their folder and Quick Look    #
-#          show. The method file's axes against the images' (slice pack offsets), and the CSI      #
-#          grid and the voxel centre against where the excited box lies in the data.               #
+#          show. The method file's axes against the images' (slice pack offsets), and the CSI grid #
+#          and the voxel centre against where the excited box lies in the data. EPSI voxel FIDs    #
+#          (fid_proc.64) against the scanner's magnitude spectra of the same scans.                #
 #                                                                                                  #
 ####################################################################################################
 
@@ -305,3 +306,40 @@ def test_csi_signal_lies_in_the_box_the_method_states(scan):
     [fid] = load(BRUKER / scan / "fid")
     np.testing.assert_allclose(fid.affine[:3, 3], box, atol=1e-9)  # the box centre, as stated
 
+
+
+# --- EPSI ---------------------------------------------------------------------------------------
+
+EPSI = PUBLIC_DATA / "cheshimp/EPSI"
+EPSI_SCANS = [  # scan, (voxels along the phase and read directions, echoes, repetitions)
+    ("20240514_201021_DGC_EPSIProcessingTests_HCoil_Chip8Try2_1_3/5_EPSI", (16, 16, 256, 1)),
+    ("20250718_190035_DGC_MultiWell4WellChips_EPSI_HepG2_HepG2_Normal_Triplicate_Pippete_Rep1_1_1/"
+     "5_EPSI", (32, 32, 248, 30)),
+]
+
+
+@pytest.mark.parametrize("scan, shape", EPSI_SCANS)
+def test_epsi_voxel_fids_give_paravisions_magnitude_spectra(scan, shape):
+    """ParaVision's fid_proc.64 of an EPSI scan holds a FID per voxel: their spectra are the
+    scanner's magnitude reconstruction (2dseq, spatial x spectroscopic x spatial) on the same
+    grid, with the echo spacing as dwell time (the 2dseq's bandwidth). They differ by at most
+    0.4 % of full scale, at the zero-frequency points and the last one, where the scanner treats
+    the spectra in a way not reproduced here. The copy in the scan folder and the folder itself
+    read the same."""
+    path = EPSI / scan
+    if not path.is_dir():
+        pytest.skip("CheShImP not fetched (--all)")
+    [fids] = load(path / "pdata/1/fid_proc.64")
+    [magnitude] = load(path / "pdata/1/2dseq")
+    assert isinstance(fids, MRSData) and isinstance(magnitude, MRImage)
+    phase, read, echoes, repetitions = shape
+    expected = (phase, read, 1, echoes) + ((repetitions,) if repetitions > 1 else ())
+    assert fids.shape == magnitude.shape == expected
+    spectra = np.abs(np.fft.fftshift(np.fft.fft(fids.data, axis=3), axes=3)).ravel()
+    stored = magnitude.data.ravel().astype(float)
+    assert np.dot(spectra, stored) / np.linalg.norm(spectra) / np.linalg.norm(stored) > 0.99998
+    np.testing.assert_allclose(fids.affine, magnitude.affine, atol=1e-12)
+    assert fids.dwelltime == pytest.approx(1 / magnitude.meta["SpectralWidth"])
+    for other in (path / "fid_proc.64", path):
+        [same] = load(other)
+        assert np.array_equal(same.data, fids.data)
