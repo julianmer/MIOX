@@ -58,7 +58,9 @@ from miox.readers.philips_dicom_mrs import Spectrum
 # from ParaVision's fid_proc.64, a FID per voxel stored (read, echo, phase, repetition), laid out  #
 # on the grid of visu_pars (its spatial dimensions in their order), the echo spacing               #
 # (PVM_EpiEchoSpacing) as dwell time and visu_pars' echo time (PVM_EchoTime states the echo        #
-# spacing); the working offset stays, as for CSI.                                                  #
+# spacing); the working offset stays, as for CSI. ParaVision 360's fid_proc.64 of a CSI scan holds #
+# a FID per voxel too, stored (point, first matrix dimension, second, repetition): laid out the    #
+# same way, without the digital filter's points.                                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerMrs:
@@ -92,9 +94,11 @@ class BrukerMrs:
             return self._reconstruction()
         description = self.acqp.get("ACQ_dim_desc")
         if description == self.EPSI:
-            return self._epsi()
+            return self._voxel_fids(epsi=True)
         svs = description == "Spectroscopic" or description == ["Spectroscopic"]
         csi = description == ["Spectroscopic", "Spatial", "Spatial"]
+        if csi and self.kind == "fid_proc" and self.pv360:
+            return self._voxel_fids(epsi=False)
         if not (svs or csi):
             raise ReaderError(f"{self.path}: acquisition dimensions {description} (acqp "
                               "ACQ_dim_desc) have no known layout")
@@ -191,38 +195,58 @@ class BrukerMrs:
             data[where] = data[where][:, order]
         return data
 
-    # --- EPSI ------------------------------------------------------------------------------------
+    # --- voxel FIDs ------------------------------------------------------------------------------
 
-    def _epsi(self) -> Spectrum:
-        """The voxel FIDs of an EPSI scan: ParaVision's fid_proc.64, stored (read, echo, phase,
-        repetition), laid out on the grid of visu_pars (phase, read, 1, echo, repetition)."""
-        read, echoes, phase = (int(n) for n in self.method["PVM_EpiMatrix"][:3])
+    def _voxel_fids(self, epsi: bool) -> Spectrum:
+        """ParaVision's voxel FIDs (fid_proc.64 of an EPSI scan or a PV-360 CSI scan) laid out on
+        the grid of visu_pars: (its spatial dimensions in their order, 1, points, repetition).
+        EPSI stores (read, echo, phase, repetition), a point per echo; CSI (point, first matrix
+        dimension, second, repetition), the digital filter's points first."""
         repetitions = int(self.acqp.get("NR", 1))
-        stored = self._stored(self._dtype(), (2 * read, echoes, phase, repetitions))
-        data = (stored[0::2] + 1j * stored[1::2]).conj().transpose(2, 0, 1, 3)
-        data = data[:, :, np.newaxis]
+        if epsi:
+            read, points, phase = (int(n) for n in self.method["PVM_EpiMatrix"][:3])
+            stored = self._stored(self._dtype(), (2 * read, points, phase, repetitions))
+            data = (stored[0::2] + 1j * stored[1::2]).transpose(2, 0, 1, 3)
+            grid_size = [phase, points, read]
+        else:
+            points = int(self._first(self.method["PVM_SpecMatrix"]))
+            first, second = (int(n) for n in self.method["PVM_Matrix"][:2])
+            stored = self._stored(self._dtype(), (2 * points, first, second, repetitions))
+            data = (stored[0::2] + 1j * stored[1::2]).transpose(2, 1, 0, 3)
+            grid_size = [points, second, first]
+        data = data.conj()[:, :, np.newaxis]
         affine = None
         if self.visu.get("VisuCoreSize") is not None:
             grid = Bruker2dseq(self.path, self.visu)
-            if grid.size != [phase, echoes, read]:
+            if grid.size != grid_size:
                 raise ReaderError(f"{self.path}: visu_pars states a {grid.size} grid, the method "
-                                  f"{[phase, echoes, read]}")
+                                  f"{grid_size}")
             affine = grid.affine(0)
         else:
             self.notes.append("no visu_pars: no geometry")
         values = self._values(self.acqp.get("BF1"), self.acqp.get("NUCLEUS"),
                               self.acqp.get("ACQ_sw_version"), self.method.get("Method"),
                               ("acqp/BF1", "acqp/NUCLEUS", "acqp/ACQ_sw_version", "method/Method"))
-        if self.visu.get("VisuAcqEchoTime") is not None:  # PVM_EchoTime: the echo spacing
-            values["EchoTime"] = (float(self.visu["VisuAcqEchoTime"] * 1e-3),
-                                  "visu_pars/VisuAcqEchoTime")
         if self.method.get("PVM_RepetitionTime") is not None:
             values["RepetitionTime"] = (float(self.method["PVM_RepetitionTime"] / 1e3),
                                         "method/PVM_RepetitionTime")
-        dwelltime = float(self.method["PVM_EpiEchoSpacing"]) * 1e-3
-        values["DwellTime"] = (dwelltime, "method/PVM_EpiEchoSpacing")
-        self.notes.append("voxel FIDs of echo-planar spectroscopy as ParaVision reconstructs them "
-                          "(fid_proc.64); one point per echo")
+        if epsi:
+            if self.visu.get("VisuAcqEchoTime") is not None:  # PVM_EchoTime: the echo spacing
+                values["EchoTime"] = (float(self.visu["VisuAcqEchoTime"] * 1e-3),
+                                      "visu_pars/VisuAcqEchoTime")
+            dwelltime, field = float(self.method["PVM_EpiEchoSpacing"]) * 1e-3, \
+                "method/PVM_EpiEchoSpacing"
+            self.notes.append("voxel FIDs of echo-planar spectroscopy as ParaVision reconstructs "
+                              "them (fid_proc.64); one point per echo")
+        else:
+            data = data[:, :, :, self.points_before_echo():]
+            if self.method.get("PVM_EchoTime") is not None:
+                values["EchoTime"] = (float(self.method["PVM_EchoTime"] * 1e-3),
+                                      "method/PVM_EchoTime")
+            dwelltime, field = self._dwelltime()
+            self.notes.append("voxel FIDs of a CSI grid as ParaVision reconstructs them "
+                              "(fid_proc.64)")
+        values["DwellTime"] = (dwelltime, field)
         tags = self._tags(data, ["repetition"])
         if data.shape[-1] == 1:
             data, tags = data[..., 0], ()

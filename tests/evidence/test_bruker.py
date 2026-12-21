@@ -14,8 +14,9 @@
 #          slice up to the in-plane orientation. The fid and rawdata of CSI scans say they are     #
 #          k-space and point to the scanner's reconstruction, which their folder and Quick Look    #
 #          show. The method file's axes against the images' (slice pack offsets), and the CSI grid #
-#          and the voxel centre against where the excited box lies in the data. EPSI voxel FIDs    #
-#          (fid_proc.64) against the scanner's magnitude spectra of the same scans.                #
+#          and the voxel centre against where the excited box lies in the data. EPSI and           #
+#          ParaVision 360 CSI voxel FIDs (fid_proc.64) against the scanner's magnitude spectra of  #
+#          the same scans.                                                                         #
 #                                                                                                  #
 ####################################################################################################
 
@@ -343,3 +344,21 @@ def test_epsi_voxel_fids_give_paravisions_magnitude_spectra(scan, shape):
     for other in (path / "fid_proc.64", path):
         [same] = load(other)
         assert np.array_equal(same.data, fids.data)
+
+
+def test_pv360_csi_voxel_fids_give_paravisions_magnitude_spectra():
+    """ParaVision 360's fid_proc.64 of a CSI scan holds a FID per voxel (here 32 x 32 of 1024
+    points, from 614 phase-encoding steps): without the digital filter's 76 points, put back as
+    zeros, their spectra are the scanner's magnitude reconstruction on the same grid."""
+    path = PUBLIC_DATA / "cheshimp/Egg/20240502_151231_ESL_EggsImages_ESL_EggsImages_1_1/17_CSI"
+    if not path.is_dir():
+        pytest.skip("CheShImP not fetched (--all)")
+    [fids] = load(path / "pdata/1/fid_proc.64")
+    [magnitude] = load(path / "pdata/1/2dseq")
+    assert fids.shape == (32, 32, 1, 948) and magnitude.shape == (32, 32, 1, 1024)
+    full = np.concatenate([np.zeros((32, 32, 1, 76)), fids.data], axis=3)
+    spectra = np.abs(np.fft.fftshift(np.fft.fft(full, axis=3), axes=3)).ravel()
+    stored = magnitude.data.ravel().astype(float)
+    assert np.dot(spectra, stored) / np.linalg.norm(spectra) / np.linalg.norm(stored) > 0.9999
+    np.testing.assert_allclose(fids.affine, magnitude.affine, atol=1e-12)
+    assert fids.dwelltime == pytest.approx(1 / 1515.15151515152)  # method PVM_SpecSWH
