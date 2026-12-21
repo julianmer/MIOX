@@ -43,16 +43,16 @@ from miox.meta import Meta
 # y, z) to the read, phase and slice directions; sLC counters to idx; VB: the table position along #
 # z), so the flags keep the Siemens evaluation-mask names; the fields the layout does not hold     #
 # (KEPT) are arrays of one row per readout in the vendor header's ``acquisitions``. Readouts are   #
-# as acquired (REFLECT ones not reversed). Protocol times are in µs, the dwell in ns; the keys     #
-# come from the Phoenix protocol, or from the measurement's own (MeasYaps) where Phoenix is        #
-# another sequence's (an adjustment measurement before the scan). A noise stream's dwell time is   #
-# not stated: left unset, with a note. PMU packets (VD and later: SYNCDATA scans whose packet id   #
-# starts with PMU) hold, per signal (ECG leads 1-4, PULS, RESP, EXT1, EXT2), a sampling period and #
-# samples of value and trigger flags; they become ISMRMRD-style waveforms as siemens_to_ismrmrd    #
-# makes them: the ECG leads as one waveform (the leads, then the OR of their triggers), the others #
-# as (value, trigger); ids 0-4 (ECG, PULS, RESP, EXT1, EXT2), +5 for the learning phase; the       #
-# sample time in µs from the packet duration (0.1 ms units); the time stamp in 2.5 ms ticks on the #
-# MDH clock. VB files carry none in this layout.                                                   #
+# as acquired (REFLECT ones not reversed, ramp-sampled ones not regridded). Protocol times are in  #
+# µs, the dwell in ns; the keys come from the Phoenix protocol, or from the measurement's own      #
+# (MeasYaps) where Phoenix is another sequence's (an adjustment measurement before the scan). A    #
+# noise stream's dwell time is not stated: left unset, with a note. PMU packets (VD and later:     #
+# SYNCDATA scans whose packet id starts with PMU) hold, per signal (ECG leads 1-4, PULS, RESP,     #
+# EXT1, EXT2), a sampling period and samples of value and trigger flags; they become ISMRMRD-style #
+# waveforms as siemens_to_ismrmrd makes them: the ECG leads as one waveform (the leads, then the   #
+# OR of their triggers), the others as (value, trigger); ids 0-4 (ECG, PULS, RESP, EXT1, EXT2), +5 #
+# for the learning phase; the sample time in µs from the packet duration (0.1 ms units); the time  #
+# stamp in 2.5 ms ticks on the MDH clock. VB files carry none in this layout.                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensTwixRaw:
@@ -178,6 +178,7 @@ class SiemensTwixRaw:
         obj.flagRemoveOS = False
         obj.flagDisableReflect = True  # readouts as acquired, the REFLECT flag kept
         obj.flagDoRawDataCorrect = False
+        obj.flagRampSampRegrid = False  # ramp-sampled readouts as acquired, not regridded
         data = np.ascontiguousarray(np.transpose(obj.unsorted(), (2, 1, 0)))  # (N, Cha, Col)
         headers, kept = self._headers(fh, np.asarray(obj.memPos).astype(np.int64), data.shape)
         meta = self._meta(headers, data.shape, stream == "noise")

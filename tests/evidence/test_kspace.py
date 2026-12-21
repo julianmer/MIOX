@@ -7,17 +7,18 @@
 # Created: 05/10/26                                                                                #
 #                                                                                                  #
 # Purpose: Raw k-space against independent evidence: a twix imaging scan against its ISMRMRD       #
-#          conversion by siemens_to_ismrmrd (readouts and every header field), the ISMRMRD         #
-#          project's 2013 sample against the Gadgetron store's 2022 conversion of the same scan,   #
-#          the public ISMRMRD files of OSI2ONE and Gadgetron reconstructions, and GE: the          #
-#          P-files of ge_to_ismrmrd against the ScanArchives of the same scans frame for frame,    #
-#          their slice geometry against the image header, and a spectroscopy P-file read through   #
-#          the imaging frame layout against spec2nii, and the Philips raw export against the       #
-#          published reading of Philips' reader and its random phase as a ramp along the readout;  #
-#          a Philips Dixon scan exported as .data/.list against the scanner's DICOM of it; the     #
-#          PMU waveforms of two twix scans against the waveform counts siemens_to_ismrmrd's test   #
-#          cases state for their conversions; Quick Look's plain reconstruction against            #
-#          Gadgetron's images and M4Raw's stored rss.                                              #
+#          conversion by siemens_to_ismrmrd (readouts and every header field), a ramp-sampled EPI  #
+#          twix against the samples stored in the file, the ISMRMRD project's 2013 sample against  #
+#          the Gadgetron store's 2022 conversion of the same scan, the public ISMRMRD files of     #
+#          OSI2ONE and Gadgetron reconstructions, and GE: the P-files of ge_to_ismrmrd against the #
+#          ScanArchives of the same scans frame for frame, their slice geometry against the image  #
+#          header, and a spectroscopy P-file read through the imaging frame layout against         #
+#          spec2nii, and the Philips raw export against the published reading of Philips' reader   #
+#          and its random phase as a ramp along the readout; a Philips Dixon scan exported as      #
+#          .data/.list against the scanner's DICOM of it; the PMU waveforms of two twix scans      #
+#          against the waveform counts siemens_to_ismrmrd's test cases state for their             #
+#          conversions; Quick Look's plain reconstruction against Gadgetron's images and M4Raw's   #
+#          stored rss.                                                                             #
 #                                                                                                  #
 ####################################################################################################
 
@@ -27,9 +28,12 @@
 #*************#
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pydicom
 import pytest
+from mapvbvd import mapVBVD
 from spec2nii.GE.ge_read_pfile import Pfile
 
 # own
@@ -97,6 +101,28 @@ def test_twix_readouts_equal_the_ismrmrd_conversion():
     frequency = converted.meta["H1ResonanceFrequency"]
     assert image.meta["SpectrometerFrequency"] == pytest.approx(frequency)
     assert image.meta["DwellTime"] == pytest.approx(converted.meta["DwellTime"], rel=1e-2)
+
+
+def test_ramp_sampled_epi_readouts_equal_the_files_samples():
+    """A ramp-sampled EPI: every 499th readout (REFLECT ones among them) equals the samples
+    stored after its scan and channel headers, not regridded and not reversed."""
+    path = GADGETRON / "epi/meas_MID517_nih_ep2d_bold_fa60_FID82077.dat"
+    if not path.is_file():
+        pytest.skip(f"{path.name} not fetched")
+    raw = load(path)[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        positions = mapVBVD(str(path), quiet=True)[-1]["image"].memPos
+    samples, channel = raw.data.shape[-1], 32 + 8 * raw.data.shape[-1]  # VD layout
+    picks = range(0, raw.n_readouts, 499)
+    assert raw.flagged("REFLECT")[list(picks)].any()
+    with open(path, "rb") as fh:
+        for i in picks:
+            fh.seek(int(positions[i]) + 192)
+            block = fh.read(raw.n_coils * channel)
+            stored = np.stack([np.frombuffer(block[c * channel + 32:(c + 1) * channel], "<c8")
+                               for c in range(raw.n_coils)])
+            assert stored.shape[-1] == samples and np.array_equal(raw.data[i], stored), i
 
 
 @pytest.mark.parametrize("relpath, waveforms, acquisitions, channels", [

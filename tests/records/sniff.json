@@ -15849,6 +15849,11 @@
   "vendor": null,
   "kind": "imaging"
  },
+ "gadgetron/epi/meas_MID517_nih_ep2d_bold_fa60_FID82077.dat": {
+  "format": "siemens_twix",
+  "vendor": "siemens",
+  "kind": "raw"
+ },
  "gadgetron/generic/meas_MID01095_FID40115/meas_MID01095_FID40115.mrd": {
   "format": "ismrmrd",
   "vendor": null,
