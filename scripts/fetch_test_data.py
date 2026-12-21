@@ -17,9 +17,10 @@
 #          imaging scans) read through HTTP range requests, and zip archives (nmrglue's NMR test   #
 #          data, Spinsolve sets); NMR samples of BMRB entries, NMRPipe, SIMPSON and RS2D files;    #
 #          RNMRTK files written by nmrglue's converter from its Bruker samples; MaRGE files,       #
-#          member by member, from the zip of a TU Graz repository record; with --all, CheShImP's   #
-#          ParaVision folders from its Dataverse dataset. Repositories, files, archives, Zenodo    #
-#          records and Dataverse datasets write a marker (.fetched in their folder) as their last  #
+#          member by member, from the zip of a TU Graz repository record, each checked against the #
+#          record's listing of sizes and CRC-32s; with --all, CheShImP's ParaVision folders from   #
+#          its Dataverse dataset. Repositories, files, archives, Zenodo records, Dataverse         #
+#          datasets and zip containers write a marker (.fetched in their folder) as their last     #
 #          step; --check reports what each source holds without fetching anything.                 #
 #                                                                                                  #
 ####################################################################################################
@@ -43,6 +44,7 @@ import time
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -636,10 +638,10 @@ class DataFetcher:
         )
     }
     MARGE = (  # MaRGE FENCE data (TU Graz, CC BY 4.0): members of the record's 2.2 GB zip
-        "https://repository.tugraz.at/api/records/j111b-6q129/files/data.zip/container/data"
+        "https://repository.tugraz.at/api/records/j111b-6q129/files/data.zip/container"
     )
     MARGE_FILES = {  # a Localizer, a noise scan and a RARE with their .csv, one setup note
-        name: name for name in (
+        name: f"data/{name}" for name in (
             "FENCE_InVivoSNR/FENCE/FENCE_Setup.txt",
             "FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.csv",
             "FENCE_InVivoSNR/FENCE/NoiseFactor/Noise.673.mat",
@@ -669,6 +671,8 @@ class DataFetcher:
         "gdcmdata": (MALATERRE, GDCMDATA_FILES),
         "philips_dixon": (CORONADO, CORONADO_FILES),
         "nidmresults": (NIDMRESULTS, NIDMRESULTS_FILES),
+    }
+    CONTAINERS = {  # folder: (an InvenioRDM zip's container URL, {target: member})
         "marge": (MARGE, MARGE_FILES),
     }
     COWS = "https://s3.amazonaws.com/openneuro.org/ds006812/sub-01/mrs/sourcedata"  # OpenNeuro
@@ -823,6 +827,8 @@ class DataFetcher:
                 files[name] = files.get(name, {}) | {p: f"{base}/{n}" for p, n in names.items()}
         for name, urls in files.items():
             yield name, self.files, self.files_status, (self.dest / name, urls)
+        for name, (url, members) in self.CONTAINERS.items():
+            yield name, self.container, self.container_status, (self.dest / name, url, members)
         for name, url in self.ARCHIVES.items():
             yield name, self.archive, self.archive_status, (self.dest / name, url)
         yield "nema_wg16", self.nema, self.nema_status, (self.dest / "nema_wg16",)
@@ -1185,6 +1191,64 @@ class DataFetcher:
                     shutil.copyfileobj(source, out, 1 << 20)
                 partial.replace(path)
         print(f"{dest.name}: {len(members)} files")
+
+    def container_status(self, dest: Path, url: str, members: dict[str, str]
+                         ) -> tuple[bool, str]:
+        """Whether ``container`` would fetch, and why."""
+        marker = self.marker(dest) or {}
+        files = marker.get("files", {})
+        present = all((dest / t).is_file() and (dest / t).stat().st_size == files[t]["size"]
+                      for t in members if t in files)
+        if marker.get("container") == url and set(files) == set(members) and present:
+            return False, self.COMPLETE
+        return True, ("incomplete or not marked (the next run compares the files with the "
+                      "listing's sizes and CRC-32s)")
+
+    def container(self, dest: Path, url: str, members: dict[str, str]) -> None:
+        """Download members of a zip in an InvenioRDM record one by one, as the record's container
+        serves them (no Content-Length: a cut transfer ends without an error), each kept only once
+        its size and CRC-32 equal the container listing's, else fetched again; a file present but
+        not marked is checked the same way."""
+        if self.container_status(dest, url, members)[1] == self.COMPLETE:
+            print(f"{dest.name}: {len(members)} files")
+            return
+        with urllib.request.urlopen(url) as resp:
+            listing = {e["key"]: e for e in json.load(resp)["entries"]}
+        marked = {"container": url, "files": {}}
+        self.mark(dest, marked)
+        for target, member in members.items():
+            entry, path = listing[member], dest / target
+            stated = {"size": entry["size"], "crc": entry["crc"]}
+            if not (path.is_file() and self.crc_matches(path, stated)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                partial = path.with_name(path.name + ".part")
+                for attempt in range(1, self.retries + 1):
+                    print(f"downloading {dest.name}/{target}")
+                    urllib.request.urlretrieve(entry["links"]["content"], partial)
+                    if self.crc_matches(partial, stated):
+                        break
+                    print(f"  size or CRC-32 differs from the listing's, attempt {attempt}/"
+                          f"{self.retries}")
+                    time.sleep(min(10 * attempt, 60))
+                else:
+                    partial.unlink()
+                    raise OSError(f"{target}: size or CRC-32 differs from the listing's")
+                partial.replace(path)
+            marked["files"][target] = stated
+            self.mark(dest, marked)
+        self.mark(dest, marked, complete=True)
+        print(f"{dest.name}: {len(members)} files")
+
+    @staticmethod
+    def crc_matches(path: Path, stated: dict) -> bool:
+        """``path`` has the ``stated`` size and CRC-32."""
+        if path.stat().st_size != stated["size"]:
+            return False
+        crc = 0
+        with open(path, "rb") as f:
+            while chunk := f.read(1 << 20):
+                crc = zlib.crc32(chunk, crc)
+        return crc == stated["crc"]
 
     def nema_local(self, dest: Path) -> dict[str, str]:
         """The selected NEMA files present in ``dest`` and not empty, by their URLs."""

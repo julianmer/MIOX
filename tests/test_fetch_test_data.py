@@ -203,6 +203,30 @@ def test_dataverse_takes_the_wanted_folders_and_checks_their_checksums(fetcher, 
     assert fetcher.dataverse_status(dest, *args) == (False, fetcher.COMPLETE)
 
 
+def test_container_member_of_another_crc_is_not_kept(fetcher, tmp_path, monkeypatch):
+    member = tmp_path / "member"
+    member.write_bytes(b"data")
+    entry = {"key": "data/scan.mat", "size": 4, "crc": 0, "links": {"content": member.as_uri()}}
+    url = "https://repository.example/api/records/1/files/data.zip/container"
+    urlopen = fetch_test_data.urllib.request.urlopen
+
+    def listing(address, *args, **kwargs):
+        if address == url:
+            return io.BytesIO(json.dumps({"entries": [entry]}).encode())
+        return urlopen(address, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_test_data.urllib.request, "urlopen", listing)
+    dest, members = fetcher.dest / "container", {"scan.mat": "data/scan.mat"}
+    with pytest.raises(OSError, match="CRC-32"):
+        fetcher.container(dest, url, members)
+    assert not (dest / "scan.mat").exists()
+    entry["crc"] = 0xADF3F363  # CRC-32 of b"data"
+    (dest / "scan.mat").write_bytes(b"dat")  # cut short by an earlier fetch: fetched again
+    fetcher.container(dest, url, members)
+    assert (dest / "scan.mat").read_bytes() == b"data"
+    assert fetcher.container_status(dest, url, members) == (False, fetcher.COMPLETE)
+
+
 def test_folders_from_before_markers_are_marked_without_a_download(fetcher, tmp_path):
     files = fetcher.dest / "files"
     files.mkdir(parents=True)
