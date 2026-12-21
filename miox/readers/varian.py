@@ -39,11 +39,13 @@ from miox.sniffing import Format, Sniff
 # are in s (delays, te, tr) or µs (pulses, alfa). Imaging scans (apptype im2D* or im3D*, or phase  #
 # encoding without an apptype) go to VarianRaw, NMR spectrometer data (an apptype not of an        #
 # imaging console, or none: older VNMR liquids data) to nmrglue, imaging-console spectroscopy      #
-# (im1D...) is laid out here: points x receivers (rcvrs y) x arraydim / receivers, the FIDs as     #
-# nmrglue reads them (equal to the NIfTI-MRS convention), echo time te, else the pulse (p1, else   #
-# pw) plus the acquisition delay alfa, no geometry (a 10 m voxel). On a spectrometer the carrier   #
-# lies at (sw / 2 - rfl + rfp) / sfrq ppm: rfl is the frequency of the reference line from the low #
-# end of the spectrum, rfp the frequency it is assigned.                                           #
+# (im1D...) is laid out here: points x receivers (rcvrs y) x arraydim / receivers, the receivers   #
+# following each other block by block (block = transient x receivers + receiver, as OpenVnmrJ's    #
+# Xrecon reads them), the FIDs as nmrglue reads them (equal to the NIfTI-MRS convention), echo     #
+# time te, else the pulse (p1, else pw) plus the acquisition delay alfa, no geometry (a 10 m       #
+# voxel). On a spectrometer the carrier lies at (sw / 2 - rfl + rfp) / sfrq ppm: rfl is the        #
+# frequency of the reference line from the low end of the spectrum, rfp the frequency it is        #
+# assigned.                                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class VarianReader(Reader):
@@ -164,15 +166,15 @@ class VarianReader(Reader):
             raise ReaderError(f"{folder}: arraydim {procpar['arraydim'][0]} is not a multiple of "
                               f"{receivers} receivers")
         points, transients = file_header["np"] // 2, int(transients)
-        data = blocks.reshape(-1, points)  # one row per block (and trace)
-        if data.shape[0] % receivers:
-            raise ReaderError(f"{folder}: {data.shape[0]} blocks do not hold {receivers} "
+        if blocks.shape[0] % receivers:
+            raise ReaderError(f"{folder}: {blocks.shape[0]} blocks do not hold {receivers} "
                               "receivers each")
-        acquired = data.shape[0] // receivers
+        data = blocks.reshape(-1, receivers, blocks.shape[1], points)  # receiver fastest
+        acquired = data.shape[0] * data.shape[2]
         if acquired != transients:
             notes.append(f"{acquired} transients in the file, arraydim states {transients}")
         data = np.ascontiguousarray(
-            data.transpose().reshape((1, 1, 1, points, receivers, acquired)))
+            data.transpose(3, 1, 0, 2).reshape((1, 1, 1, points, receivers, acquired)))
         sequence = (procpar.get("seqfil") or [""])[0]
         if "press" in sequence or "steam" in sequence:
             notes.append("voxel position (pos1-3, vox1-3, vpsi/vtheta/vphi) not read: no checked "

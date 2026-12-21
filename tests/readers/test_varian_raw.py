@@ -8,7 +8,8 @@
 #                                                                                                  #
 # Purpose: Varian/Agilent imaging k-space on synthetic .fid folders: the fid layout (float and     #
 #          integer samples, block headers, truncation), the seqcon loop nesting for 2D and 3D      #
-#          scans, arrays, receivers, fast spin-echo trains and the keys from the procpar.          #
+#          scans, arrays, receivers (those of imaging-console spectroscopy too), fast spin-echo    #
+#          trains and the keys from the procpar.                                                   #
 #                                                                                                  #
 ####################################################################################################
 
@@ -153,6 +154,17 @@ def test_varian_arrays_receivers_and_fse_trains(tmp_path):
     assert raw.meta["NumberOfReceiveChannels"] == 2
     notes = " ".join(raw.provenance.notes)
     assert "2 array elements (ti) as repetitions" in notes and "2 receivers" in notes
+    # imaging-console spectroscopy: the receivers follow each other block by block as well
+    transients, receivers = 3, 2
+    blocks = np.zeros((transients * receivers, 1, samples), np.complex64)
+    for t in range(transients):
+        for r in range(receivers):
+            blocks[t * receivers + r] = 10 * t + r + 1j * np.arange(samples)
+    params = {**BASE, "apptype": "im1Dglobal", "seqfil": "press", "np": 2 * samples, "nv": 0.0,
+              "arraydim": transients * receivers, "rcvrs": "yy"}
+    [d] = miox.load(_folder(tmp_path, "press", params, blocks))
+    assert d.shape == (1, 1, 1, samples, receivers, transients)
+    assert np.array_equal(d.data[0, 0, 0, 0].real, [[0, 10, 20], [1, 11, 21]])
     # fast spin echo: per block the echoes of a train, then the slices, then the trains
     etl, nv, ns = 2, 4, 2
     blocks = np.arange(etl * ns * (nv // etl) * samples, dtype=np.float32).reshape(1, -1, samples)

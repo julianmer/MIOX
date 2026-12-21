@@ -1098,8 +1098,10 @@ def test_jmrui_equals_spec2nii(public_data):
 #**************************************************************************************************#
 #                                                                                                  #
 # Against spec2nii's read_varian (tag DIM_DYN), imaging-console spectroscopy (im1D...): data,      #
-# geometry, tags, dwell time and keys equal. Difference named: the echo time te in s, else the     #
-# pulse plus alfa from µs in s (spec2nii: the pulse plus alfa, unscaled, over te).                 #
+# geometry, tags, dwell time and keys equal. Differences named: the echo time te in s, else the    #
+# pulse plus alfa from µs in s (spec2nii: the pulse plus alfa, unscaled, over te); several         #
+# receivers follow each other block by block (spec2nii: every transient of the first receiver      #
+# first), so spec2nii's array is put in that order before the comparison.                          #
 #                                                                                                  #
 #**************************************************************************************************#
 VARIAN_KEYS = ("SpectrometerFrequency", "ResonantNucleus", "RepetitionTime", "Manufacturer",
@@ -1121,7 +1123,10 @@ def test_varian_console_equals_spec2nii(public_data):
             got = miox.load(folder)
         assert [d.name for d in got] == list(names)
         for d, image in zip(got, images, strict=True):
-            np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
+            reference = np.asarray(image[:]).conj()  # [:] conjugates
+            *head, receivers, transients = reference.shape  # spec2nii: receiver slowest
+            reference = reference.reshape(*head, transients, receivers).swapaxes(-1, -2)
+            np.testing.assert_array_equal(d.data, reference)
             np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
             assert list(d.dim_tags) == list(image.dim_tags)
             assert d.dwelltime == pytest.approx(image.dwelltime, abs=1e-15)
