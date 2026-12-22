@@ -10,7 +10,7 @@
 #          folder) and .vtk equal the published RAS mm points (the .vtk in LPS), their per-point   #
 #          and per-streamline data equal the published JSON, and the stated reference maps the     #
 #          published voxel coordinates to the RAS points and equals the reference image's affine.  #
-#          A gzipped .trk or .tck reads as the file it holds. NiiVue's demos: a .tsf has its       #
+#          A gzipped .trk, .tck or .tsf reads as the file it holds. NiiVue's demos: a .tsf has its #
 #          .tck's point counts; a DSI Studio .tt tract lies where its name says.                   #
 #                                                                                                  #
 ####################################################################################################
@@ -106,6 +106,20 @@ def test_track_scalars_follow_their_tck():
     assert scalars.points is None
     assert np.array_equal(np.diff(scalars.offsets), np.diff(tracks.offsets))
     assert len(scalars.point_data["values"]) == tracks.n_points
+
+
+def test_gzipped_track_scalars_read_as_the_tsf_they_hold(tmp_path):
+    """A .tsf.gz gives the offsets, values and header of the .tsf it holds, under the same
+    name."""
+    path = NIIVUE / "mni152.SLF1_R.tsf"
+    needed(path)
+    gzipped = tmp_path / f"{path.name}.gz"
+    gzipped.write_bytes(gzip.compress(path.read_bytes()))
+    [plain], [t] = load(path), load(gzipped)
+    assert sniff(gzipped).format == Format.TSF and t.name == plain.name == "mni152.SLF1_R"
+    assert np.array_equal(t.offsets, plain.offsets)
+    assert np.array_equal(t.point_data["values"], plain.point_data["values"])
+    assert t.meta == plain.meta
 
 
 def test_dsi_studio_tract_lies_where_its_name_says():

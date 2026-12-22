@@ -1177,14 +1177,15 @@ class Sniffer:
         return 0 < version < 10
 
     TRX_ARRAY = re.compile(r"^(positions\.3|offsets)\.(u?int|float)\d+$")
+    GZIPPED_TRACKS = (".trk.gz", ".tck.gz", ".tsf.gz")
 
     def tractograms(self, path: Path, head: bytes) -> Sniff | None:
         """Streamlines: TrackVis .trk ("TRACK" magic, header size 1000 at byte 996), MRtrix .tck
-        ("mrtrix tracks" first line; both also gzipped, .trk.gz and .tck.gz) and their scalars
-        .tsf, TRX zip archives (header.json, positions and offsets arrays), DSI Studio .tt
-        (MATLAB v4), VTK legacy POLYDATA (its kind from the cells it holds: LINES or POLYGONS)."""
+        ("mrtrix tracks" first line) and their scalars .tsf (all three also gzipped), TRX zip
+        archives (header.json, positions and offsets arrays), DSI Studio .tt (MATLAB v4), VTK
+        legacy POLYDATA (its kind from the cells it holds: LINES or POLYGONS)."""
         found, tracks = None, head
-        if head[:2] == GZIP_MAGIC and path.name.lower().endswith((".trk.gz", ".tck.gz")):
+        if head[:2] == GZIP_MAGIC and path.name.lower().endswith(self.GZIPPED_TRACKS):
             try:
                 tracks = zlib.decompressobj(31).decompress(head, 1000)
             except zlib.error:
@@ -1194,7 +1195,7 @@ class Sniffer:
             found = Format.TRK, Kind.TRACTOGRAM, "TRACK magic, header size 1000"
         elif tracks.startswith(b"mrtrix tracks"):
             found = Format.TCK, Kind.TRACTOGRAM, "mrtrix tracks first line"
-        elif head.startswith(b"mrtrix track scalars"):
+        elif tracks.startswith(b"mrtrix track scalars"):
             found = Format.TSF, Kind.TRACTOGRAM, "mrtrix track scalars first line"
         elif path.name.lower().endswith((".tt", ".tt.gz")) and self._matlab_v4_track(head):
             found = Format.DSI_STUDIO_TT, Kind.TRACTOGRAM, "MATLAB v4 variables of a .tt file"

@@ -8,7 +8,7 @@
 #                                                                                                  #
 # Purpose: Readers for streamline files: TrackVis .trk and MRtrix .tck, also gzipped (read by      #
 #          nibabel), TRX (.trx zip archives or folders), DSI Studio .tt and MRtrix track scalar    #
-#          files (.tsf).                                                                           #
+#          files (.tsf, also gzipped).                                                             #
 #                                                                                                  #
 ####################################################################################################
 
@@ -243,10 +243,10 @@ class DsiStudioTrackReader(Reader):
 #                                            TsfReader                                             #
 #**************************************************************************************************#
 #                                                                                                  #
-# An MRtrix track scalar file (.tsf) has a header like a .tck ("mrtrix track scalars", key: value  #
-# lines to END, "file: . <offset>") and one value per point of the streamlines of a .tck: NaN      #
-# ends a streamline, Inf the file. The result is a Tractogram without points (they live in the     #
-# .tck the file was sampled on) whose point data holds the values.                                 #
+# An MRtrix track scalar file (.tsf, also gzipped) has a header like a .tck ("mrtrix track         #
+# scalars", key: value lines to END, "file: . <offset>") and one value per point of the            #
+# streamlines of a .tck: NaN ends a streamline, Inf the file. The result is a Tractogram without   #
+# points (they live in the .tck the file was sampled on) whose point data holds the values.        #
 #                                                                                                  #
 #**************************************************************************************************#
 class TsfReader(Reader):
@@ -256,6 +256,10 @@ class TsfReader(Reader):
 
     def read(self, sniff: Sniff) -> list[Tractogram]:
         raw = sniff.path.read_bytes()
+        try:
+            raw = gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
+        except (OSError, EOFError) as e:
+            raise ReaderError(f"{sniff.path}: not a readable gzip file ({e})") from e
         end = raw.find(b"\nEND")
         if end < 0:
             raise ReaderError(f"{sniff.path}: header without END")
@@ -285,4 +289,5 @@ class TsfReader(Reader):
             notes.append(f"header states {header['count']} streamlines, {len(lengths)} found")
         return [Tractogram(None, offsets, RAS, {"values": values[~np.isnan(values)]
                                                 [:offsets[-1]]}, {}, None, Meta({"header": header}),
-                           self.provenance(sniff, tuple(notes)), sniff.path.stem)]
+                           self.provenance(sniff, tuple(notes)),
+                           sniff.path.name.removesuffix(".gz").rsplit(".", 1)[0])]
