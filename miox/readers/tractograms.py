@@ -6,7 +6,7 @@
 #                                                                                                  #
 # Created: 12/10/26                                                                                #
 #                                                                                                  #
-# Purpose: Readers for streamline files: TrackVis .trk (also .trk.gz) and MRtrix .tck (read by     #
+# Purpose: Readers for streamline files: TrackVis .trk and MRtrix .tck, also gzipped (read by      #
 #          nibabel), TRX (.trx zip archives or folders), DSI Studio .tt and MRtrix track scalar    #
 #          files (.tsf).                                                                           #
 #                                                                                                  #
@@ -47,9 +47,9 @@ def concatenated(arrays) -> np.ndarray:
 #                                          TrackReader                                             #
 #**************************************************************************************************#
 #                                                                                                  #
-# TrackVis .trk (also gzipped, .trk.gz) and MRtrix .tck through nibabel.streamlines, which returns #
-# points in RAS world mm (TrackVis stores voxel mm in its voxel order; nibabel applies the         #
-# header's vox_to_ras). A .trk states its reference image (dimensions, voxel sizes,                #
+# TrackVis .trk and MRtrix .tck (both also gzipped: .trk.gz, .tck.gz) through nibabel.streamlines, #
+# which returns points in RAS world mm (TrackVis stores voxel mm in its voxel order; nibabel       #
+# applies the header's vox_to_ras). A .trk states its reference image (dimensions, voxel sizes,    #
 # voxel_to_rasmm) and named per-point scalars and per-streamline properties; a .tck states no      #
 # image, its header fields go to the vendor header.                                                #
 #                                                                                                  #

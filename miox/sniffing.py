@@ -1179,20 +1179,20 @@ class Sniffer:
     TRX_ARRAY = re.compile(r"^(positions\.3|offsets)\.(u?int|float)\d+$")
 
     def tractograms(self, path: Path, head: bytes) -> Sniff | None:
-        """Streamlines: TrackVis .trk ("TRACK" magic, header size 1000 at byte 996; also gzipped,
-        .trk.gz), MRtrix .tck ("mrtrix tracks" first line) and their scalars .tsf, TRX zip
-        archives (header.json, positions and offsets arrays), DSI Studio .tt (MATLAB v4), VTK
-        legacy POLYDATA (its kind from the cells it holds: LINES or POLYGONS)."""
-        found, trk = None, head
-        if head[:2] == GZIP_MAGIC and path.name.lower().endswith(".trk.gz"):
+        """Streamlines: TrackVis .trk ("TRACK" magic, header size 1000 at byte 996), MRtrix .tck
+        ("mrtrix tracks" first line; both also gzipped, .trk.gz and .tck.gz) and their scalars
+        .tsf, TRX zip archives (header.json, positions and offsets arrays), DSI Studio .tt
+        (MATLAB v4), VTK legacy POLYDATA (its kind from the cells it holds: LINES or POLYGONS)."""
+        found, tracks = None, head
+        if head[:2] == GZIP_MAGIC and path.name.lower().endswith((".trk.gz", ".tck.gz")):
             try:
-                trk = zlib.decompressobj(31).decompress(head, 1000)
+                tracks = zlib.decompressobj(31).decompress(head, 1000)
             except zlib.error:
-                trk = b""
-        if trk.startswith(b"TRACK") and len(trk) >= 1000 and 1000 in struct.unpack_from(
-                "<i", trk, 996) + struct.unpack_from(">i", trk, 996):
+                tracks = b""
+        if tracks.startswith(b"TRACK") and len(tracks) >= 1000 and 1000 in struct.unpack_from(
+                "<i", tracks, 996) + struct.unpack_from(">i", tracks, 996):
             found = Format.TRK, Kind.TRACTOGRAM, "TRACK magic, header size 1000"
-        elif head.startswith(b"mrtrix tracks"):
+        elif tracks.startswith(b"mrtrix tracks"):
             found = Format.TCK, Kind.TRACTOGRAM, "mrtrix tracks first line"
         elif head.startswith(b"mrtrix track scalars"):
             found = Format.TSF, Kind.TRACTOGRAM, "mrtrix track scalars first line"

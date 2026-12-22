@@ -10,8 +10,8 @@
 #          folder) and .vtk equal the published RAS mm points (the .vtk in LPS), their per-point   #
 #          and per-streamline data equal the published JSON, and the stated reference maps the     #
 #          published voxel coordinates to the RAS points and equals the reference image's affine.  #
-#          A gzipped .trk reads as the .trk. NiiVue's demos: a .tsf has its .tck's point counts; a #
-#          DSI Studio .tt tract lies where its name says.                                          #
+#          A gzipped .trk or .tck reads as the file it holds. NiiVue's demos: a .tsf has its       #
+#          .tck's point counts; a DSI Studio .tt tract lies where its name says.                   #
 #                                                                                                  #
 ####################################################################################################
 
@@ -79,14 +79,15 @@ def test_reference_maps_voxels_to_ras(name):
     assert list(t.reference["dimensions"]) == [5, 10, 20]
 
 
-def test_gzipped_trk_reads_as_the_trk(tmp_path):
-    """A .trk.gz, as DSI Studio writes them, gives the streamlines, data and reference of the
-    .trk it holds, under the same name."""
-    needed(DATA / "gs.trk")
-    gzipped = tmp_path / "gs.trk.gz"
-    gzipped.write_bytes(gzip.compress((DATA / "gs.trk").read_bytes()))
-    [plain], [t] = load(DATA / "gs.trk"), load(gzipped)
-    assert sniff(gzipped).format == Format.TRK and t.name == plain.name == "gs"
+@pytest.mark.parametrize(("name", "fmt"), [("gs.trk", Format.TRK), ("gs.tck", Format.TCK)])
+def test_gzipped_tracks_read_as_the_file_they_hold(tmp_path, name, fmt):
+    """A .trk.gz (as DSI Studio writes them) or .tck.gz gives the streamlines, data and
+    reference of the file it holds, under the same name."""
+    needed(DATA / name)
+    gzipped = tmp_path / f"{name}.gz"
+    gzipped.write_bytes(gzip.compress((DATA / name).read_bytes()))
+    [plain], [t] = load(DATA / name), load(gzipped)
+    assert sniff(gzipped).format == fmt and t.name == plain.name == "gs"
     assert np.array_equal(t.points, plain.points) and np.array_equal(t.offsets, plain.offsets)
     assert t.point_data.keys() == plain.point_data.keys()
     assert all(np.array_equal(t.point_data[k], plain.point_data[k]) for k in t.point_data)
