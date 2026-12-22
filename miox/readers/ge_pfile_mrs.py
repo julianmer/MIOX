@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import math
 import struct
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -33,23 +32,7 @@ import numpy as np
 from miox.readers import ge_rdb_fields
 from miox.readers.base import Reader, ReaderError
 from miox.readers.ge_rdb import GeRdbHeader
-
-
-#**************************************************************************************************#
-#                                            GeSpectrum                                            #
-#**************************************************************************************************#
-#                                                                                                  #
-# One dataset of a P-file: name suffix, data (x, y, z, points[, ...]), keys as (value, field) and  #
-# dimension tags from the 5th on.                                                                  #
-#                                                                                                  #
-#**************************************************************************************************#
-@dataclass
-class GeSpectrum:
-    suffix: str
-    data: np.ndarray
-    values: dict
-    tags: tuple = ()
-    notes: list = field(default_factory=list)
+from miox.readers.philips_dicom_mrs import Spectrum
 
 
 #**************************************************************************************************#
@@ -518,6 +501,14 @@ class GePfileMrs:
     def single_voxel(self) -> bool:
         return np.prod(self.layout.voxels) == 1
 
+    @property
+    def affine(self) -> np.ndarray:
+        """The voxel of a single-voxel file, the grid of a spectroscopic imaging one."""
+        if self.single_voxel:
+            return self.layout.affine()
+        from_fov = self.psd == "probe-sl" and self.hdr.rhi_numecho > 1
+        return self.layout.affine_grid(self.layout.voxel_spacing(from_fov=from_fov))
+
     def _reading(self) -> str | None:
         """How the data block is read: standard, slaser (standard with user19 water frames) or
         edited; None for a sequence with no reading here."""
@@ -543,8 +534,8 @@ class GePfileMrs:
             return None
         return f"no single-voxel processing for {self.psdname}"
 
-    def spectra(self) -> tuple[list[GeSpectrum], np.ndarray]:
-        """The datasets and the affine."""
+    def spectra(self) -> list[Spectrum]:
+        """The datasets, each with its dwell time and affine."""
         psd, numecho, hdr = self.psd, self.hdr.rhi_numecho, self.hdr
         reason = self.no_layout()
         if reason:
@@ -560,8 +551,7 @@ class GePfileMrs:
         else:
             raw, water, metab = self.reading.edited()
         if not self.single_voxel:
-            spacing = self.layout.voxel_spacing(from_fov=psd == "probe-sl" and numecho > 1)
-            return self._noted(self._csi(raw)), self.layout.affine_grid(spacing)
+            return self._noted(self._csi(raw))
         order = [0, 1, 2, 5, 4, 3]  # to (x, y, z, points, coils, frames)
         if psd in ("mrs-press", "probe-p", "probe-s", "probe-p_ach"):
             spectra = self._probe_p(raw, np.transpose(metab, order), np.transpose(water, order))
@@ -573,21 +563,28 @@ class GePfileMrs:
             spectra = self._isthmus(raw)
         else:  # hbcd, jpress, jpress_ac, gaba, probe-p-mega_rml, repress7, oslaser
             spectra = self._edited(metab, water)
-        empty = [self.path.stem + s.suffix for s in spectra if not s.data.size]
+        empty = [self.path.stem + s.name for s in spectra if not s.data.size]
         spectra = [s for s in spectra if s.data.size]
         for spectrum in spectra if empty else ():
             spectrum.notes.append(f"{', '.join(empty)} left out: the header states no frames "
                                   "for it")
-        return self._noted(spectra), self.layout.affine()
+        return self._noted(spectra)
 
-    def _noted(self, spectra: list[GeSpectrum]) -> list[GeSpectrum]:
+    def _noted(self, spectra: list[Spectrum]) -> list[Spectrum]:
         note = self.nucleus()[1]
         notes = self.reading.notes + ([note] if note else [])
         for spectrum in spectra:
             spectrum.notes.extend(notes)
         return spectra
 
-    def _probe_p(self, raw, metab, water) -> list[GeSpectrum]:
+    def _spectrum(self, suffix: str, data: np.ndarray, values: dict, tags: tuple = (),
+                  notes: list | None = None) -> Spectrum:
+        """One dataset, named by its suffix to the file name, with the file's dwell time and
+        affine."""
+        return Spectrum(suffix, data, self.dwelltime, self.affine, values, tags,
+                        [] if notes is None else notes)
+
+    def _probe_p(self, raw, metab, water) -> list[Spectrum]:
         notes = []
         if self.hbcd_press:
             water_frames, metab_frames = int(self.hdr.rhr_rh_user19), int(self.hdr.rhr_rh_user4)
@@ -599,34 +596,35 @@ class GePfileMrs:
                 notes.append(f"HBCD PRESS: {water_frames} water + {metab_frames} metabolite "
                              f"frames do not make the {raw.shape[3]} frames; split at 16 / nex")
         tags = ("DIM_COIL", "DIM_DYN")
-        return [GeSpectrum("", metab, self.values(True), tags, notes),
-                GeSpectrum("_ref", water, self.values(False), tags, list(notes))]
+        return [self._spectrum("", metab, self.values(True), tags, notes),
+                self._spectrum("_ref", water, self.values(False), tags, list(notes))]
 
-    def _oslaser(self, metab, water) -> list[GeSpectrum]:
+    def _oslaser(self, metab, water) -> list[Spectrum]:
         if not np.isclose(self.hdr.rhr_rh_user19, 8.0):
-            return [GeSpectrum("_ref", water, self.values(False), self._default_tags(water)),
-                    GeSpectrum("", metab, self.values(True), self._default_tags(metab))]
+            return [self._spectrum("_ref", water, self.values(False), self._default_tags(water)),
+                    self._spectrum("", metab, self.values(True), self._default_tags(metab))]
         quant, ecc = water[..., [0, 1, 4, 5]], water[..., [2, 3, 6, 7]]
-        return [GeSpectrum("_quant", quant, self.values(False), self._default_tags(quant)),
-                GeSpectrum("_ecc", ecc, self.values(False), self._default_tags(ecc)),
-                GeSpectrum("", metab, self.values(True), self._default_tags(metab))]
+        return [self._spectrum("_quant", quant, self.values(False), self._default_tags(quant)),
+                self._spectrum("_ecc", ecc, self.values(False), self._default_tags(ecc)),
+                self._spectrum("", metab, self.values(True), self._default_tags(metab))]
 
-    def _slaser(self, metab, water) -> list[GeSpectrum]:
+    def _slaser(self, metab, water) -> list[Spectrum]:
         values = dict(self.values(True), TxOffset=(-2.0, None))
         ecc = dict(self.values(False), TxOffset=(-2.0, None))
-        spectra = [GeSpectrum("", metab, values, self._default_tags(metab))]
+        spectra = [self._spectrum("", metab, values, self._default_tags(metab))]
         if not np.isclose(self.hdr.rhr_rh_user19, 8.0):
-            return spectra + [GeSpectrum("_ref_ecc", water, ecc, self._default_tags(water))]
+            return spectra + [self._spectrum("_ref_ecc", water, ecc, self._default_tags(water))]
         quant = dict(self.values(False), TxOffset=(0.0, None))
         return spectra + [
-            GeSpectrum("_ref_ecc", water[..., [0, 1, 4, 5]], ecc, self._default_tags(water)),
-            GeSpectrum("_ref_no_ovs", water[..., [2, 3, 6, 7]], quant, self._default_tags(water))]
+            self._spectrum("_ref_ecc", water[..., [0, 1, 4, 5]], ecc, self._default_tags(water)),
+            self._spectrum("_ref_no_ovs", water[..., [2, 3, 6, 7]], quant,
+                           self._default_tags(water))]
 
     @staticmethod
     def _default_tags(data: np.ndarray) -> tuple:
         return ("DIM_COIL", "DIM_DYN", "DIM_INDIRECT_0")[:max(data.ndim - 4, 0)]
 
-    def _edited(self, metab, water) -> list[GeSpectrum]:
+    def _edited(self, metab, water) -> list[Spectrum]:
         spectra = []
         for suffix, data, suppressed in (("", metab, True), ("_ref", water, False)):
             values, tags = self.values(suppressed), ("DIM_COIL", "DIM_DYN")
@@ -635,7 +633,7 @@ class GePfileMrs:
                 tags += (edit,)
                 if pulses is not None:
                     values["EditPulse"] = (pulses, None)
-            spectra.append(GeSpectrum(suffix, data, values, tags))
+            spectra.append(self._spectrum(suffix, data, values, tags))
         return spectra
 
     def _editing(self, data: np.ndarray) -> tuple:
@@ -651,7 +649,7 @@ class GePfileMrs:
                 {"EditCondition": ["ON", "OFF"]})
         return edit, pulses
 
-    def _isthmus(self, raw: np.ndarray) -> list[GeSpectrum]:
+    def _isthmus(self, raw: np.ndarray) -> list[Spectrum]:
         """HBCD2: 80 ms HERCULES, 35 ms PRESS and the water references of each."""
         raw = raw[:, :, :, :, 1:, :]  # the first readout is noise
         mask = np.ones(raw.shape[4], dtype=bool)
@@ -671,18 +669,18 @@ class GePfileMrs:
         hercules = ("DIM_EDIT", None, {"EditCondition": ["A", "B", "C", "D"]})
         long_te, short_te = (0.080, None), (0.035, None)
         return [
-            GeSpectrum("_edited", conditions, dict(
+            self._spectrum("_edited", conditions, dict(
                 self.values(True), EchoTime=long_te, EditPulse=(self.HERCULES_PULSES, None)),
                 ("DIM_DYN", "DIM_COIL", hercules), notes),
-            GeSpectrum("_short_te", raw[:, :, :, :, 1:33, :],
-                       dict(self.values(True), EchoTime=short_te), ("DIM_DYN", "DIM_COIL")),
-            GeSpectrum("_ref_edited", raw[:, :, :, :, 0::66, :],
-                       dict(self.values(False), EchoTime=long_te), ("DIM_DYN", "DIM_COIL")),
-            GeSpectrum("_ref_short_te", raw[:, :, :, :, 33::66, :],
-                       dict(self.values(False), EchoTime=short_te), ("DIM_DYN", "DIM_COIL")),
+            self._spectrum("_short_te", raw[:, :, :, :, 1:33, :],
+                           dict(self.values(True), EchoTime=short_te), ("DIM_DYN", "DIM_COIL")),
+            self._spectrum("_ref_edited", raw[:, :, :, :, 0::66, :],
+                           dict(self.values(False), EchoTime=long_te), ("DIM_DYN", "DIM_COIL")),
+            self._spectrum("_ref_short_te", raw[:, :, :, :, 33::66, :],
+                           dict(self.values(False), EchoTime=short_te), ("DIM_DYN", "DIM_COIL")),
         ]
 
-    def _csi(self, raw: np.ndarray) -> list[GeSpectrum]:
+    def _csi(self, raw: np.ndarray) -> list[Spectrum]:
         data = np.transpose(raw, [0, 1, 2, 5, 4, 3])
         if data.shape[5] == 1:
             data = data.squeeze(axis=5)
@@ -691,7 +689,7 @@ class GePfileMrs:
         notes = ["k-space Fourier transformed along x, y, z (fftshift); the grid's orientation is "
                  "not checked against another export of the scan"]
         tags = ("DIM_COIL", "DIM_DYN") if data.ndim == 6 else ("DIM_COIL",)
-        return [GeSpectrum("", data, self.values(True), tags, notes)]
+        return [self._spectrum("", data, self.values(True), tags, notes)]
 
     # --- keys ------------------------------------------------------------------------------------
 

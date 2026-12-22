@@ -111,7 +111,10 @@ def test_pfile_raw_without_a_stated_frame_count(tmp_path):
 @pytest.mark.parametrize("frames", [250, 262, 265])
 def test_isthmus_of_a_stopped_scan(frames):
     # after the noise readout: blocks of a reference and 32 transients, the first block short TE
-    reading = object.__new__(GePfileMrs)
+    class Bare(GePfileMrs):  # no header: a fixed dwell time and affine
+        dwelltime, affine = 1e-4, np.eye(4)
+
+    reading = object.__new__(Bare)
     reading.values = lambda suppressed: {}
     raw = np.arange(1 + frames, dtype=complex).reshape(1, 1, 1, 1, -1, 1) * np.ones((1, 2))
     edited, short, ref_edited, ref_short = reading._isthmus(raw)

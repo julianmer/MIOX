@@ -64,14 +64,14 @@ class GePfileReader(Reader):
             return GePfileRaw(sniff.path, header, self.provenance(sniff, (note,))).datasets()
         notes: list[str] = []
         with self.captured(notes):
-            spectra, affine = mrs.spectra()
+            spectra = mrs.spectra()
         rdb = header.meta()
         datasets = []
         for s in spectra:
             spectrum_notes = notes + s.notes
             data, tags = self.without_zero_indices(s.data, s.tags, spectrum_notes)
-            d = self.dataset(sniff, data, mrs.dwelltime, s.values, header.values,
-                             sniff.path.stem + s.suffix, spectrum_notes, self.SOURCE, affine, tags)
+            d = self.dataset(sniff, data, s.dwelltime, s.values, header.values,
+                             sniff.path.stem + s.name, spectrum_notes, self.SOURCE, s.affine, tags)
             for key in self.RDB_KEYS:
                 if key in rdb and (key not in d.meta or key in self.STATED):
                     d.meta.set(key, rdb[key], rdb.source[key], rdb.fields.get(key))
