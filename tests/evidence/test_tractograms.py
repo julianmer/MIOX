@@ -10,8 +10,8 @@
 #          folder) and .vtk equal the published RAS mm points (the .vtk in LPS), their per-point   #
 #          and per-streamline data equal the published JSON, and the stated reference maps the     #
 #          published voxel coordinates to the RAS points and equals the reference image's affine.  #
-#          NiiVue's demos: a .tsf has its .tck's point counts; a DSI Studio .tt tract lies where   #
-#          its name says.                                                                          #
+#          A gzipped .trk reads as the .trk. NiiVue's demos: a .tsf has its .tck's point counts; a #
+#          DSI Studio .tt tract lies where its name says.                                          #
 #                                                                                                  #
 ####################################################################################################
 
@@ -21,6 +21,7 @@
 #*************#
 from __future__ import annotations
 
+import gzip
 import json
 
 import nibabel as nib
@@ -29,6 +30,7 @@ import pytest
 
 # own
 from miox import load
+from miox.sniffing import Format, sniff
 from tests.conftest import PUBLIC_DATA
 
 DATA = PUBLIC_DATA / "trx_test_data"
@@ -75,6 +77,20 @@ def test_reference_maps_voxels_to_ras(name):
     assert np.allclose(voxels @ affine[:3, :3].T + affine[:3, 3], t.points, atol=1e-5)
     assert np.allclose(affine, nib.load(DATA / "gs.nii").affine, atol=1e-6)
     assert list(t.reference["dimensions"]) == [5, 10, 20]
+
+
+def test_gzipped_trk_reads_as_the_trk(tmp_path):
+    """A .trk.gz, as DSI Studio writes them, gives the streamlines, data and reference of the
+    .trk it holds, under the same name."""
+    needed(DATA / "gs.trk")
+    gzipped = tmp_path / "gs.trk.gz"
+    gzipped.write_bytes(gzip.compress((DATA / "gs.trk").read_bytes()))
+    [plain], [t] = load(DATA / "gs.trk"), load(gzipped)
+    assert sniff(gzipped).format == Format.TRK and t.name == plain.name == "gs"
+    assert np.array_equal(t.points, plain.points) and np.array_equal(t.offsets, plain.offsets)
+    assert t.point_data.keys() == plain.point_data.keys()
+    assert all(np.array_equal(t.point_data[k], plain.point_data[k]) for k in t.point_data)
+    assert t.reference == plain.reference
 
 
 NIIVUE = PUBLIC_DATA / "niivue" / "packages" / "niivue" / "demos" / "images"
