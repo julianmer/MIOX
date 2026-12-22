@@ -25,9 +25,29 @@ import numpy as np
 import pytest
 
 import miox
-from miox.readers.philips_raw_lab import MiraDecoder, PhilipsRawLabReader
+from miox.readers.philips_raw_lab import MiraDecoder
 
 CHANNELS, SAMPLES = 2, 8
+# The .lab labels as philips_to_ismrmrd's philips.h declares them (old_label and new_label, 64
+# bytes without padding; its char fields as signed bytes): written out here, not taken from the
+# reader.
+LABEL_TAIL = [(name, "<u2") for name in (
+    "progress_cnt", "mix_nr", "dynamic_scan_nr", "cardiac_phase_nr", "echo_nr", "location_nr",
+    "row_nr", "extra_attr_nr", "measurement_nr", "e1_profile_nr", "e2_profile_nr",
+    "e3_profile_nr", "rf_echo_nr", "grad_echo_nr", "enc_time", "random_phase", "rr_interval",
+    "rtop_offset")] + [("channels_active", "<u4")]
+NEW_LABEL = np.dtype([
+    ("data_size", "<u4"), ("coded_data_size", "<u4"), ("normalization_factor", "<f4"),
+    ("seq_nr", "<u2"), ("label_type", "<u2"), ("control", "i1"), ("monitoring_flag", "i1"),
+    ("measurement_phase", "i1"), ("measurement_sign", "i1"), ("gain_setting_index", "i1"),
+    ("raw_format", "i1"), ("spare_1", "<u2"),
+] + LABEL_TAIL)
+OLD_LABEL = np.dtype([
+    ("data_size", "<u4"), ("coded_data_size", "<u4"), ("src_code", "<u2"), ("dst_code", "<u2"),
+    ("seq_nr", "<u2"), ("label_type", "<u2"), ("control", "i1"), ("monitoring_flag", "i1"),
+    ("measurement_phase", "i1"), ("measurement_sign", "i1"), ("gain_setting_index", "i1"),
+    ("spare_1", "i1"), ("spare_2", "<u2"),
+] + LABEL_TAIL)
 SIN = """ CAUTION - Investigational device
 
  00 00 00: scan_name                    : COR GRE
@@ -90,7 +110,7 @@ def _block(values: np.ndarray, chunks: int = 2, resolution: int = 12, shift: int
 
 
 def _label(control: int, data_size: int, coded_size: int, **fields) -> bytes:
-    label = np.zeros(1, dtype=PhilipsRawLabReader.NEW_LABEL)
+    label = np.zeros(1, dtype=NEW_LABEL)
     label["data_size"], label["coded_data_size"] = data_size, coded_size
     label["label_type"], label["control"], label["raw_format"] = 0x7F01, control, 6
     label["normalization_factor"] = 157.88
@@ -204,7 +224,7 @@ def test_philips_raw_export(tmp_path):
 
 def test_old_layout_with_plain_samples(tmp_path):
     values = np.arange(CHANNELS * SAMPLES * 2, dtype="<i2") - 7
-    label = np.zeros(1, dtype=PhilipsRawLabReader.OLD_LABEL)
+    label = np.zeros(1, dtype=OLD_LABEL)
     label["data_size"], label["coded_data_size"] = values.nbytes, values.nbytes
     label["label_type"], label["control"], label["seq_nr"], label["e1_profile_nr"] = 0x7F01, 0, 5, 3
     (tmp_path / "old.lab").write_bytes(label.tobytes())

@@ -67,10 +67,31 @@ XML = """<?xml version="1.0"?>
 """
 
 
+# The acquisition header as ismrmrd.h declares it (ISMRMRD_EncodingCounters and
+# ISMRMRD_AcquisitionHeader, 2-byte packing) under the member names its libsrc/dataset.c gives the
+# HDF5 compound types: written out here, not taken from the reader.
+ENCODING_COUNTERS = np.dtype([
+    ("kspace_encode_step_1", "<u2"), ("kspace_encode_step_2", "<u2"), ("average", "<u2"),
+    ("slice", "<u2"), ("contrast", "<u2"), ("phase", "<u2"), ("repetition", "<u2"),
+    ("set", "<u2"), ("segment", "<u2"), ("user", "<u2", (8,)),
+])
+ACQUISITION_HEADER = np.dtype([
+    ("version", "<u2"), ("flags", "<u8"), ("measurement_uid", "<u4"), ("scan_counter", "<u4"),
+    ("acquisition_time_stamp", "<u4"), ("physiology_time_stamp", "<u4", (3,)),
+    ("number_of_samples", "<u2"), ("available_channels", "<u2"), ("active_channels", "<u2"),
+    ("channel_mask", "<u8", (16,)), ("discard_pre", "<u2"), ("discard_post", "<u2"),
+    ("center_sample", "<u2"), ("encoding_space_ref", "<u2"), ("trajectory_dimensions", "<u2"),
+    ("sample_time_us", "<f4"), ("position", "<f4", (3,)), ("read_dir", "<f4", (3,)),
+    ("phase_dir", "<f4", (3,)), ("slice_dir", "<f4", (3,)),
+    ("patient_table_position", "<f4", (3,)), ("idx", ENCODING_COUNTERS),
+    ("user_int", "<i4", (8,)), ("user_float", "<f4", (8,)),
+])
+
+
 def _acquisition_dtype():
     return np.dtype(
         [
-            ("head", SiemensTwixRaw.HEADER),
+            ("head", ACQUISITION_HEADER),
             ("traj", h5py.special_dtype(vlen=np.dtype("float32"))),
             ("data", h5py.special_dtype(vlen=np.dtype("float32"))),
         ]

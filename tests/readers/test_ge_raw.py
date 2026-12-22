@@ -28,7 +28,6 @@ import pytest
 from spec2nii.GE.ge_hdr_fields import get_pfile_hdr_fields
 
 import miox
-from miox.readers import ge_rdb_fields
 from miox.readers.ge_pfile_mrs import GePfileMrs
 from miox.readers.ge_rdb import GeRdbHeader
 
@@ -42,10 +41,16 @@ CORNERS = (  # per slice in spatial order: three corner points (R, A, S) of a co
     ((131.418, -5.888, -128.0), (131.418, -5.888, 128.0), (-124.582, -5.888, -128.0)),
 )
 ACQUIRED = (2, 1)  # acquisition number (from 1) of each slice: the second slice was acquired first
-EXTRAS = {  # fields beyond spec2nii's layout: value (offsets from the reader's 26.002 map)
-    "rhi_slthick": 3.0, "rhi_dfov_rect": 256.0, "rhr_rh_rc_xres": 16, "rhr_rh_rc_yres": 16,
-    "rhs_prtcl": b"VR prototyping template", "rhe_patage": 37, "rhe_patweight": 74840,
-    "rhi_sctime": 35550000.0,
+EXTRAS = {  # fields beyond spec2nii's layout: (byte offset, format, value), the offsets and types
+    # as pfile-tools' R26_002PfileHeader lays them out (University of Wisconsin, BSD)
+    "rhi_slthick": (198496, "f", 3.0),  # z_thickness
+    "rhi_dfov_rect": (198488, "f", 256.0),  # y_field_of_view
+    "rhr_rh_rc_xres": (182, "h", 16),  # recon_x_res
+    "rhr_rh_rc_yres": (184, "h", 16),  # recon_y_res
+    "rhs_prtcl": (196688, "25s", b"VR prototyping template"),  # protocol
+    "rhe_patage": (194376, "h", 37),  # patient_age
+    "rhe_patweight": (194236, "i", 74840),  # patient_weight_g
+    "rhi_sctime": (198492, "f", 35550000.0),  # scan_duration
 }
 HEADER_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <!DOCTYPE boost_serialization>
@@ -90,9 +95,7 @@ def _header(slice_table: bool = True, psd: bytes = b"2dfast") -> bytes:
     h.rhi_psdname, h.rhi_cname = psd, b"8HRBRAIN"
     h.rhi_ctr_R, h.rhi_ctr_A, h.rhi_ctr_S = 3.418, -23.888, 13.393
     raw = bytearray(bytes(h)).ljust(HEADER_SIZE, b"\0")
-    offsets = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(VERSION)}
-    for name, value in EXTRAS.items():
-        offset, fmt = offsets[name]
+    for offset, fmt, value in EXTRAS.values():
         struct.pack_into("<" + fmt, raw, offset, value)
     for k, corners in enumerate(CORNERS):
         flat = [x for point in corners for x in point]
