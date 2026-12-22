@@ -72,7 +72,7 @@ def peak(call) -> tuple[object, int]:
 #   large data   #
 #*****************#
 def test_a_large_tractogram_is_drawn_in_bounded_memory():
-    """200000 streamlines of 100 points in 0.5 mm steps: only the 20000 drawn are held in double
+    """200000 streamlines of 100 points in 0.5 mm steps: only the 5000 drawn are held in double
     precision, once for the three views."""
     rng = np.random.default_rng(0)
     n, k = 200_000, 100
@@ -83,7 +83,7 @@ def test_a_large_tractogram_is_drawn_in_bounded_memory():
     tract = miox.Tractogram(points.reshape(-1, 3), np.arange(0, n * k + 1, k), "RAS mm", {}, {},
                             None, Meta(), Provenance((), miox.Format.TCK, "test", {}), "big")
     page, held = peak(lambda: quicklook.page([tract], "big.tck"))
-    assert "Every streamline (20000 of 200000) projected" in page
+    assert "Every streamline (5000 of 200000) projected" in page
     assert held < 800 * 2 ** 20  # every point in double precision for each view: over 1 GiB
 
 

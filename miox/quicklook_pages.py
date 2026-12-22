@@ -670,14 +670,14 @@ class PhysioPage:
 #                                          TractogramPage                                          #
 #**************************************************************************************************#
 #                                                                                                  #
-# A tractogram projected on the axial, coronal and sagittal planes, every streamline (20000 at     #
+# A tractogram projected on the axial, coronal and sagittal planes, every streamline (5000 at      #
 # most, evenly picked), coloured by its local direction as mrview and DSI Studio colour one (red   #
-# left-right, green front-back, blue foot-head), brighter where more streamlines pass, the left    #
-# on the left; every header value.                                                                 #
+# left-right, green front-back, blue foot-head), brighter where more streamlines pass, the left on #
+# the left; every header value.                                                                    #
 #                                                                                                  #
 #**************************************************************************************************#
 class TractogramPage:
-    MOST = 20000  # streamlines drawn
+    MOST = 5000  # streamlines drawn
     SIZE = 380  # pixels of the longest extent
 
     def __init__(self, tract: Tractogram, title: str):
@@ -713,24 +713,35 @@ class TractogramPage:
     def view(self, across: int, up: int) -> str:
         return Plot.png(np.round(self.picture(across, up) * 255))
 
+    @property
+    def scale(self) -> float:
+        """Pixels per unit of the points."""
+        return self.SIZE / max(float(self.bounds[1].max()), 1e-9)
+
+    @functools.cached_property
+    def samples(self) -> tuple[np.ndarray, np.ndarray, list[np.ndarray]]:
+        """What every view shares: the samples per segment (one per pixel of its length), each
+        sample's fraction of the way along its segment and each sample's RGB colour."""
+        _, direction, colour = self.segments
+        steps = np.maximum(1, np.ceil(np.linalg.norm(direction, axis=1) * self.scale).astype(int))
+        fraction = ((np.arange(int(steps.sum())) - np.repeat(np.cumsum(steps) - steps, steps))
+                    / np.repeat(steps, steps))
+        return steps, fraction, [np.repeat(colour[:, c], steps) for c in range(3)]
+
     def picture(self, across: int, up: int) -> np.ndarray:
         """The projection on the plane (across, up) as RGB in 0-1 (rows top to bottom)."""
-        start, direction, colour = self.segments
+        start, direction, _ = self.segments
+        steps, fraction, colours = self.samples
         low, size = self.bounds
-        scale = self.SIZE / max(float(size.max()), 1e-9)
+        scale = self.scale
         w, h = int(np.ceil(size[across] * scale)) + 2, int(np.ceil(size[up] * scale)) + 2
-        length = np.linalg.norm(direction, axis=1)
-        steps = np.maximum(1, np.ceil(length * scale).astype(int))
-        which = np.repeat(np.arange(len(start)), steps)
-        fraction = ((np.arange(which.size) - np.repeat(np.cumsum(steps) - steps, steps))
-                    / np.repeat(steps, steps))  # of the way along the segment
-        x = ((start[which, across] + direction[which, across] * fraction - low[across])
-             * scale).astype(int)
-        y = h - 1 - ((start[which, up] + direction[which, up] * fraction - low[up])
-                     * scale).astype(int)
+        x = ((np.repeat(start[:, across], steps) + np.repeat(direction[:, across], steps)
+              * fraction - low[across]) * scale).astype(int)
+        y = h - 1 - ((np.repeat(start[:, up], steps) + np.repeat(direction[:, up], steps)
+                      * fraction - low[up]) * scale).astype(int)
         pixel = y * w + x  # summed in the order of the samples
         count = np.bincount(pixel, minlength=h * w).astype(np.float64).reshape(h, w)
-        image = np.stack([np.bincount(pixel, colour[which, c], h * w) for c in range(3)],
+        image = np.stack([np.bincount(pixel, colours[c], h * w) for c in range(3)],
                          axis=-1).reshape(h, w, 3)
         mean = image / np.maximum(count, 1)[..., None]
         busy = float(np.percentile(count[count > 0], 75)) if (count > 0).any() else 1.0
