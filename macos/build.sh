@@ -4,6 +4,7 @@
 # start other programs). Signed for this Mac only (ad hoc). Usage: macos/build.sh [--quick] [--install]
 #   --quick    keep the bundled Python of the last build (Swift and Info.plist changes only)
 #   --install  copy the app to ~/Applications, register the extension and reset Quick Look.
+# Before installing, macos/Tests/CancellationTest.swift tests the extension's cancellation.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -52,11 +53,11 @@ fi
 [[ -n $VERSION ]] || { echo "no __version__ found for the app's version" >&2; exit 1; }
 mkdir -p "$APP/Contents/MacOS" "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
 
+PY="$APPEX/Contents/Resources/python/bin/python3"
 if [[ $QUICK == 0 ]]; then
 echo "== Python $PYTHON_VERSION with MIOX"
 uv python install "$PYTHON_VERSION" --install-dir "$BUILD/pythons" >/dev/null
 cp -R "$(ls -d "$BUILD"/pythons/cpython-"$PYTHON_VERSION"*/ | head -1)" "$APPEX/Contents/Resources/python"
-PY="$APPEX/Contents/Resources/python/bin/python3"
 uv pip install --quiet --python "$PY" --break-system-packages "$ROOT"
 rm -rf "$BUILD/pythons"
 # what a preview never runs: test suites, installers, Tk and IDLE, C headers
@@ -94,6 +95,22 @@ echo "== Signing (ad hoc, this Mac only)"
 codesign --force --sign - --entitlements "$SRC/QuickLook/QuickLook.entitlements" "$APPEX"
 codesign --force --sign - "$APP"
 du -sh "$APP"
+
+echo "== Cancellation test (the extension's code without Quick Look, ten synthetic tracts)"
+TEST="$BUILD/cancellation"
+rm -rf "$TEST" && mkdir -p "$TEST/files" "$TEST/tmp"
+cat "$SRC/QuickLook/PreviewProvider.swift" "$SRC/Tests/CancellationTest.swift" > "$TEST/main.swift"
+swiftc -O -target "$TARGET" -framework QuickLookUI -o "$TEST/test" "$TEST/main.swift"
+ln -s "$APPEX/Contents/Resources/python" "$TEST/python"  # where the extension looks for it
+PYTHONDONTWRITEBYTECODE=1 "$PY" -I -c '
+import sys, numpy as np, nibabel as nib
+rng = np.random.default_rng(0)
+for i in range(10):
+    lines = np.cumsum(rng.standard_normal((20000, 150, 3), dtype=np.float32), axis=1)
+    lines += rng.uniform(-60, 60, (20000, 1, 3)).astype(np.float32)
+    nib.streamlines.save(nib.streamlines.Tractogram(list(lines), affine_to_rasmm=np.eye(4)),
+                         f"{sys.argv[1]}/{i + 1:02d}.tck")' "$TEST/files"
+TMPDIR="$TEST/tmp/" "$TEST/test" 0.1 "$TEST"/files/*.tck
 
 if [[ $INSTALL == 1 ]]; then
     echo "== Installing to ~/Applications"
