@@ -656,7 +656,8 @@ def test_private_rda_equals_spec2nii(private_roots):
 # it is 0 (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), Meas PatientSex 1 as F and 2 #
 # as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product reference    #
 # scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed), the   #
-# two MEGA conditions of WIP 859 on Ide DIM_EDIT (spec2nii: DIM_USER_0;                            #
+# two MEGA conditions of WIP 859 on Ide DIM_EDIT (spec2nii: DIM_USER_0) and the edit pulses of WIP #
+# 859 and eja_svs_mslaser (spec2nii: none;                                                         #
 # test_private_named_mega_conditions_edit_where_their_pulse_lies); the order of the datasets: MIOX #
 # gives the scan first and what is stored with it after, spec2nii a reference first; they are      #
 # compared by name. Grids hold data where spec2nii's are empty (zeros, _empty): reconstructed      #
@@ -736,6 +737,9 @@ def _compare_twix(path: Path) -> None:
     assert set(expected) <= {d.name for d in got}
     header = _twix_measurement(path)["hdr"]
     alti, sex = header["MeasYaps"].get(("alTI", "0")), header["Meas"].get("PatientSex")
+    sequence = str(header["Meas"].get("tSequenceFileName", "")).lower()
+    named = re.search(r"edit_859|eja_svs_mslaser", sequence) and header["Meas"].get(
+        "tSequenceString") != "mgs_svs_ed"  # MEGA conditions MIOX names
     for d in got:
         if d.name not in expected:
             continue
@@ -749,8 +753,8 @@ def _compare_twix(path: Path) -> None:
             np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
             tags = list(image.dim_tags)
             index = list(d.dim_tags).index("DIM_EDIT") if "DIM_EDIT" in d.dim_tags else None
-            if "edit_859" in str(header["Meas"].get("tSequenceFileName", "")).lower() and \
-                    index is not None and tags[index] == "DIM_USER_0":  # Ide, a user counter
+            if "edit_859" in sequence and index is not None and \
+                    tags[index] == "DIM_USER_0":  # Ide, a user counter
                 tags[index] = "DIM_EDIT"
             assert list(d.dim_tags) == tags, (d.name, d.dim_tags)
         np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
@@ -771,6 +775,8 @@ def _compare_twix(path: Path) -> None:
                 reference = reference.strip('"')
             elif key == "WaterSuppressed" and name.endswith("_ref"):
                 reference = False  # XA product reference scans: unsuppressed water
+            elif key == "EditPulse" and named and reference is None:
+                reference = value  # test_private_named_mega_conditions_edit_where_their_pulse_lies
             elif key == "PatientSex" and isinstance(reference, str):  # spec2nii: 1 M, 2 F
                 reference = {"M": "F", "F": "M"}.get(reference, "O" if sex == 3.0 else None)
             if isinstance(reference, float):
@@ -797,8 +803,8 @@ def test_private_twix_equals_spec2nii(private_roots):
 @pytest.mark.data
 def test_private_named_mega_conditions_edit_where_their_pulse_lies(private_roots):
     """WIP 859 and eja_svs_mslaser: the condition named ON keeps less than half the OFF one's
-    signal around the edit pulse (1.6 to 2.15 ppm) per that of 2.8 to 3.4 ppm. Paths are not
-    recorded."""
+    signal around the edit pulse (1.6 to 2.15 ppm) per that of 2.8 to 3.4 ppm, and its stated
+    pulse lies lower. Paths are not recorded."""
     found = 0
     for path in _twixes(private_roots):
         sequence = str(_twix_measurement(path)["hdr"]["Meas"].get("tSequenceFileName", "")).lower()
@@ -820,6 +826,8 @@ def test_private_named_mega_conditions_edit_where_their_pulse_lies(private_roots
                             for low, high in ((1.6, 2.15), (2.8, 3.4)))
         ratio = pulse / reference
         assert ratio[conditions.index("ON")] < 0.5 * ratio[conditions.index("OFF")]
+        edit = d.meta.get("EditPulse")
+        assert edit is None or edit["ON"]["PulseOffset"] < edit["OFF"]["PulseOffset"]
         found += 1
     if not found:
         pytest.skip("no WIP 859 or eja_svs_mslaser twix in the private data")

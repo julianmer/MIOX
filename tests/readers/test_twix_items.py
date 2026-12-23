@@ -201,19 +201,32 @@ def test_edited_scan_with_more_counters_than_dimensions_is_split_by_its_last_cou
         assert np.array_equal(s.data[0, 0, 0], data[..., 2 * n:2 * n + 2].conj())
 
 
-@pytest.mark.parametrize("sequence, counters, freq1, expected", [
-    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], None, ["ON", "OFF"]),
-    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], 7.7, ["OFF", "ON"]),
-    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], 1.9, ["ON", "OFF"]),
+@pytest.mark.parametrize("sequence, counters, wip, expected, pulses", [
+    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], {"7": 1.7, "8": 100.0, "9": 4.7},
+     ["ON", "OFF"], {"ON": 1.7, "OFF": 7.7}),
+    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], {"9": 4.7}, ["ON", "OFF"], None),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 7.7, "3": 1.7, "6": 100.0},
+     ["OFF", "ON"], {"OFF": 7.7, "ON": 1.7}),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
+     {"ON": 1.9, "OFF": 7.5}),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 7.7}, ["OFF", "ON"], None),
 ])
-def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters, freq1, expected):
+def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters, wip, expected,
+                                                             pulses):
     shape = [8, 2, 2, 4] if counters[2] == "Eco" else [8, 2, 4, 2]
     mrs = measurement(sequence=sequence, image=Stream(signal(*shape), counters))
-    if freq1 is not None:
-        mrs.hdr["Phoenix"][("sWipMemBlock", "adFree", "2")] = freq1
+    phoenix = mrs.hdr["Phoenix"]
+    for index in ("8", "9", "10"):  # the helper's MEGA pulses of mgs_svs_ed
+        del phoenix[("sWipMemBlock", "adFree", index)]
+    phoenix |= {("sWipMemBlock", "adFree", k): v for k, v in wip.items()}
     [d] = mrs._single("image", np.eye(4), {})
     tag = d.tags[counters.index("Ide" if "Ide" in counters else "Eco") - 1]  # tags follow Col
     assert tag[0] == "DIM_EDIT" and tag[2] == {"EditCondition": expected}
+    if pulses is None:
+        assert "EditPulse" not in d.values
+    else:
+        stated = {c: p["PulseOffset"] for c, p in d.values["EditPulse"][0].items()}
+        assert stated == pytest.approx(pulses) and list(stated) == expected
 
 
 @pytest.mark.parametrize("sequence, counters, shape, tags", [
