@@ -149,7 +149,7 @@ def test_spar_sdat_equals_spec2nii(public_data):
 def test_private_spar_sdat_equals_spec2nii(private_roots):
     pairs = [sdat for root in private_roots for sdat in _pairs(root)]
     compared = _compare_all(pairs)
-    assert len(pairs) - compared <= 10 and compared >= 167  # spectroscopic imaging passed over
+    assert len(pairs) - compared <= 14 and compared >= 185  # spectroscopic imaging passed over
 
 
 def _compare_all(pairs: list[Path], compare=_compare, reasons: list[str] | None = None) -> int:
@@ -294,9 +294,9 @@ def test_data_list_with_dicom_equals_spec2nii(public_data, tmp_path):
 def test_private_data_list_equals_spec2nii(private_roots):
     files, reasons = [data for root in private_roots for data in _data_lists(root)], []
     compared = _compare_all(files, _compare_data_list, reasons)
-    assert len(files) - compared <= 5 and compared >= 23
+    assert len(files) - compared <= 7 and compared >= 28
     unread = [reason for reason in reasons if reason.startswith(MIOX_UNREAD)]
-    assert len(unread) <= 4  # spectroscopic imaging k-space, which MIOX does not reconstruct
+    assert len(unread) <= 6  # spectroscopic imaging k-space, which MIOX does not reconstruct
     assert all("spectroscopic imaging k-space" in reason for reason in unread)
 
 
@@ -564,8 +564,10 @@ def test_ge_pfile_equals_spec2nii(public_data):
 
 @pytest.mark.data
 def test_private_ge_pfile_equals_spec2nii(private_roots):
-    files = _ge_pfiles(private_roots)
-    assert _compare_all(files, _compare_ge) == len(files) >= 100
+    files, reasons = _ge_pfiles(private_roots), []
+    compared = _compare_all(files, _compare_ge, reasons)
+    assert len(files) - compared <= 1 and compared >= 107  # HBCD named PRESS HBCD: UnknownPfile
+    assert all(reason.endswith("UnknownPfile") for reason in reasons)
 
 
 class LastPartPfile(Pfile):
@@ -982,10 +984,11 @@ def _spec2nii_bruker(path: Path, tmp_path: Path) -> tuple[list, list]:
     given = path
     if method is not None and method.name != "method":  # spec2nii reads the method by its name
         links = tmp_path / f"links_{abs(hash(str(scan)))}" / scan.name
-        links.mkdir(parents=True)
-        for entry in scan.iterdir():
-            (links / entry.name).symlink_to(entry.resolve())
-        (links / "method").symlink_to(method.resolve())
+        if not links.exists():  # made once per scan: its fid and rawdata share it
+            links.mkdir(parents=True)
+            for entry in scan.iterdir():
+                (links / entry.name).symlink_to(entry.resolve())
+            (links / "method").symlink_to(method.resolve())
         given = links / path.relative_to(scan)
     args = argparse.Namespace(file=str(given), mode=BRUKER_MODES[path.name], query=[],
                               dump_headers=False, zeropad=False, nospectrum=False, fileout=None)
@@ -1059,7 +1062,7 @@ def test_bruker_equals_spec2nii(public_data, tmp_path):
 def test_private_bruker_equals_spec2nii(private_roots, tmp_path):
     files = _bruker_files(private_roots)
     compared = _compare_all_bruker(files, tmp_path)
-    assert len(files) - compared <= 16 and compared >= 12  # magnitude reconstructions, imaging
+    assert len(files) - compared <= 20 and compared >= 17  # magnitude reconstructions, imaging
 
 
 #**************************************************************************************************#

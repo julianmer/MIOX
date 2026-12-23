@@ -82,13 +82,15 @@ def test_private_sdat_imaging_grid_equals_the_dicom(private_roots):
         for ours in load(spar):
             if np.prod(ours.data.shape[:3]) == 1:
                 continue
-            candidates = [p for p in spar.parent.parent.rglob("*") if p.is_file()
+            candidates = [theirs for p in spar.parent.parent.rglob("*") if p.is_file()
                           and not p.name.startswith("._")
-                          and Sniffer().sniff(p).format == Format.DICOM_MRS]
+                          and Sniffer().sniff(p).format == Format.DICOM_MRS
+                          for theirs in load(p)
+                          if "philips" in str(theirs.meta.get("Manufacturer", "")).lower()]
             if not candidates:
                 continue
-            matches = [(_corr(ours.data, theirs.data), theirs) for path in candidates
-                       for theirs in load(path) if theirs.data.shape == ours.data.shape]
+            matches = [(_corr(ours.data, theirs.data), theirs) for theirs in candidates
+                       if theirs.data.shape == ours.data.shape]
             assert matches, "no spectroscopy DICOM beside the grid has its shape"
             best, theirs = max(matches, key=lambda m: m[0])
             assert best > 0.9999
