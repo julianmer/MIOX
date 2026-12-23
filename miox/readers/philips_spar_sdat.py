@@ -41,20 +41,22 @@ from miox.sniffing import Format, Sniff
 # left-handed frame: they are conjugated. A single voxel (volume_selection_enable yes) gets the    #
 # box's affine: sizes lr, ap, cc, turned by the angulations (-lr, -ap, cc; intrinsic x, y, z) and  #
 # centred at the off-centres (-lr, -ap, cc); without it a 10 m voxel. Spectroscopic imaging rows   #
-# are put on their grid (dim2 x, dim3 y, dim4 z points, x fastest) with the SI geometry: in-plane  #
-# voxels of phase_encoding_fov / dim2 points, slice_thickness, centred at the si_*_off_center      #
-# offsets and turned by the si_*_angulation angles, x and y running from right to left and front   #
-# to back (equal to the scanner's DICOM of the same scan). Several rows of a single voxel are      #
-# DIM_DYN; all-zero indices of a higher dimension are left out. HYPER (scan_id HYPER) splits as    #
-# the sequence acquires: the act file's first 32 rows are the short-TE block (35 ms), the rest the #
-# HERCULES edit conditions A to D in turn (80 ms); the ref file's water references are every 32nd  #
-# row, alternating 80 and 35 ms. An edited (MEGA) 1H scan interleaves its edit conditions; the     #
-# SPAR states neither the editing nor which comes first. A scan is taken as edited where its       #
-# scan_id or file name holds mega, gaba or edit; the condition of the even and odd rows is then    #
-# found in the data: the editing pulse co-edits NAA, so ON is the mean with the lower NAA (2.01    #
-# ppm) per creatine (3.03 ppm) peak height. The rows become DIM_DYN x DIM_EDIT (ON first) where    #
-# the two differ, else they stay DIM_DYN, with a note either way. Keys and units as spec2nii       #
-# writes them, with the inversion time in s and the patient position as a DICOM code.              #
+# are put on their grid (dim2 x, dim3 y, dim4 z or slice points, x fastest; where the SPAR's rows  #
+# count one slice of a 3D CSI, the SDAT holds every slice) with the SI geometry: in-plane voxels   #
+# of phase_encoding_fov / dim2 points, slice_thickness (several slices: slice_distance apart, the  #
+# first lowest, which no sample shows), centred at the si_*_off_center offsets and turned by the   #
+# si_*_angulation angles, x and y running from right to left and front to back (equal to the       #
+# scanner's DICOM of the same scan). Several rows of a single voxel are DIM_DYN; all-zero indices  #
+# of a higher dimension are left out. HYPER (scan_id HYPER) splits as the sequence acquires: the   #
+# act file's first 32 rows are the short-TE block (35 ms), the rest the HERCULES edit conditions A #
+# to D in turn (80 ms); the ref file's water references are every 32nd row, alternating 80 and 35  #
+# ms. An edited (MEGA) 1H scan interleaves its edit conditions; the SPAR states neither the        #
+# editing nor which comes first. A scan is taken as edited where its scan_id or file name holds    #
+# mega, gaba or edit; the condition of the even and odd rows is then found in the data: the        #
+# editing pulse co-edits NAA, so ON is the mean with the lower NAA (2.01 ppm) per creatine (3.03   #
+# ppm) peak height. The rows become DIM_DYN x DIM_EDIT (ON first) where the two differ, else they  #
+# stay DIM_DYN, with a note either way. Keys and units as spec2nii writes them, with the inversion #
+# time in s and the patient position as a DICOM code.                                              #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsSparSdatReader(Reader):
@@ -86,7 +88,7 @@ class PhilipsSparSdatReader(Reader):
         spar, sdat = self._pair(sniff)
         header = self.read_spar(spar)
         notes: list[str] = []
-        data = self.read_sdat(sdat, int(header["samples"]), int(header["rows"])).conj()
+        data = self.read_sdat(sdat, int(header["samples"]), self.rows(header, sdat)).conj()
         data, affine, grid_notes = self._geometry(data, header)
         notes += grid_notes
         values = self._values(header, sdat, notes)
@@ -140,6 +142,16 @@ class PhilipsSparSdatReader(Reader):
         if len(text) > 1 and text[0] == text[-1] == '"':
             text = text[1:-1]
         return text or None
+
+    @staticmethod
+    def rows(header: dict, sdat: Path) -> int:
+        """The SDAT's rows: the SPAR's, times the slices (dim4) where it counts one slice's and
+        the file holds every slice."""
+        rows, slices = int(header["rows"]), int(header.get("dim4_pnts") or 1)
+        whole = 8 * int(header["samples"]) * rows * slices
+        if header.get("dim4_direction") == "slice" and sdat.stat().st_size == whole:
+            return rows * slices
+        return rows
 
     @staticmethod
     def read_sdat(path: Path, samples: int, rows: int) -> np.ndarray:
@@ -206,7 +218,8 @@ class PhilipsSparSdatReader(Reader):
             return None
         sizes = {header.get(f"dim{n}_direction"): int(header.get(f"dim{n}_pnts") or 1)
                  for n in (2, 3, 4)}
-        nx, ny, nz = (sizes.get(axis, 1) for axis in ("x", "y", "z"))
+        nx, ny = sizes.get("x", 1), sizes.get("y", 1)
+        nz = sizes.get("z", sizes.get("slice", 1))  # 3D CSI: the slab's phase-encoded slices
         if nx * ny * nz != data.shape[1]:
             notes.append(f"phase encoding on, but the {data.shape[1]} rows are not the {nx} x {ny} "
                          f"x {nz} grid the SPAR states (dim2-dim4): kept in file order, as the "
@@ -221,11 +234,16 @@ class PhilipsSparSdatReader(Reader):
             notes.append(f"{note}; the SPAR states no imaging geometry: voxel positions unknown")
             return grid, np.eye(4)
         size = float(header["phase_encoding_fov"]) / nx
+        height = float(header["slice_thickness"])  # one slice: the slab
+        if nz > 1:  # slices slice_distance apart, else the slab shared out
+            spacing = header.get("slice_distance")
+            height = float(spacing) if isinstance(spacing, (int, float)) else height / nz
+            note += "; the first slice lowest (along cc), as for a z dimension: not verified"
         angles = [-header["si_lr_off_angulation"], -header["si_ap_off_angulation"],
                   header["si_cc_off_angulation"]]
         centre = [-header["si_lr_off_center"], -header["si_ap_off_center"],
                   header["si_cc_off_center"]]
-        affine = self.box(angles, [size, size, float(header["slice_thickness"])], centre)
+        affine = self.box(angles, [size, size, height], centre)
         affine[:3, :2] *= -1  # x from right to left, y from front to back
         affine[:3, 3] -= affine[:3, :3] @ ((np.array([nx, ny, nz]) - 1) / 2)
         notes.append(note)

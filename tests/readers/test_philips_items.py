@@ -8,8 +8,8 @@
 #                                                                                                  #
 # Purpose: Philips spectroscopy: the edit conditions of a MEGA SDAT found in its rows, the order   #
 #          of a data/list's datasets, its transient pairs with a transient missing, the enhanced   #
-#          DICOM's shared echo time and the frames of a series of files. Synthetic data, and       #
-#          public samples.                                                                         #
+#          DICOM's shared echo time, the frames of a series of files and the slices of a 3D CSI    #
+#          SDAT. Synthetic data, and public samples.                                               #
 #                                                                                                  #
 ####################################################################################################
 
@@ -242,3 +242,32 @@ def test_files_of_multi_frame_series_follow_along_one_dim_dyn(public_data, tmp_p
         np.testing.assert_array_equal(both.data[..., :frames], one.data)
         np.testing.assert_array_equal(both.data[..., frames:], 2 * one.data)
         assert both.values["OriginalFile"][0] == ["a.dcm", "b.dcm"]
+
+
+#**************************************************************************************************#
+#                                        3D CSI SDAT slices                                        #
+#**************************************************************************************************#
+CSI_3D = {"samples": 4, "rows": 49, "phase_encoding_enable": "yes", "phase_encoding_fov": 210,
+          "dim2_pnts": 7, "dim2_direction": "x", "dim3_pnts": 7, "dim3_direction": "y",
+          "dim4_pnts": 6, "dim4_direction": "slice", "slice_thickness": 180, "slice_distance": 30,
+          "si_lr_off_angulation": 0, "si_ap_off_angulation": 0, "si_cc_off_angulation": 0,
+          "si_lr_off_center": 0, "si_ap_off_center": 0, "si_cc_off_center": 0}
+
+
+@pytest.mark.parametrize(("spectra", "rows"), [(294, 294), (49, 49)])
+def test_3d_csi_sdat_holds_the_rows_of_every_slice(tmp_path, spectra, rows):
+    # the SPAR's rows count one slice (7 x 7); the SDAT holds all six where its size says so
+    sdat = tmp_path / "csi.SDAT"
+    sdat.write_bytes(bytes(8 * CSI_3D["samples"] * spectra))
+    assert PhilipsSparSdatReader.rows(CSI_3D, sdat) == rows
+
+
+def test_3d_csi_slices_on_their_grid_slice_distance_apart():
+    data = np.arange(294) * np.ones((4, 1))  # every row's index in its points
+    notes = []
+    grid, affine = PhilipsSparSdatReader()._grid(data, CSI_3D, notes)
+    assert grid.shape == (7, 7, 6, 4)
+    assert grid[2, 3, 4, 0] == 2 + 7 * 3 + 49 * 4  # x fastest, slices slowest
+    np.testing.assert_allclose(np.diag(affine)[:3], [-30, -30, 30])
+    np.testing.assert_allclose(affine @ [3, 3, 2.5, 1], [0, 0, 0, 1], atol=1e-9)  # centred
+    assert "not verified" in notes[0]
