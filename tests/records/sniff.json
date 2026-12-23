@@ -17269,6 +17269,21 @@
   "vendor": null,
   "kind": "imaging"
  },
+ "fida/LICENSE.txt": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "fida/exampleData/GE/sample01_press/press/P17920.7": {
+  "format": "ge_pfile",
+  "vendor": "ge",
+  "kind": "raw"
+ },
+ "fida/exampleData/GE/sample02_megapress/megapress/P21504.7": {
+  "format": "ge_pfile",
+  "vendor": "ge",
+  "kind": "raw"
+ },
  "fsl_mrs_testdata/LICENSE": {
   "format": "unknown",
   "vendor": null,

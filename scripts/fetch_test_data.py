@@ -131,6 +131,7 @@ class DataFetcher:
         "dcm_qa_uih": "f3bd991a98eaf49a6f928f276a41f666d658a64b",
         "dcm_qa_xa30": "54a9f42222e2ebef6f24e01f9c618fe85ff63b2b",
         "dicompare": "049c107224b128b4f6191133286a109d6a9e36fa",
+        "fida": "bc9edd2f76ccaeeeeb6696ea7b5dc4a0ee1f73bd",
         "dmiwizard": "4d17867b879ea3ecfe0160dab24b1c753d26be81",
         "fsl_mrs_testdata": "7aa0305e543426ad903f5e9207443771d804f4ce",
         "hyperpolarized_toolbox": "729f0d74d3f8d707a5f992a83aada9e45f53dc75",
@@ -252,6 +253,9 @@ class DataFetcher:
             ["sample_basis_sets"],
         ),
         "osprey": ("https://github.com/schorschinho/osprey.git", ["fit/basissets", "exampledata"]),
+        "fida": (  # FID-A's GE example P-files, PRESS and MEGA-PRESS (BSD-3, LFS)
+            "https://github.com/CIC-methods/FID-A.git", ["/exampleData/GE", "/LICENSE.txt"],
+        ),
         "bids_examples": (  # MRS-BIDS example trees, empty data files (no licence: local only)
             "https://github.com/bids-standard/bids-examples.git", ["mrs_*"],
         ),
