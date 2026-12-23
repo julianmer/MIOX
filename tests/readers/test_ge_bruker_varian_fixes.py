@@ -132,6 +132,34 @@ def test_isthmus_of_a_stopped_scan(frames):
     assert ref_short.data[0, 0, 0, 0, :, 0].real.tolist() == frame[33::66].tolist()
 
 
+@pytest.mark.parametrize("site", ["G1", "G4", "G5", "G6", "G7", "G8"])
+def test_edit_on_is_the_condition_that_edits(public_data, site):
+    # Big GABA MEGA-PRESS, ON - OFF by the labels: NAA (2.01 ppm) negative, GABA (3.0) positive;
+    # G1 and G6 store OFF first (user20 their pulse above water)
+    path = _sample(public_data, f"spec2nii_test_data/ge/pFiles/MEGA/Big_GABA/{site}/"
+                                "S01_GABA_68_noID.7")
+    metab, water = miox.load(path)
+    conditions = metab.dim_info[7]["header"]["EditCondition"]
+    assert conditions == (["OFF", "ON"] if site in ("G1", "G6") else ["ON", "OFF"])
+    fids = metab.data[0, 0, 0]  # (time, coil, transient, condition)
+    reference = water.data[0, 0, 0, 0].reshape(water.data.shape[4], -1).mean(axis=1)
+    combined = (fids * (reference.conj() / abs(reference))[:, None, None]).sum(1).mean(1)
+    n, dwell = combined.shape[0], metab.dwelltime
+    window = np.exp(-4 * dwell * np.arange(n))[:, None]
+    spectra = np.fft.fftshift(np.fft.fft(combined * window, axis=0), axes=0)
+    ppm = 4.68 - np.fft.fftshift(np.fft.fftfreq(n, dwell)) / metab.spectrometer_frequency
+    total = spectra.sum(axis=1)
+    creatine = total[np.argmax(abs(total) * ((ppm > 2.95) & (ppm < 3.1)))]
+    on, off = (spectra[:, conditions.index(c)] for c in ("ON", "OFF"))
+    difference = ((on - off) * creatine.conj() / abs(creatine) ** 2).real  # Cr real, 1
+
+    def peak(low, high):
+        inside = difference[(ppm > low) & (ppm < high)]
+        return inside[np.argmax(abs(inside))]
+
+    assert peak(1.95, 2.07) < -0.3 and peak(2.9, 3.1) > 0.03
+
+
 #**************************************************************************************************#
 #                                              Varian                                              #
 #**************************************************************************************************#

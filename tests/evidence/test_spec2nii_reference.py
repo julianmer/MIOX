@@ -427,9 +427,10 @@ def test_private_philips_dicom_equals_spec2nii(private_roots, tmp_path):
 # (ge_rdb_fields) are checked against spec2nii's ctypes structures for every revision it knows,    #
 # and the header values of every P-file, spectroscopy or not, against its reading. Differences     #
 # named: no InversionTime where the header holds 0 and no PatientSex where none was entered        #
-# (spec2nii: 0.0 and "O"). A psd name stated as a path is read by its last part; spec2nii, which   #
-# shortens only a path ending in gaba, is given that part (FID-A's MEGA-PRESS example,             #
-# /usr/g/bin/repress7).                                                                            #
+# (spec2nii: 0.0 and "O"), and of two edit conditions the one whose pulse lies lower ON (spec2nii: #
+# user20's, also where it is the OFF pulse above water). A psd name stated as a path is read by    #
+# its last part; spec2nii, which shortens only a path ending in gaba, is given that part (FID-A's  #
+# MEGA-PRESS example, /usr/g/bin/repress7).                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 SPEC2NII_REVISIONS = (7, 8, 9, 10, 11, 14.0, 14.1, 14.2, 14.3, 15.000, 15.001, 16.000, 20.001,
@@ -541,6 +542,9 @@ def _compare_ge(path: Path, pfile_type: type = Pfile) -> None:
             reference = _stated(reference)
             if key == "SequenceName" and pfile_type is not Pfile:
                 reference = pfile.stated_psd  # spec2nii was given its last part
+            if key == "EditPulse" and set(reference or ()) == {"ON", "OFF"} and \
+                    reference["ON"]["PulseOffset"] > reference["OFF"]["PulseOffset"]:
+                reference = {"ON": reference["OFF"], "OFF": reference["ON"]}  # by frequency
             if (key, reference) in (("InversionTime", 0.0), ("PatientSex", "O")):
                 reference = None  # the header states neither: MIOX leaves the key out
             if isinstance(reference, float):

@@ -418,16 +418,16 @@ class GePfileReading:
 # (metabolites, eddy-current references) or 0 (8 references: the unsuppressed OVS-free ones,       #
 # _ref_no_ovs). oSLASER one echo: water frames 0, 1, 4, 5 _quant, 2, 3, 6, 7 _ecc. Edited          #
 # sequences: DIM_COIL x DIM_DYN x DIM_EDIT, two conditions with the edit pulses of user20-22       #
-# (offsets in Hz, duration in µs) unless the waveform user19 is 19 (HERMES, HERCULES). HBCD2       #
-# (ISTHMUS): after the noise readout, blocks of one reference and 32 transients: the first block's #
-# reference at 80 ms, then 35 ms and 80 ms alternating; the first block's transients short TE, the #
-# rest HERCULES (A to D in turn, whole sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL,    #
-# sLASER CNI, PRESS CSI): k-space Fourier transformed (shifted) along x, y, z. Keys from the       #
-# header in s, Hz, degrees; the nucleus from the frequency over the field strength                 #
-# (GeRdbHeader.nucleus; 1H when the field strength is 0, left out when no nucleus matches).        #
-# oSLASER with other than 8 water frames: one _ref. Spectroscopic imaging of several time points:  #
-# DIM_COIL x DIM_DYN. no_layout names why a sequence has no layout here (the P-file reader then    #
-# gives its frames as acquired).                                                                   #
+# (offsets in Hz, duration in µs; the lower offset is ON, stored first or second) unless the       #
+# waveform user19 is 19 (HERMES, HERCULES). HBCD2 (ISTHMUS): after the noise readout, blocks of    #
+# one reference and 32 transients: the first block's reference at 80 ms, then 35 ms and 80 ms      #
+# alternating; the first block's transients short TE, the rest HERCULES (A to D in turn, whole     #
+# sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL, sLASER CNI, PRESS CSI): k-space Fourier #
+# transformed (shifted) along x, y, z. Keys from the header in s, Hz, degrees; the nucleus from    #
+# the frequency over the field strength (GeRdbHeader.nucleus; 1H when the field strength is 0,     #
+# left out when no nucleus matches). oSLASER with other than 8 water frames: one _ref.             #
+# Spectroscopic imaging of several time points: DIM_COIL x DIM_DYN. no_layout names why a sequence #
+# has no layout here (the P-file reader then gives its frames as acquired).                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileMrs:
@@ -638,16 +638,21 @@ class GePfileMrs:
         return spectra
 
     def _editing(self, data: np.ndarray) -> tuple:
-        """The edit dimension's tag and, for two conditions, the edit pulses (user20-22)."""
+        """The edit dimension's tag and, for two conditions, the edit pulses: the first condition
+        stored has user20's offset, the second user21's (duration user22); the one at the lower
+        frequency is ON (the edited resonance's partner lies below water, the OFF pulse mirrors
+        it above)."""
         hdr = self.hdr
         if data.shape[-1] != 2 or hdr.rhi_user19 == 19.0:
             return "DIM_EDIT", None
         mhz = float(hdr.rhr_rh_ps_mps_freq * 1e-7)
         duration = hdr.rhi_user22 if hdr.rhi_user22 > 0 else 16000
-        pulses = {"ON": {"PulseOffset": hdr.rhi_user20 / mhz, "PulseDuration": duration / 1e6},
-                  "OFF": {"PulseOffset": hdr.rhi_user21 / mhz, "PulseDuration": duration / 1e6}}
+        first, second = ({"PulseOffset": offset / mhz, "PulseDuration": duration / 1e6}
+                         for offset in (hdr.rhi_user20, hdr.rhi_user21))
+        conditions = ["ON", "OFF"] if hdr.rhi_user20 <= hdr.rhi_user21 else ["OFF", "ON"]
+        pulses = dict(zip(conditions, (first, second), strict=True))
         edit = ("DIM_EDIT", "MEGA-EDITED j-difference editing, two conditions",
-                {"EditCondition": ["ON", "OFF"]})
+                {"EditCondition": conditions})
         return edit, pulses
 
     def _isthmus(self, raw: np.ndarray) -> list[Spectrum]:
