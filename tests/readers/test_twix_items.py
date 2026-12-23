@@ -8,7 +8,8 @@
 #                                                                                                  #
 # Purpose: Siemens twix spectroscopy: the scan before what is stored with it, phase correction     #
 #          streams as stored, one slice normal for grid and affine, k-space where a grid is not    #
-#          reconstructed, layouts of rare counter sets (synthetic streams) and an unknown sex.     #
+#          reconstructed, layouts of rare counter sets (synthetic streams), MEGA conditions on a   #
+#          counter of their own named and an unknown sex.                                          #
 #                                                                                                  #
 ####################################################################################################
 
@@ -198,6 +199,33 @@ def test_edited_scan_with_more_counters_than_dimensions_is_split_by_its_last_cou
         assert s.data.shape == (1, 1, 1, 8, 2, 3, 2)
         assert s.tags[:2] == ("DIM_COIL", "DIM_USER_0") and s.tags[2][0] == "DIM_EDIT"
         assert np.array_equal(s.data[0, 0, 0], data[..., 2 * n:2 * n + 2].conj())
+
+
+@pytest.mark.parametrize("sequence, counters, freq1, expected", [
+    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], None, ["ON", "OFF"]),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], 7.7, ["OFF", "ON"]),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], 1.9, ["ON", "OFF"]),
+])
+def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters, freq1, expected):
+    shape = [8, 2, 2, 4] if counters[2] == "Eco" else [8, 2, 4, 2]
+    mrs = measurement(sequence=sequence, image=Stream(signal(*shape), counters))
+    if freq1 is not None:
+        mrs.hdr["Phoenix"][("sWipMemBlock", "adFree", "2")] = freq1
+    [d] = mrs._single("image", np.eye(4), {})
+    tag = d.tags[counters.index("Ide" if "Ide" in counters else "Eco") - 1]  # tags follow Col
+    assert tag[0] == "DIM_EDIT" and tag[2] == {"EditCondition": expected}
+
+
+@pytest.mark.parametrize("sequence, counters, shape, tags", [
+    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], [8, 2, 4, 3],  # not two conditions
+     ("DIM_COIL", "DIM_DYN", "DIM_USER_0")),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], [8, 2, 2, 4],  # Spec_MEGA_Freq1 not stated
+     ("DIM_COIL", "DIM_EDIT", "DIM_DYN")),
+])
+def test_mega_conditions_left_unnamed(sequence, counters, shape, tags):
+    mrs = measurement(sequence=sequence, image=Stream(signal(*shape), counters))
+    [d] = mrs._single("image", np.eye(4), {})
+    assert d.tags == tags
 
 
 def test_split_names_follow_the_counters_of_the_axes():

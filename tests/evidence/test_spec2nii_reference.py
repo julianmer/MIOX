@@ -655,14 +655,16 @@ def test_private_rda_equals_spec2nii(private_roots):
 # of a float, coil names without quotes, the inversion time from MeasYaps alTI[0] in s, none where #
 # it is 0 (spec2nii: µs on XA, none or TI_Time unscaled on VB to VE), Meas PatientSex 1 as F and 2 #
 # as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product reference    #
-# scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed); the   #
-# order of the datasets: MIOX gives the scan first and what is stored with it after, spec2nii a    #
-# reference first; they are compared by name. Grids hold data where spec2nii's are empty (zeros,   #
-# _empty): reconstructed (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time #
-# of the oversampled readout); there only the geometry and the other keys are compared. A phase    #
-# correction stream is laid out as (points, coils, frames) for every sequence: one spec2nii cannot #
-# lay out by the sequence's rules has no counterpart, and no other dataset may lack one. A noise   #
-# stream has no dwell time (the noise scan's is not stated).                                       #
+# scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed), the   #
+# two MEGA conditions of WIP 859 on Ide DIM_EDIT (spec2nii: DIM_USER_0;                            #
+# test_private_named_mega_conditions_edit_where_their_pulse_lies); the order of the datasets: MIOX #
+# gives the scan first and what is stored with it after, spec2nii a reference first; they are      #
+# compared by name. Grids hold data where spec2nii's are empty (zeros, _empty): reconstructed      #
+# (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time of the oversampled     #
+# readout); there only the geometry and the other keys are compared. A phase correction stream is  #
+# laid out as (points, coils, frames) for every sequence: one spec2nii cannot lay out by the       #
+# sequence's rules has no counterpart, and no other dataset may lack one. A noise stream has no    #
+# dwell time (the noise scan's is not stated).                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 TWIX_KEYS = KEYS + ("ExcitationFlipAngle", "ManufacturersModelName", "DeviceSerialNumber",
@@ -745,7 +747,12 @@ def _compare_twix(path: Path) -> None:
             assert len(kspace) == (0 if reconstructed and d.name == path.stem else 1)
         else:
             np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
-            assert list(d.dim_tags) == list(image.dim_tags), (d.name, d.dim_tags)
+            tags = list(image.dim_tags)
+            index = list(d.dim_tags).index("DIM_EDIT") if "DIM_EDIT" in d.dim_tags else None
+            if "edit_859" in str(header["Meas"].get("tSequenceFileName", "")).lower() and \
+                    index is not None and tags[index] == "DIM_USER_0":  # Ide, a user counter
+                tags[index] = "DIM_EDIT"
+            assert list(d.dim_tags) == tags, (d.name, d.dim_tags)
         np.testing.assert_allclose(d.affine, image.getAffine("voxel", "world"), atol=1e-9)
         oversampled = 2 if empty and d.meta["kSpace"] != [False, False, False] else 1
         if d.name.endswith("_noise"):  # the noise scan's dwell time is not stated
@@ -785,6 +792,37 @@ def test_twix_equals_spec2nii(public_data):
 def test_private_twix_equals_spec2nii(private_roots):
     files = _twixes(private_roots)
     assert _compare_all(files, _compare_twix) == len(files) > 0
+
+
+@pytest.mark.data
+def test_private_named_mega_conditions_edit_where_their_pulse_lies(private_roots):
+    """WIP 859 and eja_svs_mslaser: the condition named ON keeps less than half the OFF one's
+    signal around the edit pulse (1.6 to 2.15 ppm) per that of 2.8 to 3.4 ppm. Paths are not
+    recorded."""
+    found = 0
+    for path in _twixes(private_roots):
+        sequence = str(_twix_measurement(path)["hdr"]["Meas"].get("tSequenceFileName", "")).lower()
+        if "edit_859" not in sequence and "eja_svs_mslaser" not in sequence:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            d = miox.load(path)[0]
+        index = list(d.dim_tags).index("DIM_EDIT")
+        conditions = d.dim_info[5 + index]["header"]["EditCondition"]
+        if sorted(conditions) != ["OFF", "ON"]:  # HERMES of the universal sequence
+            continue
+        fids = np.moveaxis(d.data[0, 0, 0], 1 + index, -1)  # (time, coil, transients, condition)
+        mean = fids.reshape(fids.shape[0], fids.shape[1], -1, 2).mean(axis=2)
+        n = mean.shape[0]
+        ppm = 4.68 - np.fft.fftshift(np.fft.fftfreq(n, d.dwelltime)) / d.spectrometer_frequency
+        spectra = abs(np.fft.fftshift(np.fft.fft(mean, axis=0), axes=0)).sum(axis=1)
+        pulse, reference = (spectra[(ppm > low) & (ppm < high)].sum(axis=0)
+                            for low, high in ((1.6, 2.15), (2.8, 3.4)))
+        ratio = pulse / reference
+        assert ratio[conditions.index("ON")] < 0.5 * ratio[conditions.index("OFF")]
+        found += 1
+    if not found:
+        pytest.skip("no WIP 859 or eja_svs_mslaser twix in the private data")
 
 
 def test_xa_reference_scans_are_unsuppressed(public_data):
