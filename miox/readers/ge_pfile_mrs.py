@@ -411,27 +411,28 @@ class GePfileReading:
 #                                           GePfileMrs                                             #
 #**************************************************************************************************#
 #                                                                                                  #
-# The datasets of a spectroscopy P-file by its sequence (psd name, lower case; a path ending in    #
-# gaba is gaba; HBCD with a PRESS protocol is HBCD PRESS). PROBE-P and its kin: metabolites and    #
-# water references (_ref), DIM_COIL x DIM_DYN; HBCD PRESS stores user19 water frames, then user4   #
-# metabolite frames (checked by their amplitudes). sLASER: TxOffset -2 ppm (metabolites, eddy-     #
-# current references) or 0 (8 references: the unsuppressed OVS-free ones, _ref_no_ovs). oSLASER    #
-# one echo: water frames 0, 1, 4, 5 _quant, 2, 3, 6, 7 _ecc. Edited sequences: DIM_COIL x DIM_DYN  #
-# x DIM_EDIT, two conditions with the edit pulses of user20-22 (offsets in Hz, duration in µs)     #
-# unless the waveform user19 is 19 (HERMES, HERCULES). HBCD2 (ISTHMUS): after the noise readout,   #
-# blocks of one reference and 32 transients: the first block's reference at 80 ms, then 35 ms and  #
-# 80 ms alternating; the first block's transients short TE, the rest HERCULES (A to D in turn,     #
-# whole sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL, sLASER CNI, PRESS CSI): k-space   #
-# Fourier transformed (shifted) along x, y, z. Keys from the header in s, Hz, degrees; the nucleus #
-# from the frequency over the field strength (GeRdbHeader.nucleus; 1H when the field strength is   #
-# 0, left out when no nucleus matches). oSLASER with other than 8 water frames: one _ref.          #
-# Spectroscopic imaging of several time points: DIM_COIL x DIM_DYN. no_layout names why a          #
-# sequence has no layout here (the P-file reader then gives its frames as acquired).               #
+# The datasets of a spectroscopy P-file by its sequence (psd name, lower case, of a path its last  #
+# part; a name ending in gaba is gaba; HBCD with a PRESS protocol is HBCD PRESS). PROBE-P and its  #
+# kin: metabolites and water references (_ref), DIM_COIL x DIM_DYN; HBCD PRESS stores user19 water #
+# frames, then user4 metabolite frames (checked by their amplitudes). sLASER: TxOffset -2 ppm      #
+# (metabolites, eddy-current references) or 0 (8 references: the unsuppressed OVS-free ones,       #
+# _ref_no_ovs). oSLASER one echo: water frames 0, 1, 4, 5 _quant, 2, 3, 6, 7 _ecc. Edited          #
+# sequences: DIM_COIL x DIM_DYN x DIM_EDIT, two conditions with the edit pulses of user20-22       #
+# (offsets in Hz, duration in µs) unless the waveform user19 is 19 (HERMES, HERCULES). HBCD2       #
+# (ISTHMUS): after the noise readout, blocks of one reference and 32 transients: the first block's #
+# reference at 80 ms, then 35 ms and 80 ms alternating; the first block's transients short TE, the #
+# rest HERCULES (A to D in turn, whole sets of four). Spectroscopic imaging (PROBE-P, PROBE-sL,    #
+# sLASER CNI, PRESS CSI): k-space Fourier transformed (shifted) along x, y, z. Keys from the       #
+# header in s, Hz, degrees; the nucleus from the frequency over the field strength                 #
+# (GeRdbHeader.nucleus; 1H when the field strength is 0, left out when no nucleus matches).        #
+# oSLASER with other than 8 water frames: one _ref. Spectroscopic imaging of several time points:  #
+# DIM_COIL x DIM_DYN. no_layout names why a sequence has no layout here (the P-file reader then    #
+# gives its frames as acquired).                                                                   #
 #                                                                                                  #
 #**************************************************************************************************#
 class GePfileMrs:
-    STANDARD = ("probe-p", "probe-s", "probe-p_ach", "presscsi", "fidcsi", "ia/stable/fidcsi",
-                "presscsi_nfl", "epsi_3d_24", "fidall", "mrs-press")
+    STANDARD = ("probe-p", "probe-s", "probe-p_ach", "presscsi", "fidcsi", "presscsi_nfl",
+                "epsi_3d_24", "fidall", "mrs-press")
     SLASER = ("oslaser", "slaser_cni", "slaser", "probe-sl")
     EDITED = ("jpress", "jpress_ac", "gaba", "hbcd", "hbcd1", "hbcd2", "probe-p-mega_rml",
               "repress7")
@@ -465,10 +466,10 @@ class GePfileMrs:
 
     @classmethod
     def sequence(cls, hdr: Any) -> tuple[str, bool]:
-        """(sequence, HBCD PRESS): the psd name in lower case, a path ending in gaba as gaba, HBCD
-        with a PRESS protocol as mrs-press."""
+        """(sequence, HBCD PRESS): the psd name in lower case (of a path its last part), a name
+        ending in gaba as gaba, HBCD with a PRESS protocol as mrs-press."""
         encoding = cls.header_encoding(hdr)
-        psd = hdr.rhi_psdname.decode(encoding, errors="replace").lower()
+        psd = hdr.rhi_psdname.decode(encoding, errors="replace").lower().rsplit("/", 1)[-1]
         protocol = hdr.rhs_se_desc.decode(encoding, errors="replace").lower()
         hbcd_press = psd == "hbcd" and "press" in protocol
         return "gaba" if psd.endswith("gaba") else "mrs-press" if hbcd_press else psd, hbcd_press

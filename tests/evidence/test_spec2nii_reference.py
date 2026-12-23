@@ -427,7 +427,9 @@ def test_private_philips_dicom_equals_spec2nii(private_roots, tmp_path):
 # (ge_rdb_fields) are checked against spec2nii's ctypes structures for every revision it knows,    #
 # and the header values of every P-file, spectroscopy or not, against its reading. Differences     #
 # named: no InversionTime where the header holds 0 and no PatientSex where none was entered        #
-# (spec2nii: 0.0 and "O").                                                                         #
+# (spec2nii: 0.0 and "O"). A psd name stated as a path is read by its last part; spec2nii, which   #
+# shortens only a path ending in gaba, is given that part (FID-A's MEGA-PRESS example,             #
+# /usr/g/bin/repress7).                                                                            #
 #                                                                                                  #
 #**************************************************************************************************#
 SPEC2NII_REVISIONS = (7, 8, 9, 10, 11, 14.0, 14.1, 14.2, 14.3, 15.000, 15.001, 16.000, 20.001,
@@ -507,11 +509,11 @@ def _ge_pfiles(roots: list[Path]) -> list[Path]:
     return files
 
 
-def _compare_ge(path: Path) -> None:
+def _compare_ge(path: Path, pfile_type: type = Pfile) -> None:
     try:
         with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            pfile = Pfile(str(path))
+            pfile = pfile_type(str(path))
             process = ge_pfile._process_svs_pfile if pfile.is_svs else ge_pfile._process_mrsi_pfile
             images, suffixes = process(pfile)
     except Exception as e:  # noqa: BLE001  any failure of spec2nii's own reading
@@ -537,6 +539,8 @@ def _compare_ge(path: Path) -> None:
         for key in GE_KEYS:
             value, reference = d.meta.get(key), header_ext.get(key)
             reference = _stated(reference)
+            if key == "SequenceName" and pfile_type is not Pfile:
+                reference = pfile.stated_psd  # spec2nii was given its last part
             if (key, reference) in (("InversionTime", 0.0), ("PatientSex", "O")):
                 reference = None  # the header states neither: MIOX leaves the key out
             if isinstance(reference, float):
@@ -558,6 +562,25 @@ def test_ge_pfile_equals_spec2nii(public_data):
 def test_private_ge_pfile_equals_spec2nii(private_roots):
     files = _ge_pfiles(private_roots)
     assert _compare_all(files, _compare_ge) == len(files) >= 100
+
+
+class LastPartPfile(Pfile):
+    """spec2nii's Pfile given only the last part of a psd name stated as a path (spec2nii
+    shortens only a path ending in gaba); the stated name is kept as stated_psd."""
+
+    def read_header(self):
+        super().read_header()
+        name = self.hdr.rhi_psdname
+        self.stated_psd = name.decode("latin-1")
+        self.hdr.rhi_psdname = name.rsplit(b"/", 1)[-1]
+
+
+def test_ge_psd_path_read_by_its_last_part(public_data):
+    files = sorted((public_data / "fida" / "exampleData" / "GE").rglob("*.7"))
+    if not files:
+        pytest.skip("FID-A's GE examples not fetched")
+    for path in files:  # PRESS (PROBE-P) and MEGA-PRESS (/usr/g/bin/repress7)
+        _compare_ge(path, LastPartPfile)
 
 
 #**************************************************************************************************#
