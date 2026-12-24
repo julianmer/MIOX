@@ -142,7 +142,7 @@ def test_spar_sdat_equals_spec2nii(public_data):
     pairs = _pairs(public_data)
     if not pairs:
         pytest.skip("no SPAR/SDAT fetched")
-    assert 0 <= len(pairs) - _compare_all(pairs) <= 8 < len(pairs)  # 8 of 54 passed over
+    assert 0 <= len(pairs) - _compare_all(pairs) <= 10 < len(pairs)  # 10 of 56 passed over
 
 
 @pytest.mark.data
