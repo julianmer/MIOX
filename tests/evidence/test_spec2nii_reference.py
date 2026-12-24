@@ -657,7 +657,7 @@ def test_private_rda_equals_spec2nii(private_roots):
 # as M, none but for 1 to 3 (spec2nii: 1 M, 2 F, any other O on VB to VE), XA product reference    #
 # scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed), the   #
 # two MEGA conditions of WIP 859 on Ide DIM_EDIT (spec2nii: DIM_USER_0) and the edit pulses of WIP #
-# 859 and eja_svs_mslaser (spec2nii: none;                                                         #
+# 859, eja_svs_mslaser and eja_svs_mpress (spec2nii: none;                                         #
 # test_private_named_mega_conditions_edit_where_their_pulse_lies), Columbia's sLASER               #
 # (svs_slaser_cu*) split into the scan (Phs 1) and _ref (Phs 0 without its all-zero transients;    #
 # spec2nii: one dataset, Phs on DIM_USER_0); the order of the datasets: MIOX gives the scan first  #
@@ -748,7 +748,7 @@ def _compare_twix(path: Path) -> None:
         got.remove(reference)
     assert {d.name for d in got if not d.name.endswith("_phasecor")} <= set(expected)
     assert set(expected) <= {d.name for d in got}
-    named = re.search(r"edit_859|eja_svs_mslaser", sequence) and header["Meas"].get(
+    named = re.search(r"edit_859|eja_svs_m(slaser|press)", sequence) and header["Meas"].get(
         "tSequenceString") != "mgs_svs_ed"  # MEGA conditions MIOX names
     for d in got:
         if d.name not in expected:
@@ -814,13 +814,13 @@ def test_private_twix_equals_spec2nii(private_roots):
 
 @pytest.mark.data
 def test_private_named_mega_conditions_edit_where_their_pulse_lies(private_roots):
-    """WIP 859 and eja_svs_mslaser: the condition named ON keeps less than half the OFF one's
-    signal around the edit pulse (1.6 to 2.15 ppm) per that of 2.8 to 3.4 ppm, and its stated
-    pulse lies lower. Paths are not recorded."""
+    """WIP 859, eja_svs_mslaser and eja_svs_mpress: the condition named ON keeps less than half
+    the OFF one's signal around the edit pulse (1.6 to 2.15 ppm) per that of 2.8 to 3.4 ppm, and
+    its stated pulse lies lower. Paths are not recorded."""
     found = 0
     for path in _twixes(private_roots):
         sequence = str(_twix_measurement(path)["hdr"]["Meas"].get("tSequenceFileName", "")).lower()
-        if "edit_859" not in sequence and "eja_svs_mslaser" not in sequence:
+        if not re.search(r"edit_859|eja_svs_m(slaser|press)", sequence):
             continue
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -842,7 +842,7 @@ def test_private_named_mega_conditions_edit_where_their_pulse_lies(private_roots
         assert edit is None or edit["ON"]["PulseOffset"] < edit["OFF"]["PulseOffset"]
         found += 1
     if not found:
-        pytest.skip("no WIP 859 or eja_svs_mslaser twix in the private data")
+        pytest.skip("no WIP 859, eja_svs_mslaser or eja_svs_mpress twix in the private data")
 
 
 def test_xa_reference_scans_are_unsuppressed(public_data):

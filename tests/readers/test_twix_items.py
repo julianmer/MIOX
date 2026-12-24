@@ -212,6 +212,10 @@ def test_edited_scan_with_more_counters_than_dimensions_is_split_by_its_last_cou
     ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
      {"ON": 1.9, "OFF": 7.5}),
     ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 7.7}, ["OFF", "ON"], None),
+    ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], {"2": 7.5, "3": 1.9},  # CMRR's protocols
+     ["OFF", "ON"], {"OFF": 7.5, "ON": 1.9}),
+    ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
+     {"ON": 1.9, "OFF": 7.5}),
 ])
 def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters, wip, expected,
                                                              pulses):
