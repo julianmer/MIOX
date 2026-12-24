@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import shutil
 import struct
+import sys
 import warnings
 from pathlib import Path
 
@@ -153,6 +154,23 @@ def test_a_broken_pipe_is_not_a_measurement_that_cannot_be_read(public_data, mon
     monkeypatch.setattr(SiemensTwixReader, "_read", failing)
     with pytest.raises(miox.ReaderError, match=r"not readable as siemens_twix \(BrokenPipeError"):
         _load(_public(public_data, TWIX_VD))
+
+
+class ClosedPipe:
+    def write(self, text: str) -> int:
+        raise BrokenPipeError(32, "Broken pipe")
+
+    def flush(self) -> None:
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+def test_progress_bars_of_a_raw_measurement_stay_off_the_terminal(public_data, monkeypatch):
+    """The noise adjustment before the scan is imaging raw data: pyMapVBVD's progress bars while
+    it is read go into the notes, so a closed terminal does not fail the read."""
+    path = _public(public_data, TWIX_VD)
+    monkeypatch.setattr(sys, "stderr", ClosedPipe())
+    names = [d.name for d in _load(path)]
+    assert names == ["twix_vd", "twix_vd_ref", "twix_vd_meas1_noise"]
 
 
 def test_a_single_measurement_file_is_read_as_one(public_data):

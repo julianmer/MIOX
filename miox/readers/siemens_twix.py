@@ -17,8 +17,11 @@
 #*************#
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import warnings
+from dataclasses import replace
 
 import numpy as np
 import scipy.fft
@@ -117,7 +120,17 @@ class SiemensTwixReader(Reader):
             provenance = self.provenance(sniff, tuple(notes))
             raw = SiemensTwixRaw(sniff.path, twix, vendor, provenance)
             first = [self.MAIN_STREAM] if self.MAIN_STREAM in streams else []
-            return raw.datasets(first + [s for s in streams if s != self.MAIN_STREAM])
+            out = io.StringIO()  # what pyMapVBVD prints: progress bars dropped, the rest noted
+            with warnings.catch_warnings(record=True) as caught, \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                datasets = raw.datasets(first + [s for s in streams if s != self.MAIN_STREAM])
+            for w in caught:  # warnings stay warnings
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            lines = (line.strip() for line in out.getvalue().splitlines())
+            printed = tuple(line for line in lines if line and not self.PROGRESS.search(line))
+            for d in datasets:
+                d.provenance = replace(d.provenance, notes=d.provenance.notes + printed)
+            return datasets
         mrs = TwixMrs(twix, sniff.path)
         with self.captured(notes):
             spectra = self._main(mrs) if self.MAIN_STREAM in streams else []
