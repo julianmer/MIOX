@@ -140,6 +140,21 @@ def test_a_measurement_that_cannot_be_read_is_noted(public_data, tmp_path, monke
             for n in (1, 2)]
 
 
+def test_a_broken_pipe_is_not_a_measurement_that_cannot_be_read(public_data, monkeypatch):
+    """A progress bar written to a closed pipe while an earlier measurement is read fails the
+    file instead of dropping the measurement."""
+    read = SiemensTwixReader._read
+
+    def failing(self, sniff, twix, notes, scan=True):
+        if not scan:
+            raise BrokenPipeError(32, "Broken pipe")
+        return read(self, sniff, twix, notes, scan)
+
+    monkeypatch.setattr(SiemensTwixReader, "_read", failing)
+    with pytest.raises(miox.ReaderError, match=r"not readable as siemens_twix \(BrokenPipeError"):
+        _load(_public(public_data, TWIX_VD))
+
+
 def test_a_single_measurement_file_is_read_as_one(public_data):
     for d in _load(_public(public_data, VE_TWIX)):
         assert not any(n.startswith("measurement ") for n in d.provenance.notes)

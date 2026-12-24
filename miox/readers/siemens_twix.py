@@ -42,16 +42,16 @@ from miox.sniffing import Format, Sniff
 # pyMapVBVD parses the file. A file of several measurements (multi-RAID, e.g. adjustment or noise  #
 # scans before the scan) gives every measurement: the last one (the scan) first, then the others   #
 # in stored order with _meas<n> in their dataset names, each dataset noting which measurement of   #
-# how many it is; one of the others that cannot be read is noted instead of failing the read. A    #
-# measurement is spectroscopy when its own protocol (MeasYaps) states a spectral vector size: it   #
-# is laid out by TwixMrs, every data stream (evalinfo flag): ``image`` holds the scan itself and   #
-# comes first; the others (water reference, noise, phase correction, ...) become further datasets  #
-# named after their flag, in stored order, and a stream that cannot be laid out is noted instead   #
-# of failing the read. Grids are reconstructed where TwixCsi is checked against the scanner, else  #
-# returned as the k-space the file stores (``_kspace``, with a note that says so). Any other       #
-# measurement is imaging raw data: its streams become RawData with their scan headers              #
-# (SiemensTwixRaw). Header keys of the protocol buffers are written in Siemens notation, e.g.      #
-# ``sTXSPEC.asNucleusInfo[0].tNucleus``.                                                           #
+# how many it is; one of the others that cannot be read is noted instead of failing the read (a    #
+# broken pipe, the terminal gone, still fails it). A measurement is spectroscopy when its own      #
+# protocol (MeasYaps) states a spectral vector size: it is laid out by TwixMrs, every data stream  #
+# (evalinfo flag): ``image`` holds the scan itself and comes first; the others (water reference,   #
+# noise, phase correction, ...) become further datasets named after their flag, in stored order,   #
+# and a stream that cannot be laid out is noted instead of failing the read. Grids are             #
+# reconstructed where TwixCsi is checked against the scanner, else returned as the k-space the     #
+# file stores (``_kspace``, with a note that says so). Any other measurement is imaging raw data:  #
+# its streams become RawData with their scan headers (SiemensTwixRaw). Header keys of the protocol #
+# buffers are written in Siemens notation, e.g. ``sTXSPEC.asNucleusInfo[0].tNucleus``.             #
 #                                                                                                  #
 #**************************************************************************************************#
 class SiemensTwixReader(Reader):
@@ -88,6 +88,8 @@ class SiemensTwixReader(Reader):
             label = self._label(measurement, number, count)
             try:
                 datasets = self._read(sniff, measurement, notes + [label], scan=False)
+            except BrokenPipeError:  # the terminal went away, not the measurement
+                raise
             except Exception as e:  # noqa: BLE001  a measurement the readers do not fit
                 unread.append(f"{label} not read: {type(e).__name__}: {e}")
                 continue
