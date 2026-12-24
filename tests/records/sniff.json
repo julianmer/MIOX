@@ -52749,6 +52749,46 @@
   "vendor": null,
   "kind": "protocol"
  },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/anat_nii/MRSI_localizer.nii.gz": {
+  "format": "nifti",
+  "vendor": null,
+  "kind": "imaging"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/anat_nii/T1w_anat.nii.gz": {
+  "format": "nifti",
+  "vendor": null,
+  "kind": "imaging"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/jobMRSI_TE_15_SPARSDAT.m": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/jobMRSI_TE_15_SPARSDAT_LCModel.m": {
+  "format": "unknown",
+  "vendor": null,
+  "kind": "unknown"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/mrs/5SL_H2O_MRSI_raw_act_noID.SDAT": {
+  "format": "philips_spar_sdat",
+  "vendor": "philips",
+  "kind": "spectroscopy"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/mrs/5SL_H2O_MRSI_raw_act_noID.SPAR": {
+  "format": "philips_spar_sdat",
+  "vendor": "philips",
+  "kind": "spectroscopy"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/mrs/5SL_TE_15_MRSI_raw_act_noID.SDAT": {
+  "format": "philips_spar_sdat",
+  "vendor": "philips",
+  "kind": "spectroscopy"
+ },
+ "osprey_mrsi/exampledata/mrsi/Philips/TE_15/mrs/5SL_TE_15_MRSI_raw_act_noID.SPAR": {
+  "format": "philips_spar_sdat",
+  "vendor": "philips",
+  "kind": "spectroscopy"
+ },
  "philips_dixon/dixon_2p/DICOM/IM_000.dcm": {
   "format": "dicom_image",
   "vendor": "philips",

@@ -23,6 +23,7 @@ import re
 import warnings
 from pathlib import Path
 
+import nibabel
 import numpy as np
 import pydicom
 import pytest
@@ -34,6 +35,7 @@ from miox.readers.philips_data_list import PhilipsDataListReader
 from miox.readers.philips_dicom_mrs import PhilipsDicomMrs
 
 OSPREY = "osprey/exampledata/sdat"
+OSPREY_MRSI = "osprey_mrsi/exampledata/mrsi/Philips/TE_15"
 HYPER = "spec2nii_test_data/philips/hyper"
 MULTI_FRAME = "spec2nii_test_data/philips/DICOM_enhanced_multi_dynamic/svsWSAntCing_S002/XX_0004"
 
@@ -270,4 +272,26 @@ def test_3d_csi_slices_on_their_grid_slice_distance_apart():
     assert grid[2, 3, 4, 0] == 2 + 7 * 3 + 49 * 4  # x fastest, slices slowest
     np.testing.assert_allclose(np.diag(affine)[:3], [-30, -30, 30])
     np.testing.assert_allclose(affine @ [3, 3, 2.5, 1], [0, 0, 0, 1], atol=1e-9)  # centred
-    assert "not verified" in notes[0]
+    assert "the first slice lowest (along cc)" in notes[0] and "not verified" not in notes[0]
+
+
+def test_3d_csi_slices_lie_where_the_head_is(public_data):
+    """The unsuppressed water of a 5-slice in vivo MRSI follows the head in the subject's T1w:
+    the share of each voxel's box inside the head (T1w above half its median) matches the water
+    signal in the slice order read (r 0.93), not in the reverse one (0.74)."""
+    folder = _public(public_data, OSPREY_MRSI)
+    mrsi = _load(folder / "mrs/5SL_H2O_MRSI_raw_act_noID.SDAT")[0]
+    water = np.abs(np.asarray(mrsi.data)[..., :8]).mean(-1)
+    t1 = nibabel.load(folder / "anat_nii/T1w_anat.nii.gz")
+    image = np.asarray(t1.dataobj, dtype=float)
+    head = image > np.median(image[image > 0]) / 2
+    inside = (np.arange(5) + 0.5) / 5 - 0.5  # 5 x 5 x 5 points in each voxel's box
+    points = np.stack(np.meshgrid(inside, inside, inside, indexing="ij"), -1).reshape(-1, 3)
+    voxels = np.stack(np.indices(water.shape), -1).reshape(-1, 1, 3) + points
+    world = voxels @ mrsi.affine[:3, :3].T + mrsi.affine[:3, 3]
+    ijk = np.rint((world - t1.affine[:3, 3]) @ np.linalg.inv(t1.affine[:3, :3]).T).astype(int)
+    valid = np.all((ijk >= 0) & (ijk < head.shape), -1)
+    hit = head[tuple(np.moveaxis(np.clip(ijk, 0, np.array(head.shape) - 1), -1, 0))] & valid
+    share = hit.mean(-1).reshape(water.shape)
+    assert np.corrcoef(water.ravel(), share.ravel())[0, 1] > 0.9
+    assert np.corrcoef(water[:, :, ::-1].ravel(), share.ravel())[0, 1] < 0.8

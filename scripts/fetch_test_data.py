@@ -157,6 +157,7 @@ class DataFetcher:
         "nmrglue_repo": "cd0c2c9d1cac4f1125a89dbe6ecdcd8ca194b59d",
         "nmrml": "99b854e7dc61ca85fcae16a068691dde160fa012",
         "osprey": "98b2e354f633211e5ff79ab6d263edde674a2e58",
+        "osprey_mrsi": "e5a201f2a0069945b098b34034a84257acad0eda",
         "profit": "a817b9ea71b39babd2987f9d9fc3761295b2a4e0",
         "pyamares": "145f817d28cd387a25ef8abc6a9c6e236dd2696b",
         "pyvista_vtk_data": "6a55220dff84f3f9c0cd170945d2f9d695f871af",
@@ -255,6 +256,10 @@ class DataFetcher:
         "osprey": ("https://github.com/schorschinho/osprey.git", ["fit/basissets", "exampledata"]),
         "fida": (  # FID-A's GE example P-files, PRESS and MEGA-PRESS (BSD-3, LFS)
             "https://github.com/CIC-methods/FID-A.git", ["/exampleData/GE", "/LICENSE.txt"],
+        ),
+        "osprey_mrsi": (  # Philips 5-slice MRSI SPAR/SDAT with the subject's T1w (MIT)
+            "https://github.com/HJZollner/osprey-mrsi.git",
+            ["/exampledata/mrsi/Philips/TE_15", "/LICENSE.md"],
         ),
         "bids_examples": (  # MRS-BIDS example trees, empty data files (no licence: local only)
             "https://github.com/bids-standard/bids-examples.git", ["mrs_*"],

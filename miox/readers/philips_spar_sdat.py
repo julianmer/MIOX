@@ -44,19 +44,20 @@ from miox.sniffing import Format, Sniff
 # are put on their grid (dim2 x, dim3 y, dim4 z or slice points, x fastest; where the SPAR's rows  #
 # count one slice of a 3D CSI, the SDAT holds every slice) with the SI geometry: in-plane voxels   #
 # of phase_encoding_fov / dim2 points, slice_thickness (several slices: slice_distance apart, the  #
-# first lowest, which no sample shows), centred at the si_*_off_center offsets and turned by the   #
-# si_*_angulation angles, x and y running from right to left and front to back (equal to the       #
-# scanner's DICOM of the same scan). Several rows of a single voxel are DIM_DYN; all-zero indices  #
-# of a higher dimension are left out. HYPER (scan_id HYPER) splits as the sequence acquires: the   #
-# act file's first 32 rows are the short-TE block (35 ms), the rest the HERCULES edit conditions A #
-# to D in turn (80 ms); the ref file's water references are every 32nd row, alternating 80 and 35  #
-# ms. An edited (MEGA) 1H scan interleaves its edit conditions; the SPAR states neither the        #
-# editing nor which comes first. A scan is taken as edited where its scan_id or file name holds    #
-# mega, gaba or edit; the condition of the even and odd rows is then found in the data: the        #
-# editing pulse co-edits NAA, so ON is the mean with the lower NAA (2.01 ppm) per creatine (3.03   #
-# ppm) peak height. The rows become DIM_DYN x DIM_EDIT (ON first) where the two differ, else they  #
-# stay DIM_DYN, with a note either way. Keys and units as spec2nii writes them, with the inversion #
-# time in s and the patient position as a DICOM code.                                              #
+# first lowest: the water signal of a 5-slice in vivo MRSI follows the head in the subject's T1w), #
+# centred at the si_*_off_center offsets and turned by the si_*_angulation angles, x and y running #
+# from right to left and front to back (equal to the scanner's DICOM of the same scan). Several    #
+# rows of a single voxel are DIM_DYN; all-zero indices of a higher dimension are left out. HYPER   #
+# (scan_id HYPER) splits as the sequence acquires: the act file's first 32 rows are the short-TE   #
+# block (35 ms), the rest the HERCULES edit conditions A to D in turn (80 ms); the ref file's      #
+# water references are every 32nd row, alternating 80 and 35 ms. An edited (MEGA) 1H scan          #
+# interleaves its edit conditions; the SPAR states neither the editing nor which comes first. A    #
+# scan is taken as edited where its scan_id or file name holds mega, gaba or edit; the condition   #
+# of the even and odd rows is then found in the data: the editing pulse co-edits NAA, so ON is the #
+# mean with the lower NAA (2.01 ppm) per creatine (3.03 ppm) peak height. The rows become DIM_DYN  #
+# x DIM_EDIT (ON first) where the two differ, else they stay DIM_DYN, with a note either way. Keys #
+# and units as spec2nii writes them, with the inversion time in s and the patient position as a    #
+# DICOM code.                                                                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsSparSdatReader(Reader):
@@ -238,7 +239,7 @@ class PhilipsSparSdatReader(Reader):
         if nz > 1:  # slices slice_distance apart, else the slab shared out
             spacing = header.get("slice_distance")
             height = float(spacing) if isinstance(spacing, (int, float)) else height / nz
-            note += "; the first slice lowest (along cc), as for a z dimension: not verified"
+            note += "; the first slice lowest (along cc), as for a z dimension"
         angles = [-header["si_lr_off_angulation"], -header["si_ap_off_angulation"],
                   header["si_cc_off_angulation"]]
         centre = [-header["si_lr_off_center"], -header["si_ap_off_center"],
