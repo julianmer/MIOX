@@ -97,23 +97,24 @@ class SiemensGsl:
 # phase encodes x, y, z, kSpace true), with a note. Any other stream than the scan (image: phase   #
 # correction, noise, ...) is (points, coils, frames) for every sequence, a noise stream without    #
 # dwell time (not stated for the noise scan; noted); the rules below lay out the scan. XA product  #
-# sequences (svs_se, svs_st, svs_slaser) keep reference scans in the first Phs index: split off as #
-# _ref, unsuppressed water (their all-zero transients left out). Sequences laid out by their own   #
-# rules: MEGA, HERMES and HERCULES (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or #
-# 4 edit conditions by the sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; #
-# WIP 859 (svs_edit_859*) and CMRR's eja_svs_mslaser keep their two MEGA conditions on a counter   #
-# of their own, named DIM_EDIT: Ide, ON first, and Eco, the first with its pulse at                #
-# Spec_MEGA_Freq1 (WIP adFree[2]), OFF first where that lies above water (4.7 ppm), their edit     #
-# pulses as Gannet and Osprey read them (WIP 859: ON adFree[7], OFF mirrored about adFree[9];      #
-# CMRR: adFree[2] and adFree[3]); HYPER / ISTHMUS into its two water references, short-TE PRESS    #
-# and HERCULES blocks, of what is stored (XA50/60 smm_svs_isthmus_gls with its receiver phase      #
-# corrected); svs_slaser(voi)_dkd(2) into the scan and its RF-off reference blocks by              #
-# lAutoRefScanMode, kept whole (noted) where the stream does not hold the lAverages transients and #
-# the references. Geometry: the VoI (grids: the slice) normal, in-plane rotation, field of view    #
-# and position plus the table offset, turned into DICOM directions by the GSL rules; grids as the  #
-# scanner's DICOM orders them (readout mirrored for sagittal and transverse slices, read and phase #
-# swapped for transverse ones; the position at the grid corner, half a voxel in). Keys from the    #
-# Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s.                                   #
+# sequences (svs_se, svs_st, svs_slaser) and Columbia's sLASER (svs_slaser_cu*, as FID-A reads it) #
+# keep reference scans in the first Phs index: split off as _ref, unsuppressed water (their all-   #
+# zero transients left out). Sequences laid out by their own rules: MEGA, HERMES and HERCULES      #
+# (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or 4 edit conditions by the         #
+# sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; WIP 859 (svs_edit_859*)  #
+# and CMRR's eja_svs_mslaser keep their two MEGA conditions on a counter of their own, named       #
+# DIM_EDIT: Ide, ON first, and Eco, the first with its pulse at Spec_MEGA_Freq1 (WIP adFree[2]),   #
+# OFF first where that lies above water (4.7 ppm), their edit pulses as Gannet and Osprey read     #
+# them (WIP 859: ON adFree[7], OFF mirrored about adFree[9]; CMRR: adFree[2] and adFree[3]); HYPER #
+# / ISTHMUS into its two water references, short-TE PRESS and HERCULES blocks, of what is stored   #
+# (XA50/60 smm_svs_isthmus_gls with its receiver phase corrected); svs_slaser(voi)_dkd(2) into the #
+# scan and its RF-off reference blocks by lAutoRefScanMode, kept whole (noted) where the stream    #
+# does not hold the lAverages transients and the references. Geometry: the VoI (grids: the slice)  #
+# normal, in-plane rotation, field of view and position plus the table offset, turned into DICOM   #
+# directions by the GSL rules; grids as the scanner's DICOM orders them (readout mirrored for      #
+# sagittal and transverse slices, read and phase swapped for transverse ones; the position at the  #
+# grid corner, half a voxel in). Keys from the Meas buffer (VB to VE) or MeasYaps and Dicom (XA),  #
+# times in s.                                                                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
@@ -276,7 +277,8 @@ class TwixMrs:
         data = data.conj()
         dwelltime = self.dwelltime()
         reference = None
-        if self.software == "xa" and self.sequence in self.XA_PRODUCT and "Phs" in order:
+        if "Phs" in order and (self.software == "xa" and self.sequence in self.XA_PRODUCT
+                               or "svs_slaser_cu" in self.sequence_file.lower()):
             data, reference, order = self._xa_reference(data, order)
         tags, values = self._named_conditions(data, order, list(self._tags(order, defaults)),
                                               values)
@@ -323,8 +325,8 @@ class TwixMrs:
         return spectra
 
     def _xa_reference(self, data: np.ndarray, order: list[str]) -> tuple:
-        """XA product sequences: the first Phs index holds the reference scans, returned as
-        (points[, coils], transients) without the all-zero transients."""
+        """XA product sequences and Columbia's sLASER: the first Phs index holds the reference
+        scans, returned as (points[, coils], transients) without the all-zero transients."""
         axis = order.index("Phs") + 1
         reference = np.take(data, 0, axis=axis)
         counters = [c for c in order if c != "Phs"]

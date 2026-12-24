@@ -658,14 +658,16 @@ def test_private_rda_equals_spec2nii(private_roots):
 # scans not water suppressed (spec2nii: they are; test_xa_reference_scans_are_unsuppressed), the   #
 # two MEGA conditions of WIP 859 on Ide DIM_EDIT (spec2nii: DIM_USER_0) and the edit pulses of WIP #
 # 859 and eja_svs_mslaser (spec2nii: none;                                                         #
-# test_private_named_mega_conditions_edit_where_their_pulse_lies); the order of the datasets: MIOX #
-# gives the scan first and what is stored with it after, spec2nii a reference first; they are      #
-# compared by name. Grids hold data where spec2nii's are empty (zeros, _empty): reconstructed      #
-# (TwixCsi), or the k-space as stored (_kspace, kSpace true, the dwell time of the oversampled     #
-# readout); there only the geometry and the other keys are compared. A phase correction stream is  #
-# laid out as (points, coils, frames) for every sequence: one spec2nii cannot lay out by the       #
-# sequence's rules has no counterpart, and no other dataset may lack one. A noise stream has no    #
-# dwell time (the noise scan's is not stated).                                                     #
+# test_private_named_mega_conditions_edit_where_their_pulse_lies), Columbia's sLASER               #
+# (svs_slaser_cu*) split into the scan (Phs 1) and _ref (Phs 0 without its all-zero transients;    #
+# spec2nii: one dataset, Phs on DIM_USER_0); the order of the datasets: MIOX gives the scan first  #
+# and what is stored with it after, spec2nii a reference first; they are compared by name. Grids   #
+# hold data where spec2nii's are empty (zeros, _empty): reconstructed (TwixCsi), or the k-space as #
+# stored (_kspace, kSpace true, the dwell time of the oversampled readout); there only the         #
+# geometry and the other keys are compared. A phase correction stream is laid out as (points,      #
+# coils, frames) for every sequence: one spec2nii cannot lay out by the sequence's rules has no    #
+# counterpart, and no other dataset may lack one. A noise stream has no dwell time (the noise      #
+# scan's is not stated).                                                                           #
 #                                                                                                  #
 #**************************************************************************************************#
 TWIX_KEYS = KEYS + ("ExcitationFlipAngle", "ManufacturersModelName", "DeviceSerialNumber",
@@ -733,11 +735,19 @@ def _compare_twix(path: Path) -> None:
     expected = {path.stem if reconstructed and name == main else name.replace("_empty", "_kspace"):
                 (name, image) for name, image in expected}
     assert "_ref" not in got[0].name.removeprefix(path.stem)
-    assert {d.name for d in got if not d.name.endswith("_phasecor")} <= set(expected)
-    assert set(expected) <= {d.name for d in got}
     header = _twix_measurement(path)["hdr"]
     alti, sex = header["MeasYaps"].get(("alTI", "0")), header["Meas"].get("PatientSex")
     sequence = str(header["Meas"].get("tSequenceFileName", "")).lower()
+    columbia = "svs_slaser_cu" in sequence  # spec2nii keeps the reference scans in Phs 0
+    if columbia:
+        reference = next(d for d in got if d.name == path.stem + "_ref")
+        stored = np.asarray(expected[path.stem][1][:])[..., 0].conj()
+        stored = stored.reshape(stored.shape[:5] + (-1,))
+        stored = stored[..., stored.any(axis=(0, 1, 2, 3, 4))].squeeze(-1)  # one transient left
+        np.testing.assert_array_equal(reference.data, stored)
+        got.remove(reference)
+    assert {d.name for d in got if not d.name.endswith("_phasecor")} <= set(expected)
+    assert set(expected) <= {d.name for d in got}
     named = re.search(r"edit_859|eja_svs_mslaser", sequence) and header["Meas"].get(
         "tSequenceString") != "mgs_svs_ed"  # MEGA conditions MIOX names
     for d in got:
@@ -750,8 +760,10 @@ def _compare_twix(path: Path) -> None:
             kspace = [n for n in d.provenance.notes if n.startswith("k-space, not reconstructed")]
             assert len(kspace) == (0 if reconstructed and d.name == path.stem else 1)
         else:
-            np.testing.assert_array_equal(d.data, np.asarray(image[:]).conj())  # [:] conjugates
-            tags = list(image.dim_tags)
+            stored, tags = np.asarray(image[:]).conj(), list(image.dim_tags)  # [:] conjugates
+            if columbia:  # the scan: Phs (DIM_USER_0) 1
+                stored, tags = stored[..., 1], tags[:2] + [None]
+            np.testing.assert_array_equal(d.data, stored)
             index = list(d.dim_tags).index("DIM_EDIT") if "DIM_EDIT" in d.dim_tags else None
             if "edit_859" in sequence and index is not None and \
                     tags[index] == "DIM_USER_0":  # Ide, a user counter

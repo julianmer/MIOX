@@ -37,6 +37,7 @@ XA20 = SIEMENS / "XAData/XA20/twix/meas_MID00027_FID07653_svs_se_30_WS_on.dat"
 ISTHMUS = SIEMENS / "hyper_isthmus/meas_MID00034_FID65022_smm_svs_isthmus_gls_scnh.dat"
 SLASER = SIEMENS / "special_cases_slaser_dkd/twix"
 VB_CSI = SIEMENS / "VBData/Twix/meas_MID139_csi_se_3D_T_C23_5_S20_3_10_FID108729.dat"
+COLUMBIA = PUBLIC_DATA / "cows" / "sub-01_acq-01_svs_slaser_vapor7_metab_PFL.dat"
 
 
 class Stream:
@@ -98,6 +99,7 @@ def stored(path: Path, stream: str) -> tuple[np.ndarray, list[str]]:
     (ISTHMUS, ["_short_te", "_edited", "_ref_edited", "_ref_short_te", "_meas1_noise"]),
     (SLASER / "meas_MID00054_FID16507_svs_slaser_dkd_von_wrs1.dat",
      ["", "_rf_off", "_rf_grads_ovs_off", "_phasecor", "_meas1_noise"]),
+    (COLUMBIA, ["", "_ref", "_meas1_noise"]),
 ])
 def test_the_scan_comes_first_then_what_is_stored_with_it(path, suffixes):
     """ISTHMUS stores the 80 ms water reference at transient 0, the short-TE one at 33; the
