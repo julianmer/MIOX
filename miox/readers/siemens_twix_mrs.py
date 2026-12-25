@@ -103,18 +103,19 @@ class SiemensGsl:
 # (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or 4 edit conditions by the         #
 # sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; WIP 859 (svs_edit_859*)  #
 # and CMRR's eja_svs_mslaser and eja_svs_mpress keep their two MEGA conditions on a counter of     #
-# their own, named DIM_EDIT: Ide, ON first, and Eco, the first with its pulse at Spec_MEGA_Freq1   #
-# (WIP adFree[2]), OFF first where that lies above water (4.7 ppm), their edit pulses as Gannet    #
-# and Osprey read them (WIP 859: ON adFree[7], OFF mirrored about adFree[9]; CMRR: adFree[2] and   #
-# adFree[3]); HYPER / ISTHMUS into its two water references, short-TE PRESS and HERCULES blocks,   #
-# of what is stored (XA50/60 smm_svs_isthmus_gls with its receiver phase corrected);               #
-# svs_slaser(voi)_dkd(2) into the scan and its RF-off reference blocks by lAutoRefScanMode, kept   #
-# whole (noted) where the stream does not hold the lAverages transients and the references.        #
-# Geometry: the VoI (grids: the slice) normal, in-plane rotation, field of view and position plus  #
-# the table offset, turned into DICOM directions by the GSL rules; grids as the scanner's DICOM    #
-# orders them (readout mirrored for sagittal and transverse slices, read and phase swapped for     #
-# transverse ones; the position at the grid corner, half a voxel in). Keys from the Meas buffer    #
-# (VB to VE) or MeasYaps and Dicom (XA), times in s.                                               #
+# their own, named DIM_EDIT: Ide, ON first, and Eco, each condition named by its own pulse         #
+# (Spec_MEGA_Freq1 = WIP adFree[2], and adFree[3]): ON below water (4.7 ppm), OFF above, unnamed   #
+# unless one lies on each side; their edit pulses as Gannet and Osprey read them (WIP 859: ON      #
+# adFree[7], OFF mirrored about adFree[9]; CMRR: adFree[2] and adFree[3]); HYPER / ISTHMUS into    #
+# its two water references, short-TE PRESS and HERCULES blocks, of what is stored (XA50/60         #
+# smm_svs_isthmus_gls with its receiver phase corrected); svs_slaser(voi)_dkd(2) into the scan and #
+# its RF-off reference blocks by lAutoRefScanMode, kept whole (noted) where the stream does not    #
+# hold the lAverages transients and the references. Geometry: the VoI (grids: the slice) normal,   #
+# in-plane rotation, field of view and position plus the table offset, turned into DICOM           #
+# directions by the GSL rules; grids as the scanner's DICOM orders them (readout mirrored for      #
+# sagittal and transverse slices, read and phase swapped for transverse ones; the position at the  #
+# grid corner, half a voxel in). Keys from the Meas buffer (VB to VE) or MeasYaps and Dicom (XA),  #
+# times in s.                                                                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
@@ -386,24 +387,25 @@ class TwixMrs:
                           values: dict) -> tuple[list, dict]:
         """MEGA scans storing their two conditions on a counter of their own: WIP 859
         (svs_edit_859*) ON then OFF on Ide, the ON pulse at WIP adFree[7], the OFF one mirrored
-        about adFree[9]; CMRR's eja_svs_mslaser and eja_svs_mpress on Eco, the first with its
-        pulse at Spec_MEGA_Freq1 (adFree[2]), OFF first where that lies above water, the other
-        pulse at adFree[3] (pulses as Gannet and Osprey read them, in ppm). The universal sequence
-        (mgs_svs_ed, also named svs_edit_859*_univ) is laid out by _edited."""
+        about adFree[9]; CMRR's eja_svs_mslaser and eja_svs_mpress on Eco, their pulses at
+        Spec_MEGA_Freq1 (adFree[2]) and adFree[3], each named by its own: ON below water, OFF
+        above; unnamed unless one lies on each side (pulses as Gannet and Osprey read them, in
+        ppm). The universal sequence (mgs_svs_ed, also named svs_edit_859*_univ) is laid out by
+        _edited."""
         name = re.split(r"[\\/]", self.sequence_file)[-1].lower()
         if "edit_859" in name and self.sequence != "mgs_svs_ed":
             counter, conditions, source = "Ide", ["ON", "OFF"], "Phoenix/sWipMemBlock.adFree[7]"
             on, centre = self._wip("adFree", 7, None), self._wip("adFree", 9, None)
             pulses = [on, 2 * centre - on] if None not in (on, centre) else None
-        elif re.search(r"eja_svs_m(slaser|press)", name) and \
-                self._wip("adFree", 2, None) is not None:
-            first, second = self._wip("adFree", 2), self._wip("adFree", 3, None)
+        elif re.search(r"eja_svs_m(slaser|press)", name):
             counter, source = "Eco", "Phoenix/sWipMemBlock.adFree[2]"
-            conditions = ["OFF", "ON"] if first > self.WATER else ["ON", "OFF"]
-            pulses = [first, second] if second is not None else None
+            pulses = [self._wip("adFree", 2, None), self._wip("adFree", 3, None)]
+            conditions = ["ON" if pulse < self.WATER else "OFF" for pulse in pulses
+                          if pulse is not None]
         else:
             return tags, values
-        if counter not in order or data.shape[order.index(counter) + 1] != 2:
+        if counter not in order or data.shape[order.index(counter) + 1] != 2 or \
+                sorted(conditions) != ["OFF", "ON"]:
             return tags, values
         tags[order.index(counter)] = ("DIM_EDIT", "MEGA-EDITED j-difference editing, two "
                                       "conditions", {"EditCondition": conditions})

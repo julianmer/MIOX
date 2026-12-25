@@ -211,7 +211,6 @@ def test_edited_scan_with_more_counters_than_dimensions_is_split_by_its_last_cou
      ["OFF", "ON"], {"OFF": 7.7, "ON": 1.7}),
     ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
      {"ON": 1.9, "OFF": 7.5}),
-    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], {"2": 7.7}, ["OFF", "ON"], None),
     ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], {"2": 7.5, "3": 1.9},  # CMRR's protocols
      ["OFF", "ON"], {"OFF": 7.5, "ON": 1.9}),
     ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
@@ -235,14 +234,19 @@ def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters,
         assert stated == pytest.approx(pulses) and list(stated) == expected
 
 
-@pytest.mark.parametrize("sequence, counters, shape, tags", [
-    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], [8, 2, 4, 3],  # not two conditions
+@pytest.mark.parametrize("sequence, counters, shape, wip, tags", [
+    ("svs_edit_859G", ["Col", "Cha", "Ave", "Ide"], [8, 2, 4, 3], {},  # not two conditions
      ("DIM_COIL", "DIM_DYN", "DIM_USER_0")),
-    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], [8, 2, 2, 4],  # Spec_MEGA_Freq1 not stated
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], [8, 2, 2, 4], {},  # no pulse stated
      ("DIM_COIL", "DIM_EDIT", "DIM_DYN")),
+    ("eja_svs_mslaser", ["Col", "Cha", "Eco", "Set"], [8, 2, 2, 4], {"2": 7.7},  # one stated
+     ("DIM_COIL", "DIM_EDIT", "DIM_DYN")),
+    ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], [8, 2, 2, 4], {"2": 1.9, "3": 1.7},
+     ("DIM_COIL", "DIM_EDIT", "DIM_DYN")),  # both below water
 ])
-def test_mega_conditions_left_unnamed(sequence, counters, shape, tags):
+def test_mega_conditions_left_unnamed(sequence, counters, shape, wip, tags):
     mrs = measurement(sequence=sequence, image=Stream(signal(*shape), counters))
+    mrs.hdr["Phoenix"] |= {("sWipMemBlock", "adFree", k): v for k, v in wip.items()}
     [d] = mrs._single("image", np.eye(4), {})
     assert d.tags == tags
 
