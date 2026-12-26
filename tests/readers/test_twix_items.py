@@ -215,6 +215,10 @@ def test_edited_scan_with_more_counters_than_dimensions_is_split_by_its_last_cou
      ["OFF", "ON"], {"OFF": 7.5, "ON": 1.9}),
     ("eja_svs_mpress", ["Col", "Cha", "Eco", "Set"], {"2": 1.9, "3": 7.5}, ["ON", "OFF"],
      {"ON": 1.9, "OFF": 7.5}),
+    ("svs_edit_529", ["Col", "Cha", "Eco", "Set"], {"0": 1.9, "1": 60.0, "2": 4.68},
+     ["ON", "OFF"], {"ON": 1.9, "OFF": 7.46}),
+    ("svs_edit_529", ["Col", "Cha", "Eco", "Set"], {"0": 1.9, "1": 45.0, "2": 1.7},  # MM
+     ["ON", "OFF"], {"ON": 1.9, "OFF": 1.5}),  # suppressed: both pulses below water
 ])
 def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters, wip, expected,
                                                              pulses):
@@ -232,6 +236,20 @@ def test_mega_conditions_on_a_counter_of_their_own_are_named(sequence, counters,
     else:
         stated = {c: p["PulseOffset"] for c, p in d.values["EditPulse"][0].items()}
         assert stated == pytest.approx(pulses) and list(stated) == expected
+
+
+
+def test_wip_block_spelt_as_on_vb_is_read():
+    """VB headers spell the block sWiPMemBlock."""
+    mrs = measurement(sequence="svs_edit_529", image=Stream(signal(8, 2, 2, 4),
+                                                          ["Col", "Cha", "Eco", "Set"]))
+    mrs.hdr["Phoenix"] = {("alTE", "0"): 68000.0, ("sWiPMemBlock", "adFree", "0"): 1.9,
+                          ("sWiPMemBlock", "adFree", "2"): 4.68}
+    [d] = mrs._single("image", np.eye(4), {})
+    pulse, source = d.values["EditPulse"]
+    assert source == "Phoenix/sWiPMemBlock.adFree[0]"
+    offsets = {c: p["PulseOffset"] for c, p in pulse.items()}
+    assert offsets == pytest.approx({"ON": 1.9, "OFF": 7.46})
 
 
 @pytest.mark.parametrize("sequence, counters, shape, wip, tags", [

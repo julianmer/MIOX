@@ -101,21 +101,22 @@ class SiemensGsl:
 # keep reference scans in the first Phs index: split off as _ref, unsuppressed water (their all-   #
 # zero transients left out). Sequences laid out by their own rules: MEGA, HERMES and HERCULES      #
 # (mgs_svs_ed; smm_svs_herc on XA) split the transients into 2 or 4 edit conditions by the         #
-# sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; WIP 859 (svs_edit_859*)  #
-# and CMRR's eja_svs_mslaser and eja_svs_mpress keep their two MEGA conditions on a counter of     #
-# their own, named DIM_EDIT: Ide, ON first, and Eco, each condition named by its own pulse         #
-# (Spec_MEGA_Freq1 = WIP adFree[2], and adFree[3]): ON below water (4.7 ppm), OFF above, unnamed   #
-# unless one lies on each side; their edit pulses as Gannet and Osprey read them (WIP 859: ON      #
-# adFree[7], OFF mirrored about adFree[9]; CMRR: adFree[2] and adFree[3]); HYPER / ISTHMUS into    #
-# its two water references, short-TE PRESS and HERCULES blocks, of what is stored (XA50/60         #
-# smm_svs_isthmus_gls with its receiver phase corrected); svs_slaser(voi)_dkd(2) into the scan and #
-# its RF-off reference blocks by lAutoRefScanMode, kept whole (noted) where the stream does not    #
-# hold the lAverages transients and the references. Geometry: the VoI (grids: the slice) normal,   #
-# in-plane rotation, field of view and position plus the table offset, turned into DICOM           #
-# directions by the GSL rules; grids as the scanner's DICOM orders them (readout mirrored for      #
-# sagittal and transverse slices, read and phase swapped for transverse ones; the position at the  #
-# grid corner, half a voxel in). Keys from the Meas buffer (VB to VE) or MeasYaps and Dicom (XA),  #
-# times in s.                                                                                      #
+# sequence mode (WIP alFree[7]) with the edit pulses of WIP adFree[8-11]; WIP 859 (svs_edit_859*), #
+# WIP 529 (svs_edit_529) and CMRR's eja_svs_mslaser and eja_svs_mpress keep their two MEGA         #
+# conditions on a counter of their own, named DIM_EDIT: WIP 859 on Ide and WIP 529 on Eco, ON      #
+# first, CMRR on Eco, each condition named by its own pulse (Spec_MEGA_Freq1 = WIP adFree[2], and  #
+# adFree[3]): ON below water (4.7 ppm), OFF above, unnamed unless one lies on each side; their     #
+# edit pulses as Gannet and Osprey read them (WIP 859: ON adFree[7], OFF mirrored about adFree[9]; #
+# WIP 529, as Gannet reads it: ON adFree[0], OFF mirrored about adFree[2]; CMRR: adFree[2] and     #
+# adFree[3]; the block spelt sWiPMemBlock on VB); HYPER / ISTHMUS into its two water references,   #
+# short-TE PRESS and HERCULES blocks, of what is stored (XA50/60 smm_svs_isthmus_gls with its      #
+# receiver phase corrected); svs_slaser(voi)_dkd(2) into the scan and its RF-off reference blocks  #
+# by lAutoRefScanMode, kept whole (noted) where the stream does not hold the lAverages transients  #
+# and the references. Geometry: the VoI (grids: the slice) normal, in-plane rotation, field of     #
+# view and position plus the table offset, turned into DICOM directions by the GSL rules; grids as #
+# the scanner's DICOM orders them (readout mirrored for sagittal and transverse slices, read and   #
+# phase swapped for transverse ones; the position at the grid corner, half a voxel in). Keys from  #
+# the Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s.                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
@@ -345,8 +346,14 @@ class TwixMrs:
 
     # --- sequences -------------------------------------------------------------------------------
 
+    @property
+    def _wip_block(self) -> str:
+        """The WIP memory block as the header spells it: sWiPMemBlock on VB, sWipMemBlock after."""
+        vb = any(key[:1] == ("sWiPMemBlock",) for key in self.hdr["Phoenix"])
+        return "sWiPMemBlock" if vb else "sWipMemBlock"
+
     def _wip(self, kind: str, index: int, fallback: Any = KeyError) -> Any:
-        key = ("sWipMemBlock", kind, str(index))
+        key = (self._wip_block, kind, str(index))
         if fallback is KeyError:
             return self.hdr["Phoenix"][key]
         return self.hdr["Phoenix"].get(key, fallback)
@@ -387,18 +394,22 @@ class TwixMrs:
                           values: dict) -> tuple[list, dict]:
         """MEGA scans storing their two conditions on a counter of their own: WIP 859
         (svs_edit_859*) ON then OFF on Ide, the ON pulse at WIP adFree[7], the OFF one mirrored
-        about adFree[9]; CMRR's eja_svs_mslaser and eja_svs_mpress on Eco, their pulses at
+        about adFree[9]; WIP 529 (svs_edit_529) likewise on Eco, about adFree[2] from adFree[0]
+        (as Gannet reads it); CMRR's eja_svs_mslaser and eja_svs_mpress on Eco, their pulses at
         Spec_MEGA_Freq1 (adFree[2]) and adFree[3], each named by its own: ON below water, OFF
         above; unnamed unless one lies on each side (pulses as Gannet and Osprey read them, in
         ppm). The universal sequence (mgs_svs_ed, also named svs_edit_859*_univ) is laid out by
         _edited."""
         name = re.split(r"[\\/]", self.sequence_file)[-1].lower()
-        if "edit_859" in name and self.sequence != "mgs_svs_ed":
-            counter, conditions, source = "Ide", ["ON", "OFF"], "Phoenix/sWipMemBlock.adFree[7]"
-            on, centre = self._wip("adFree", 7, None), self._wip("adFree", 9, None)
+        block = f"Phoenix/{self._wip_block}"
+        wip = re.search(r"edit_(859|529)", name)
+        if wip and self.sequence != "mgs_svs_ed":
+            counter, at, about = {"859": ("Ide", 7, 9), "529": ("Eco", 0, 2)}[wip[1]]
+            conditions, source = ["ON", "OFF"], f"{block}.adFree[{at}]"
+            on, centre = self._wip("adFree", at, None), self._wip("adFree", about, None)
             pulses = [on, 2 * centre - on] if None not in (on, centre) else None
         elif re.search(r"eja_svs_m(slaser|press)", name):
-            counter, source = "Eco", "Phoenix/sWipMemBlock.adFree[2]"
+            counter, source = "Eco", f"{block}.adFree[2]"
             pulses = [self._wip("adFree", 2, None), self._wip("adFree", 3, None)]
             conditions = ["ON" if pulse < self.WATER else "OFF" for pulse in pulses
                           if pulse is not None]
