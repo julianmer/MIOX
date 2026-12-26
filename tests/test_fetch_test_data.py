@@ -9,8 +9,9 @@
 # Purpose: scripts/fetch_test_data.py against local sources (git repositories, file:// URLs, a     #
 #          local HTTP server), no network: a source counts as fetched only once its marker is      #
 #          written, a cut download leaves nothing under the target name, a changed pin fetches     #
-#          again, a folder from before markers is marked without a download, and one failing       #
-#          source leaves the others running and the exit status non-zero.                          #
+#          again, a folder from before markers is marked without a download, one failing source    #
+#          leaves the others running and the exit status non-zero, and a source cut mid-way is set #
+#          aside whole and resumed by the next run.                                                #
 #                                                                                                  #
 ####################################################################################################
 
@@ -264,3 +265,24 @@ def test_failing_source_leaves_the_others_running_and_the_exit_status_non_zero(
     assert (fetcher.dest / "fine" / "good.txt").read_text() == "good"
     assert (fetcher.dest / "fine" / fetcher.MARKER).is_file()
     assert fetcher.check() == 1
+
+
+def test_source_cut_mid_way_is_set_aside_whole_and_resumed(fetcher, tmp_path, monkeypatch):
+    image, sidecar = tmp_path / "image.nii", tmp_path / "image.json"
+    image.write_text("image")
+    dest = fetcher.dest / "halves"
+    urls = {"image.nii": image.as_uri(), "image.json": sidecar.as_uri()}
+    sources = [("halves", fetcher.files, fetcher.files_status, (dest, urls))]
+    monkeypatch.setattr(fetcher, "sources", lambda: iter(sources))
+    with pytest.raises(SystemExit):
+        fetcher.run()  # the image arrives, its sidecar does not
+    assert not dest.exists()
+    assert (fetcher.dest / "halves.part" / "image.nii").read_text() == "image"
+
+    image.unlink()  # fetched again it would fail: the next run resumes instead
+    sidecar.write_text("sidecar")
+    fetcher.run()
+    assert not (fetcher.dest / "halves.part").exists()
+    assert (dest / "image.nii").read_text() == "image"
+    assert (dest / "image.json").read_text() == "sidecar"
+    assert (dest / fetcher.MARKER).is_file()

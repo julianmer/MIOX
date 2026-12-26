@@ -66,8 +66,10 @@ def fid_folder(target: str, member: str) -> dict[str, str]:
 #                                                                                                  #
 # Downloads the public test data. Every source resumes, and downloads go to .part names renamed    #
 # once complete; repositories, files, archives and Zenodo records write their marker (MARKER: what #
-# was fetched) as their last step. A folder without a marker that was made before markers existed  #
-# counts as fetched when it passes the checks possible offline.                                    #
+# was fetched) as their last step. A source that fails is set aside whole (its folder renamed      #
+# .part), so that no test sees part of it, and resumed from there by the next run. A folder        #
+# without a marker that was made before markers existed counts as fetched when it passes the       #
+# checks possible offline.                                                                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class DataFetcher:
@@ -853,12 +855,20 @@ class DataFetcher:
         yield "mrd", self.mrd, self.mrd_status, (self.dest / "mrd",)
         yield "rnmrtk", self.rnmrtk, self.rnmrtk_status, (self.dest / "rnmrtk",)
 
-    def _step(self, name: str, fetch, *args) -> None:
+    def _step(self, name: str, fetch, dest: Path, *args) -> None:
+        """One source, fetched into ``dest``; one that fails is set aside whole as ``dest``.part,
+        so that no test sees part of it, and the next run resumes it from there."""
+        aside = dest.with_name(dest.name + ".part")
+        if aside.is_dir() and not dest.exists():
+            aside.rename(dest)
         try:
-            fetch(*args)
+            fetch(dest, *args)
         except (OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as e:
             print(f"{name}: failed ({e})")
             self.failed.append(name)
+            if dest.exists():
+                shutil.rmtree(aside, ignore_errors=True)
+                dest.rename(aside)
 
     def marker(self, dest: Path, name: str | None = None) -> dict | None:
         """The record in ``dest`` (the marker, or the file ``name``); None when there is none."""
