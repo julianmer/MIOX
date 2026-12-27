@@ -82,10 +82,14 @@ class VarianRaw:
         "SoftwareVersions": ("parver", None),
         "TxCoil": ("rfcoil", None),
         "RxCoil": ("rfcoil", None),
+        "SampleID": ("samplename", None),
+        "H1ResonanceFrequency": ("H1reffrq", None),
     }
     TEXT = {"PulseSequenceName", "SeriesDescription", "PatientName", "PatientID", "StudyID",
-            "ManufacturersModelName", "SoftwareVersions", "TxCoil", "RxCoil"}
+            "ManufacturersModelName", "SoftwareVersions", "TxCoil", "RxCoil", "SampleID"}
+    STAMP = re.compile(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})")
     GAMMA_H1 = 42.577478518  # MHz/T
+    GAUSS_PER_T = 1e4
 
     def __init__(self, folder: Path, header: dict, provenance: Provenance):
         self.folder = folder
@@ -288,17 +292,30 @@ class VarianRaw:
         meta.set("NumberOfPoints", int(data.shape[2]), "fid header: np / 2", "fid_header/np")
         meta.set("NumberOfReceiveChannels", int(data.shape[1]), f"{self.SOURCE}: rcvrs",
                  "procpar/rcvrs")
-        if meta.get("ResonantNucleus") == "1H" and "SpectrometerFrequency" in meta:
+        if (field := self.field_strength(self.procpar)):
+            meta.set("FieldStrength", field, f"{self.SOURCE}: B0 (gauss)", "procpar/B0")
+        elif meta.get("ResonantNucleus") == "1H" and "SpectrometerFrequency" in meta:
             meta.set("FieldStrength", meta["SpectrometerFrequency"] / self.GAMMA_H1,
                      "sfrq / 42.577478518 MHz/T")
         self._encoding_keys(meta, data, encoding)
-        stamp = re.fullmatch(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})",
-                             self._text("time_submitted"))
-        if stamp:
-            y, mo, d, h, mi, s = stamp.groups()
-            meta.set("AcquisitionDateTime", f"{y}-{mo}-{d}T{h}:{mi}:{s}",
-                     f"{self.SOURCE}: time_submitted", "procpar/time_submitted")
+        started = self.started(self.procpar)
+        if started:
+            meta.set("AcquisitionDateTime", started, f"{self.SOURCE}: time_run",
+                     "procpar/time_run")
         return meta
+
+    @classmethod
+    def started(cls, procpar: dict[str, list[str]]) -> str | None:
+        """When the acquisition started (time_run) as ISO 8601; time_submitted is when it was
+        queued, which can be an hour earlier."""
+        stamp = cls.STAMP.fullmatch((procpar.get("time_run") or [""])[0])
+        return "{}-{}-{}T{}:{}:{}".format(*stamp.groups()) if stamp else None
+
+    @classmethod
+    def field_strength(cls, procpar: dict[str, list[str]]) -> float | None:
+        """The field an imaging console states (B0, gauss) in T; a spectrometer's B0 is a
+        configured value that need not be its magnet's."""
+        return cls._number(procpar, "B0") / cls.GAUSS_PER_T or None
 
     def _echo_times(self, meta: Meta) -> None:
         """The TE list (ms) when it has one value per echo, else te: all its values when te is

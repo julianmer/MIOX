@@ -48,7 +48,9 @@ def spectrometer(folder: Path, data: np.ndarray, **parameters) -> Path:
 
 def test_spectrometer_fid(tmp_path):
     fid = (np.arange(64) - 1j * np.arange(64)).astype(complex)
-    folder = spectrometer(tmp_path / "proton.fid", fid)
+    folder = spectrometer(tmp_path / "proton.fid", fid, samplename="FAM013", studyid_="s_1",
+                          time_submitted="20091023T095752", time_run="20091023T110048",
+                          mix="0.1", B0="140964")
     [d] = miox.load(folder)
     assert isinstance(d, miox.MRSData) and d.provenance.reader == "VarianReader"
     assert d.shape == (1, 1, 1, 64) and np.array_equal(d.data[0, 0, 0], fid)
@@ -58,6 +60,12 @@ def test_spectrometer_fid(tmp_path):
     assert d.meta["ReferencePPM"] == pytest.approx(5000 / 599.8311617)
     assert d.meta["SequenceName"] == "s2pul" and d.meta["Solvent"] == "cd3od"
     assert d.meta["NumberOfAverages"] == 16 and d.meta["SampleTemperature"] == 298.15
+    assert d.meta["SampleID"] == "FAM013" and d.meta["StudyID"] == "s_1"
+    assert d.meta["AcquisitionDateTime"] == "2009-10-23T11:00:48"  # started, not queued
+    assert d.meta["MixingTime"] == 0.1 and d.meta.fields["MixingTime"] == "procpar/mix"
+    # a spectrometer's B0 is a configured value (here a 600 MHz magnet's): not read
+    assert d.meta["FieldStrength"] == pytest.approx(599.8311617 / 42.577, rel=1e-4)
+    assert "FieldStrength" not in d.meta.fields
     assert any("reffrq puts the carrier" in n for n in d.provenance.notes)
 
 

@@ -45,7 +45,7 @@ from miox.sniffing import Format, Sniff
 # time te, else the pulse (p1, else pw) plus the acquisition delay alfa, no geometry (a 10 m       #
 # voxel). On a spectrometer the carrier lies at (sw / 2 - rfl + rfp) / sfrq ppm: rfl is the        #
 # frequency of the reference line from the low end of the spectrum, rfp the frequency it is        #
-# assigned.                                                                                        #
+# assigned. The acquisition started at time_run; time_submitted is when it was queued.             #
 #                                                                                                  #
 #**************************************************************************************************#
 class VarianReader(Reader):
@@ -100,9 +100,14 @@ class VarianReader(Reader):
                          f"{carrier / frequency:.4f} ppm (used)")
         for key, name in (("SequenceName", "seqfil"), ("Solvent", "solvent"),
                           ("SoftwareVersions", "parver"), ("ManufacturersModelName", "console"),
-                          ("TxCoil", "probe_"), ("RxCoil", "probe_")):
+                          ("TxCoil", "probe_"), ("RxCoil", "probe_"),
+                          ("SampleID", "samplename"), ("StudyID", "studyid_")):
             if (text := (procpar.get(name) or [""])[0].strip()):
                 values[key] = (text, f"procpar/{name}")
+        if (started := VarianRaw.started(procpar)):
+            values["AcquisitionDateTime"] = (started, "procpar/time_run")
+        if "mix" in procpar:
+            values["MixingTime"] = (number("mix"), "procpar/mix")
         if "nt" in procpar:
             values["NumberOfAverages"] = (int(number("nt")), "procpar/nt")
         echo = self._echo_time(procpar, pulse_acquire=False)
@@ -192,9 +197,15 @@ class VarianReader(Reader):
         for key, name, kind in (("RepetitionTime", "tr", float),
                                 ("SoftwareVersions", "parver", str), ("TxCoil", "rfcoil", str),
                                 ("RxCoil", "rfcoil", str), ("InversionTime", "ti", float),
-                                ("ExcitationFlipAngle", "flip1", float)):
+                                ("ExcitationFlipAngle", "flip1", float),
+                                ("StudyID", "studyid_", str), ("SampleID", "samplename", str),
+                                ("H1ResonanceFrequency", "H1reffrq", float)):
             if name in procpar:
                 values[key] = (kind(procpar[name][0]), f"procpar/{name}")
+        if (started := VarianRaw.started(procpar)):
+            values["AcquisitionDateTime"] = (started, "procpar/time_run")
+        if (field := VarianRaw.field_strength(procpar)):
+            values["FieldStrength"] = (field, "procpar/B0")
         echo = self._echo_time(procpar, pulse_acquire=True)
         if echo is not None:
             values["EchoTime"] = echo
