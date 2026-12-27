@@ -163,6 +163,14 @@ class DicomImageReader(Reader):
         "PatientSex": ("PatientSex", None),
         "PatientWeight": ("PatientWeight", None),
         "PatientDoB": ("PatientBirthDate", None),
+        "SeriesInstanceUID": ("SeriesInstanceUID", None),
+        "OperatorsName": ("OperatorsName", None),
+        "StudyInstanceUID": ("StudyInstanceUID", None),
+        "StudyID": ("StudyID", None),
+        "FrameOfReferenceUID": ("FrameOfReferenceUID", None),
+        "AccessionNumber": ("AccessionNumber", None),
+        "ReferringPhysicianName": ("ReferringPhysicianName", None),
+        "PatientAge": ("PatientAge", None),
     }
 
     def read(self, sniff: Sniff) -> list[MRImage]:
@@ -454,7 +462,9 @@ class DicomImageReader(Reader):
         dims = ("volume",) if data.ndim == 4 + color else ()
         dims += ("rgb",) if color else ()
         provenance = self.provenance(sniff, tuple(notes))
-        return MRImage(data, affine, meta, provenance, name, dims)
+        image = MRImage(data, affine, meta, provenance, name, dims)
+        DicomMrsReader._date_time(image, "Study")
+        return image
 
     def _volume(
         self, frames: list[Frame], notes: list[str]

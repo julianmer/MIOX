@@ -7,9 +7,9 @@
 # Created: 02/10/26                                                                                #
 #                                                                                                  #
 # Purpose: DICOM image reader on synthetic series: slice and volume order, the RAS affine,         #
-#          rescaling, Philips floating-point scaling, echoes split into images, study folders with #
-#          and without a DICOMDIR, and an ACR-NEMA file (no preamble, no SOP class, 12-bit packed  #
-#          pixels). No test data needed.                                                           #
+#          rescaling, Philips floating-point scaling, echoes split into images, the study, series  #
+#          and operator keys, study folders with and without a DICOMDIR, and an ACR-NEMA file (no  #
+#          preamble, no SOP class, 12-bit packed pixels). No test data needed.                     #
 #                                                                                                  #
 ####################################################################################################
 
@@ -111,6 +111,28 @@ def test_study_folder(tmp_path):
     assert miox.sniff(tmp_path).format == miox.Format.DICOM_IMAGE
     [im] = miox.load(tmp_path)
     assert im.shape == (3, 2, 2, 2)
+
+
+def test_study_keys(tmp_path):
+    _series(tmp_path, StudyInstanceUID="1.2.840.1", StudyID="7", FrameOfReferenceUID="1.2.840.2",
+            AccessionNumber="A1656", ReferringPhysicianName="Who^Dr", PatientAge="037Y",
+            StudyDate="20200101", StudyTime="120000.500", OperatorsName="SL")
+    [im] = miox.load(tmp_path)
+    expected = {"StudyInstanceUID": "1.2.840.1", "StudyID": "7", "AccessionNumber": "A1656",
+                "FrameOfReferenceUID": "1.2.840.2", "ReferringPhysicianName": "Who^Dr",
+                "PatientAge": "037Y", "StudyDateTime": "2020-01-01T12:00:00.500",
+                "SeriesInstanceUID": "1.2.3", "OperatorsName": "SL"}
+    assert {key: im.meta[key] for key in expected} == expected
+    assert im.meta.fields["StudyDateTime"] == "dicom/StudyTime"
+    assert im.meta.fields["StudyInstanceUID"] == "dicom/StudyInstanceUID"
+
+
+def test_series_without_study_keys(tmp_path):
+    _series(tmp_path)
+    [im] = miox.load(tmp_path)
+    absent = ("StudyInstanceUID", "StudyID", "FrameOfReferenceUID", "AccessionNumber",
+              "ReferringPhysicianName", "PatientAge", "StudyDateTime", "OperatorsName")
+    assert not set(absent) & set(im.meta)
 
 
 def test_study_with_dicomdir(tmp_path):

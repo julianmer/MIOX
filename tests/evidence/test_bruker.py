@@ -40,6 +40,7 @@ BRUKER = PUBLIC_DATA / "spec2nii_test_data/bruker"
 EXPORTED = sorted(p.parent.relative_to(BRUKER).as_posix() for p in BRUKER.glob("*/*/pdata/*/dicom"))
 COMPLEX = ["PV-6.0.1/9", "PV-6.0.1/10", "PV-6.0.1/5", "PV-6.0.1/6"]  # complex pdata/2, magnitude 1
 TO_THE_SECOND = ("AcquisitionTime", "AcquisitionDateTime")  # the export drops the fraction
+CUT = {"StudyDateTime": 19, "StudyID": 16}  # the export: whole seconds, DICOM's 16 characters
 KNOWN_DIFFERENCES = {
     "AcquisitionMatrixPE": "the export swaps the acquisition matrix of transposed frames (it "
     "then states the 213 read points, not the 256 phase-encoding steps)",
@@ -91,6 +92,8 @@ def test_2dseq_image_equals_dicom_export(pdata):
             ours, theirs = image.meta[key], reference.meta[key]
             if key in TO_THE_SECOND:
                 ours, theirs = str(ours)[:-7], str(theirs)[:-7]
+            if key in CUT:
+                ours, theirs = ours[:CUT[key]], theirs[:CUT[key]]
             if not same(key, ours, theirs):
                 differ.append(f"{key}: {ours!r} vs {theirs!r}")
         assert not differ, differ
