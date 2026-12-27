@@ -6,8 +6,8 @@
 #                                                                                                  #
 # Created: 02/10/26                                                                                #
 #                                                                                                  #
-# Purpose: Image readers on synthetic files: NIfTI with a BIDS sidecar, MGH units, the written PAR #
-#          patient position. No test data needed.                                                  #
+# Purpose: Image readers on synthetic files: NIfTI with a BIDS sidecar, MGH units, the attributes  #
+#          of the MINC standard, the written PAR patient position. No test data needed.            #
 #                                                                                                  #
 ####################################################################################################
 
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 
+import h5py
 import nibabel as nib
 import numpy as np
 import pytest
@@ -56,6 +57,65 @@ def test_mgh_units(tmp_path):
     assert im.meta["EchoTime"] == pytest.approx(0.00298)
     assert im.meta["InversionTime"] == pytest.approx(0.9)
     assert im.meta["ExcitationFlipAngle"] == pytest.approx(9.0)
+
+
+def test_minc_standard_attributes(tmp_path):
+    """The attributes the MINC standard defines: times in s, the frequency in Hz, the start as
+    YYYYMMDD HHMMSS, enumerations with their padding; other attributes give no key."""
+    info = {
+        "patient": {"full_name": b"DOE^JOHN ", "identification": b"P1", "birthdate": b"19700131",
+                    "sex": b"male__", "age": 52.0, "weight": 70, "size": 1.8},
+        "study": {"start_time": b"20220131 101112.250000", "study_id": b"S7",
+                  "modality": b"MRI__", "manufacturer": b"ACME", "device_model": b"One",
+                  "institution": b"Hospital", "department": b"Radiology", "station_id": b"MR1",
+                  "referring_physician": b"Dr. X"},
+        "acquisition": {"protocol": b"t1_mprage", "scanning_sequence": b"GR", "flip_angle": 9.0,
+                        "repetition_time": 2.3, "echo_time": 0.00298, "inversion_time": 0.9,
+                        "num_averages": 2.0, "imaging_frequency": 123255187.0},
+    }
+    with h5py.File(tmp_path / "t1.mnc", "w") as fh:
+        root = fh.create_group("minc-2.0")
+        for name in ("xspace", "yspace", "zspace"):
+            axis = root.create_dataset(f"dimensions/{name}", data=0)
+            axis.attrs.update({"length": 2, "step": 1.0, "start": 0.0})
+        image = root.create_dataset("image/0/image", data=np.zeros((2, 2, 2), np.uint8))
+        image.attrs["dimorder"] = np.bytes_(b"zspace,yspace,xspace")
+        image.attrs["valid_range"] = [0.0, 255.0]
+        root.create_dataset("image/0/image-min", data=0.0)
+        root.create_dataset("image/0/image-max", data=1.0)
+        for variable, attributes in info.items():
+            stored = root.create_dataset(f"info/{variable}", data=0).attrs
+            for name, value in attributes.items():  # text as MINC stores it: fixed-length bytes
+                stored[name] = np.bytes_(value) if isinstance(value, bytes) else value
+    [im] = miox.load(tmp_path / "t1.mnc")
+    expected = {
+        "PatientName": "DOE^JOHN", "PatientID": "P1", "PatientDoB": "19700131", "PatientSex": "M",
+        "PatientAge": 52.0, "PatientWeight": 70.0, "PatientHeight": 1.8,
+        "StudyDateTime": "2022-01-31T10:11:12.250000", "StudyID": "S7", "Modality": "MR",
+        "Manufacturer": "ACME", "ManufacturersModelName": "One", "InstitutionName": "Hospital",
+        "InstitutionalDepartmentName": "Radiology", "StationName": "MR1",
+        "ReferringPhysicianName": "Dr. X", "ProtocolName": "t1_mprage", "ScanningSequence": "GR",
+        "RepetitionTime": 2.3, "EchoTime": 0.00298, "InversionTime": 0.9, "NumberOfAverages": 2,
+        "SpectrometerFrequency": [123.255187],
+    }
+    assert dict(im.meta) == expected and type(im.meta["NumberOfAverages"]) is int
+    assert im.meta.fields["EchoTime"] == "header/info/acquisition/echo_time"
+    assert im.meta.vendor["header"]["info/acquisition"]["flip_angle"] == 9.0
+
+
+def test_minc_attributes_that_state_nothing():
+    """MINC 1 keeps the variables at the top. Empty text, numbers that are not positive, a
+    fraction of an average, a date without a time and unknown enumeration values set no key;
+    an age written as text is kept as written."""
+    header = {
+        "patient": {"full_name": "  ", "age": "034Y", "weight": 0.0, "sex": "unknown",
+                    "birthdate": 19700131},
+        "study": {"start_time": "20220131", "modality": "label", "study_id": ""},
+        "acquisition": {"repetition_time": -1.0, "echo_time": "0.003", "num_averages": 1.5,
+                        "inversion_time": 0, "imaging_frequency": 0.0},
+    }
+    values = NibabelImageReader()._minc_values(header, "")
+    assert values == {"PatientAge": ("034Y", "header/patient/age", "MINC patient/age")}
 
 
 @pytest.mark.parametrize(

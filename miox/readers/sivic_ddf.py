@@ -39,7 +39,9 @@ from miox.sniffing import Format, Sniff
 # reference" is ReferencePPM: SIVIC reads and writes it as the DICOM Chemical Shift Reference. The #
 # dimensions are the first "number of dimensions" dimension lines (a header can follow the first); #
 # the dwell time is "dwelltime(ms)", else 1 / "sweepwidth(Hz)"; only complex data (2 components)   #
-# are read.                                                                                        #
+# are read. The patient, study, series, coil, sequence and localization lines are read as written, #
+# the stated field strength replaces the one derived from the frequency, and "patient entry" with  #
+# "patient position" gives the DICOM position code (head or feet first, supine or prone).          #
 #                                                                                                  #
 #**************************************************************************************************#
 class SivicDdfReader(Reader):
@@ -49,6 +51,19 @@ class SivicDdfReader(Reader):
         r"dimension (\d+): type: (\w+) npoints: (\d+)(?: pixel spacing\(mm\): ([-\d.eE+]+))?"
     )
     LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
+    TEXTS = {  # standard key: section/line of the header, read as written
+        "PatientID": "DATA DESCRIPTOR FILE/patient id",
+        "PatientName": "DATA DESCRIPTOR FILE/patient name",
+        "StudyID": "DATA DESCRIPTOR FILE/study id",
+        "AccessionNumber": "DATA DESCRIPTOR FILE/accession number",
+        "SeriesDescription": "DATA DESCRIPTOR FILE/series description",
+        "RxCoil": "MR Parameters/coil name",
+        "SequenceName": "MR Parameters/pulse sequence name",
+        "VolumeLocalizationTechnique": "Spectroscopy Parameters/localization type",
+    }
+    SEXES = ("M", "F", "O")
+    ENTRIES = {"head first": "HF", "feet first": "FF"}  # patient entry
+    POSITIONS = {"supine": "S", "prone": "P"}  # patient position
 
     def read(self, sniff: Sniff) -> list[MRSData]:
         ddf, cmplx = self._pair(sniff)
@@ -88,6 +103,23 @@ class SivicDdfReader(Reader):
         ):
             if mr.get(name):
                 keys[key] = (float(mr[name]) * factor, f"MR Parameters/{name}")
+        if float(mr.get("field strength(T)") or 0) > 0:
+            name = "field strength(T)"
+            keys["FieldStrength"] = (float(mr[name]), f"MR Parameters/{name}")
+        top = "DATA DESCRIPTOR FILE"
+        main = header.get(top, {})
+        for key, field in self.TEXTS.items():
+            section, name = field.split("/")
+            if header.get(section, {}).get(name):
+                keys[key] = (header[section][name], field)
+        if main.get("series number", "").isdigit():
+            keys["SeriesNumber"] = (int(main["series number"]), f"{top}/series number")
+        if main.get("sex") in self.SEXES:
+            keys["PatientSex"] = (main["sex"], f"{top}/sex")
+        position = (self.ENTRIES.get(main.get("patient entry"), "")
+                    + self.POSITIONS.get(main.get("patient position"), ""))
+        if len(position) == 3:
+            keys["PatientPosition"] = (position, f"{top}/patient entry, patient position")
         if spec.get("ppm reference"):
             reference = "Spectroscopy Parameters/ppm reference"
             keys["ReferencePPM"] = (float(spec["ppm reference"]), reference)

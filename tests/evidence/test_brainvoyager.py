@@ -13,8 +13,9 @@
 #          per-vertex files match their meshes, smoothing lowers curvature spread, VOIs sit on     #
 #          their VMR's grid, a protocol written with tabs equals its space-separated twin and the  #
 #          rigid transformations are rotations. Turbo-BrainVoyager's sample: a V16 equals the VMR  #
-#          made from it, and the first functional volume as STC and as V16 equals the Analyze      #
-#          volume it was imported from.                                                            #
+#          made from it, the first functional volume as STC and as V16 equals the Analyze volume   #
+#          it was imported from (also in its slice thickness), and a VMR's slice thickness is the  #
+#          distance of the slice centres its PosInfos state.                                       #
 #                                                                                                  #
 ####################################################################################################
 
@@ -203,3 +204,25 @@ def test_first_functional_volume_as_stc_and_v16_equals_its_analyze_source():
     assert by_fmr.voxel_sizes == pytest.approx((3.5, 3.5, 3.99))
     assert by_fmr.meta["RepetitionTime"] == 3.0
     assert any("not verified" in note for note in by_fmr.provenance.notes)
+    # the Analyze header's slice step (mm, no gap) is the FMR's SliceThickness
+    step = float(nib.load(TBV / "Ser0004/Analyze00001.hdr").header["pixdim"][3])
+    assert by_fmr.meta["SliceThickness"] == by_stc.meta["SliceThickness"] == pytest.approx(step)
+    assert "EchoTime" not in by_fmr.meta and by_fmr.meta.vendor["TE"] == 0
+
+
+def test_vmr_slice_thickness_is_the_distance_of_its_slice_centres():
+    """NK1.vmr's verified PosInfos state the centres of the first and last of its 176 slices
+    (mm) and no gap: their distance per slice is the stated thickness. A VMR whose PosInfos are
+    not verified holds the default thickness of 1 beside 3.99 mm voxels and sets no key."""
+    if not (TBV / "SubjectNK_PreparedAnatomy/NK1.vmr").is_file():
+        pytest.skip("brainvoyager_tbv not fetched")
+    [vmr] = load(TBV / "SubjectNK_PreparedAnatomy/NK1.vmr")
+    header = vmr.meta.vendor
+    first = np.array([header[f"Slice1Center{a}"] for a in "XYZ"])
+    last = np.array([header[f"SliceNCenter{a}"] for a in "XYZ"])
+    assert header["PosInfosVerified"] == 1 and header["GapThickness"] == 0
+    assert vmr.meta["SliceThickness"] == pytest.approx(np.linalg.norm(last - first) / 175)
+    [unverified] = load(TBV / "Ser0004/untitled.vmr")
+    assert unverified.meta.vendor["SliceThickness"] == 1.0
+    assert max(voxel_size(unverified)) == pytest.approx(3.99)
+    assert "SliceThickness" not in unverified.meta

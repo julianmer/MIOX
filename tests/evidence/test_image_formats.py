@@ -195,6 +195,7 @@ def test_fdf_pixels_equal_the_imagej_text_export(name):
     assert im.meta["EchoTime"] == 0.01 and im.meta["RepetitionTime"] == 10.0
     assert im.meta["SliceThickness"] == pytest.approx(1.0)
     assert im.voxel_sizes == pytest.approx((40.13 / 128, 40.0 / 128, 1.0), abs=1e-6)
+    assert im.meta["StudyID"] == "s_2015103001"  # VnmrJ's study name, as procpar's studyid_
 
 
 # --- GE Signa -------------------------------------------------------------------------------------
@@ -258,6 +259,47 @@ def test_genesis_pixel_header_ct_against_itk_baseline(name):
     assert np.allclose(im.affine[:3, :3], itk.affine[:3, :3])
     assert np.allclose(im.affine[:3, 3] - itk.affine[:3, 3], half_voxel(im))
     assert im.meta["Modality"] == "CT" and "RepetitionTime" not in im.meta
+    # ITK copied the patient ID into the MetaImage header; its AcquisitionDate is the series
+    # time (20:30:28 UTC) in the time zone of the computer that converted: no key
+    assert itk.meta["PatientID"] == im.meta["PatientID"] == "6037"
+    assert itk.meta.vendor["header"]["AcquisitionDate"] == "Wed Sep 22 15:30:28 1993"
+    assert im.meta.vendor["series"]["series_datetime"] == "1993-09-22T20:30:28"
+    assert "AcquisitionDateTime" not in itk.meta
+
+
+@pytest.mark.data
+def test_signa_study_keys_agree_between_the_generations_of_one_site():
+    """The Genesis 5.x and the Signa 4.x series come from one site: both name the same referring
+    physician, each study starts before its image, an age in years stands beside an adult's
+    weight, and the 4.x scan time is the TR times the phase steps, slices and excitations."""
+    genesis, [signa4] = images(f"{GE}test_ge5"), images(f"{GE}test_ge4")
+    m, old = genesis[0].meta, signa4.meta
+    assert m["ReferringPhysicianName"] == old["ReferringPhysicianName"] == "B692"
+    assert (m["StudyID"], old["StudyID"]) == ("6451", "19771")  # as in the images' names
+    assert (m["PatientAge"], old["PatientAge"]) == (24, 22)
+    assert 50 < m["PatientWeight"] < 60 and 50 < old["PatientWeight"] < 60
+    assert m["StudyDateTime"] == "1998-04-06T19:29:38" < m["AcquisitionDateTime"]
+    assert old["StudyDateTime"] == "1993-06-07T21:31:43" < old["AcquisitionDateTime"]
+    assert m["AcquisitionTime"] == "19:54:24.000000"
+    assert genesis[1].meta["AcquisitionTime"] == "19:54:40.000000"  # the second echo's file
+    assert old["AcquisitionTime"] == "21:34:42.000000"
+    assert m["StudyInstanceUID"].startswith("1.2.840.113619.2.1.")  # GE's root
+    assert m["DeviceSerialNumber"].endswith(m.vendor["exam"]["service_id"])
+    assert m["ScanDuration"] == m["AcquisitionDuration"] == pytest.approx(342.6)
+    assert m["InPlanePhaseEncodingDirectionDICOM"] == "ROW"
+    steps = old.vendor["series"]["scan_matrix_y"] * old.vendor["image"]["slices"]
+    scan = old["RepetitionTime"] * steps * old["NumberOfAverages"]
+    assert old["ScanDuration"] == pytest.approx(scan, rel=2e-3)  # 1180.8 s against 1179.6 s
+    assert "AccessionNumber" not in m and "StudyInstanceUID" not in old
+
+
+@pytest.mark.data
+def test_genesis_ct_study_keys():
+    [im] = images(f"{GE}ct_genesis/c_vf1122.fre")
+    m = im.meta
+    assert m["StudyID"] == "370" and m["PatientAge"] == 59
+    assert m["StudyDateTime"] == "1993-09-22T20:26:07" < m["AcquisitionDateTime"]
+    assert m["AcquisitionTime"] == "21:00:12.000000"
 
 
 def test_vti_values_span_the_range_the_file_states():

@@ -56,12 +56,12 @@ class MetaImageReader(Reader):
     BYTE_ORDER_MSB = ("BinaryDataByteOrderMSB", "ElementByteOrderMSB")  # names of one MetaIO field
     MATRIX = ("TransformMatrix", "Rotation", "Orientation")
     OFFSET = ("Offset", "Position", "Origin")
-    KEYS = {  # standard key: header key
-        "Modality": "Modality",
-        "PatientName": "PatientName",
-        "PatientID": "PatientID",
-        "StudyDescription": "StudyDescription",
-        "SeriesDescription": "SeriesDescription",
+    KEYS = {  # standard key: header keys, the first one stated is read
+        "Modality": ("Modality",),
+        "PatientName": ("PatientName",),
+        "PatientID": ("PatientID", "ITK_PatientID"),  # ITK_: ITK's metadata dictionary entry
+        "StudyDescription": ("StudyDescription",),
+        "SeriesDescription": ("SeriesDescription",),
     }
 
     def read(self, sniff: Sniff) -> list[MRImage]:
@@ -77,8 +77,9 @@ class MetaImageReader(Reader):
             data = np.expand_dims(data, data.ndim - (channels > 1))
         affine = self._affine(header, ndims, notes)
         meta = Meta({"header": header})
-        for key, field in self.KEYS.items():
-            if header.get(field):
+        for key, fields in self.KEYS.items():
+            field = next((f for f in fields if header.get(f)), None)
+            if field:
                 meta.set(key, header[field], f"{self.SOURCE}: {field}", f"header/{field}")
         if "AnatomicalOrientation" in header:
             meta.set("metaimage_AnatomicalOrientation", header["AnatomicalOrientation"],

@@ -158,8 +158,11 @@ class BrainVoyagerVolumeReader(Reader):
             notes.append("left-right convention not stated: radiological assumed")
         space = SPACES.get(header.get("ReferenceSpaceVMR", 0), "unknown")
         notes.append(f"affine in BrainVoyager {space} space, framing-cube centre at 0")
-        return MRImage(data, bv_affine(offsets, 1.0, cube, voxel, convention),
-                       Meta(self.plain(header)),
+        meta = Meta(self.plain(header))
+        if header.get("PosInfosVerified") == 1 and header["SliceThickness"] > 0:
+            meta.set("SliceThickness", float(header["SliceThickness"]),
+                     "VMR header: SliceThickness (mm) of the verified PosInfos", "SliceThickness")
+        return MRImage(data, bv_affine(offsets, 1.0, cube, voxel, convention), meta,
                        self.provenance(sniff, tuple(notes)), name)
 
     def _v16(self, sniff: Sniff, s: BvStream, name: str) -> MRImage:
@@ -222,7 +225,7 @@ class BrainVoyagerVolumeReader(Reader):
         values = s.array(int(np.prod(dims)) * h["NrOfVolumes"], dtype)
         data = values.reshape(*dims[::-1], h["NrOfVolumes"]).transpose(2, 1, 0, 3)
         meta = Meta(self.plain(h))
-        meta.set("RepetitionTime", h["TR"] / 1000.0, "VTC header: TR (ms)")
+        meta.set("RepetitionTime", h["TR"] / 1000.0, "VTC header: TR (ms)", "TR")
         return MRImage(data, self._grid(h, h["Resolution"], DEFAULT_CUBE), meta,
                        self.provenance(sniff, self._grid_notes(h, DEFAULT_CUBE)), name,
                        ("time",))
@@ -472,7 +475,7 @@ class BrainVoyagerSurfaceReader(Reader):
             raise ReaderError(f"{sniff.path}: MTC data type {h['DataType']} (only 1, float)")
         values = s.array(h["NrOfVertices"] * h["NrOfTimePoints"], "f4")
         meta = Meta(self.plain(h))
-        meta.set("RepetitionTime", h["TR"] / 1000.0, "MTC header: TR (ms)")
+        meta.set("RepetitionTime", h["TR"] / 1000.0, "MTC header: TR (ms)", "TR")
         return Surface(None, None, self.VERTICES,
                        {"time_course": values.reshape(h["NrOfVertices"], -1)}, {}, meta,
                        self.provenance(sniff), name)

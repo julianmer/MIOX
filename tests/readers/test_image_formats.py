@@ -63,6 +63,57 @@ def test_nrrd_gzip_attached_with_vector_axis(tmp_path):
     assert im.data[1, 0, 0, 2] == values.reshape(1, 2, 2, 3)[0, 0, 1, 2]
 
 
+def test_nrrd_dicom_pairs_and_slice_thickness(tmp_path):
+    """dcm2niix's "DICOM_group_element_keyword" pairs: times in ms, a fractional number of
+    excitations sets no NumberOfAverages; one thickness in mm is the slice thickness."""
+    lines = [
+        "NRRD0005", "type: uint8", "dimension: 3", "space: right-anterior-superior",
+        "sizes: 1 1 2", "thicknesses:  NaN  NaN 3.8", 'space units: "mm" "mm" "mm"',
+        "space directions: (1,0,0) (0,1,0) (0,0,4)", "kinds: space space space", "encoding: raw",
+        "DICOM_0008_0060_Modality:=MR", "DICOM_0008_0070_Manufacturer:=GE MEDICAL SYSTEMS",
+        "DICOM_0008_1090_ManufacturerModelName:=SIGNA_HDx", "DICOM_0018_0022_ScanOptions:=FS",
+        "DICOM_0018_0023_MRAcquisitionType:=2D", "DICOM_0018_0080_RepetitionTime:=2628",
+        "DICOM_0018_0081_EchoTime:=40", "DICOM_0018_0083_NumberOfAverages:=2",
+        "DICOM_0018_0087_MagneticFieldStrength:=3", "DICOM_0018_1020_SoftwareVersions:=14_LX",
+        "DICOM_0018_1314_FlipAngle:=90", "DICOM_0010_0010_PatientName:=not in the table", "", "",
+    ]
+    (tmp_path / "a.nrrd").write_bytes("\n".join(lines).encode() + bytes(2))
+    [im] = miox.load(tmp_path / "a.nrrd")
+    expected = {
+        "Modality": "MR", "Manufacturer": "GE MEDICAL SYSTEMS",
+        "ManufacturersModelName": "SIGNA_HDx", "ScanOptions": "FS", "MRAcquisitionType": "2D",
+        "RepetitionTime": 2.628, "EchoTime": 0.04, "NumberOfAverages": 2, "FieldStrength": 3.0,
+        "SoftwareVersions": "14_LX", "ExcitationFlipAngle": 90.0, "SliceThickness": 3.8,
+    }
+    assert {key: im.meta[key] for key in expected} == expected
+    assert type(im.meta["NumberOfAverages"]) is int and "PatientName" not in im.meta
+    assert im.meta.fields["EchoTime"] == "keys/DICOM_0018_0081_EchoTime"
+    assert im.meta.fields["SliceThickness"] == "fields/thicknesses"
+    changed = [line.replace("Averages:=2", "Averages:=0.5").replace('"mm" "mm" "mm"', '"um" ' * 3)
+               .replace("EchoTime:=40", "EchoTime:=") for line in lines]
+    (tmp_path / "b.nrrd").write_bytes("\n".join(changed).encode() + bytes(2))
+    [im] = miox.load(tmp_path / "b.nrrd")
+    assert not {"NumberOfAverages", "SliceThickness", "EchoTime"} & set(im.meta)
+    assert im.meta["RepetitionTime"] == 2.628
+    assert im.meta.vendor["keys"]["DICOM_0018_0083_NumberOfAverages"] == "0.5"
+
+
+def test_metaimage_patient_id_of_itk(tmp_path):
+    """ITK writes its metadata dictionary entry ITK_PatientID; a PatientID line comes first."""
+    header = ["ObjectType = Image", "NDims = 3", "DimSize = 1 1 1", "ElementType = MET_UCHAR",
+              "ITK_PatientID = 6037", "AcquisitionDate = Wed Sep 22 15:30:28 1993",
+              "ElementDataFile = LOCAL", ""]
+    (tmp_path / "a.mha").write_bytes("\n".join(header).encode() + bytes(1))
+    [im] = miox.load(tmp_path / "a.mha")
+    assert im.meta["PatientID"] == "6037"
+    assert im.meta.fields["PatientID"] == "header/ITK_PatientID"
+    assert "AcquisitionDateTime" not in im.meta  # written in the converting computer's time zone
+    header.insert(1, "PatientID = A1")
+    (tmp_path / "b.mha").write_bytes("\n".join(header).encode() + bytes(1))
+    [im] = miox.load(tmp_path / "b.mha")
+    assert im.meta["PatientID"] == "A1" and im.meta.fields["PatientID"] == "header/PatientID"
+
+
 def test_metaimage_local_and_listed_files(tmp_path):
     data = np.arange(2 * 3 * 2, dtype="<u2").reshape(2, 3, 2)  # z, y, x
     header = "\n".join([
@@ -116,6 +167,7 @@ def fdf_file(path, slice_no: int, z_cm: float) -> None:
         "int    echoes = 1;", "int    array_index = 1;",
         "float  orientation[] = {1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0};", "float  te = 0.005;",
         "float  tr = 0.5;", 'char  *position1 = "head first";', 'char  *position2 = "supine";',
+        'char  *studyid = "s_2015103001";',
         "int bigendian = 0;", "", "\x0c", "",
     ]).encode()
     path.write_bytes(header + b"\0" + data.tobytes())
@@ -138,6 +190,7 @@ def test_fdf_folder_assembles_slices(tmp_path):
     assert im.meta["PatientPosition"] == "HFS" and im.meta["ResonantNucleus"] == ["1H"]
     assert im.meta["SliceThickness"] == pytest.approx(2.0)
     assert im.meta["SpacingBetweenSlices"] == pytest.approx(3.0)
+    assert im.meta["StudyID"] == "s_2015103001" and im.meta.fields["StudyID"] == "header/studyid"
     [single] = miox.load(folder / "slice002image001echo001.fdf")
     assert single.shape == (2, 3, 1) and np.all(single.data == 2)
 

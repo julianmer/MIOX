@@ -28,6 +28,7 @@ import numpy as np
 from miox.data import MRImage
 from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
+from miox.readers.ge_rdb import GeRdbHeader
 from miox.sniffing import Format, Sniff
 
 
@@ -47,7 +48,8 @@ from miox.sniffing import Format, Sniff
 class GeHeader:
     IMGF = 0x494D4746
     SUITE_LENGTH, EXAM_LENGTH, SERIES_LENGTH, IMAGE_LENGTH = 114, 1024, 1020, 1022
-    # Genesis block fields: name -> (format, offset[, length]); format 's' is a string
+    # Genesis block fields: name -> (format, offset[, length]); format 's' is a string, 't' a
+    # time stamp, 'u' a UID packed as in the rdb header
     SUITE = {"suite_id": ("s", 0, 4), "product_id": ("s", 7, 13)}
     EXAM = {
         "exam_number": ("H", 8), "hospital_name": ("s", 10, 33), "magnet_strength_gauss": ("i", 80),
@@ -60,6 +62,7 @@ class GeHeader:
         "exam_description": ("s", 282, 23),
         "exam_type": ("s", 305, 3), "system_id": ("s", 318, 9), "unique_system_id": ("s", 438, 16),
         "service_id": ("s", 454, 16), "mobile_location": ("s", 470, 4),
+        "study_uid": ("u", 474, 32),
     }
     SERIES = {
         "series_number": ("h", 10), "series_datetime": ("t", 12), "actual_datetime": ("t", 16),
@@ -283,6 +286,8 @@ class GeHeader:
             elif fmt == "t":
                 (stamp,) = struct.unpack(">i", self.blob[offset : offset + 4])
                 out[name] = self._timestamp(stamp)
+            elif fmt == "u":
+                out[name] = GeRdbHeader.uid(self.blob[offset : offset + spec[2]])
             else:
                 n = spec[2] if len(spec) == 3 else 1
                 raw = self.blob[offset : offset + n * struct.calcsize(fmt)]
@@ -520,6 +525,10 @@ class GeSignaReader(Reader):
             "patient_sex")
         if (weight := exam.get("patient_weight_g")) and weight > 0:
             put("PatientWeight", weight / 1000, exam_block, "patient_weight_g")
+        number = "exam_number" if "exam_number" in exam else "study_number"
+        put("StudyID", str(exam.get(number) or ""), exam_block, number)
+        if h.blocks.get("pixel", {}).get("version") != 2:  # version 2 places them elsewhere
+            self._exam_keys(put, exam, exam_block)
         put("SeriesDescription", series.get("series_description"), "series", "series_description")
         number = series.get("series_number")
         if str(number).strip().isdigit():
@@ -539,9 +548,12 @@ class GeSignaReader(Reader):
             "slice positions" if nslices > 1 else "slice_thickness + scan_spacing")
         stamp = image.get("actual_datetime") or image.get("image_datetime")
         put("AcquisitionDateTime", stamp, "image", "actual_datetime")
+        put("AcquisitionTime", stamp and stamp[11:] + ".000000", "image", "actual_datetime")
         if image.get("image_date") and image.get("image_time"):
             stamp = self._signa4_datetime(image["image_date"], image["image_time"])
             put("AcquisitionDateTime", stamp, "image", "image_date, image_time")
+            if stamp[10:11] == "T":
+                put("AcquisitionTime", stamp[11:] + ".000000", "image", "image_time")
         if (plane := image.get("plane") or series.get("plane")) in self.PLANES:
             put("ImageOrientationText", self.PLANES[plane], "image", "plane")
         elif series.get("plane_name"):
@@ -553,10 +565,14 @@ class GeSignaReader(Reader):
             ("InversionTime", "ti_us", 1e6), ("ExcitationFlipAngle", "flip_angle", 1),
             ("NumberOfAverages", "nex", 1), ("EchoTrainLength", "echo_train_length", 1),
             ("SAR", "sar_average", 1), ("AcquisitionDuration", "scan_duration_us", 1e6),
+            ("ScanDuration", "scan_duration_us", 1e6), ("AcquisitionDuration", "scan_time_us", 1e6),
+            ("ScanDuration", "scan_time_us", 1e6),
         ):
             value = image.get(field)
             if value not in (None, 0, 0.0):
                 put(key, value / per_unit if per_unit != 1 else value, "image", field)
+        phase = GeRdbHeader.PHASE_DIRECTION.get(image.get("frequency_direction"))
+        put("InPlanePhaseEncodingDirectionDICOM", phase, "image", "frequency_direction")
         put("EchoNumber", image.get("echo_number"), "image", "echo_number")
         put("PulseSequenceName", image.get("psd_name") or series.get("psd_name"), "image",
             "psd_name")
@@ -574,6 +590,29 @@ class GeSignaReader(Reader):
         elif series.get("scan_matrix_x") and series.get("scan_matrix_y"):
             put("FrequencyEncodingSteps", series["scan_matrix_x"], "series", "scan_matrix_x")
             put("AcquisitionMatrixPE", series["scan_matrix_y"], "series", "scan_matrix_y")
+
+    def _exam_keys(self, put, exam: dict, block: str) -> None:
+        """Keys of the exam block (Genesis) or the study block (4.x): the age where it is in
+        years (Genesis notation 0, 4.x digits alone), the start of the study, the referring
+        physician and, of Genesis, the requisition number, the study UID and the system ID."""
+        age = exam.get("patient_age")
+        if isinstance(age, str):
+            age = int(age) if age.isdigit() else 0
+        elif exam.get("patient_age_notation") != 0:
+            age = 0
+        put("PatientAge", age or None, block, "patient_age")
+        stamp, field = exam.get("exam_datetime", ""), "exam_datetime"
+        if exam.get("study_date") and exam.get("study_time"):
+            stamp = self._signa4_datetime(exam["study_date"], exam["study_time"])
+            field = "study_date, study_time"
+        if stamp[10:11] == "T":
+            put("StudyDateTime", stamp, block, field)
+        put("ReferringPhysicianName", exam.get("referring_physician"), block,
+            "referring_physician")
+        if block == "exam":
+            put("AccessionNumber", exam.get("requisition_number"), block, "requisition_number")
+            put("StudyInstanceUID", exam.get("study_uid"), block, "study_uid")
+            put("DeviceSerialNumber", exam.get("unique_system_id"), block, "unique_system_id")
 
     @staticmethod
     def _signa4_datetime(date: str, time: str) -> str:

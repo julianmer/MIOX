@@ -7,8 +7,9 @@
 # Created: 12/10/26                                                                                #
 #                                                                                                  #
 # Purpose: BrainVoyager readers on synthetic files: a VMR version 4 (gzipped too) with its axes    #
-#          and framing cube, an SSM, a protocol with parametric weights, a design matrix, a VOI in #
-#          TAL space, a POI, a transformation with an extra VMR matrix, and look-alikes.           #
+#          and framing cube, its slice thickness when the PosInfos are verified, an FMR with its   #
+#          times and slice thickness, an SSM, a protocol with parametric weights, a design matrix, #
+#          a VOI in TAL space, a POI, a transformation with an extra VMR matrix, and look-alikes.  #
 #                                                                                                  #
 ####################################################################################################
 
@@ -28,11 +29,12 @@ import miox
 
 
 def vmr_bytes(data: np.ndarray, voxel=(1.0, 1.0, 1.0), offsets=(0, 0, 0), cube=8,
-              convention=1) -> bytes:
+              convention=1, verified=0, thickness=1.0) -> bytes:
     """A version 4 VMR of ``data`` given as (X, Y, Z)."""
     x, y, z = data.shape
-    post = struct.pack("<4h", *offsets, cube) + struct.pack("<2i", 0, 0) + bytes(48)
-    post += struct.pack("<2i", 0, 0) + bytes(16) + struct.pack("<i", 0)
+    post = struct.pack("<4h", *offsets, cube) + struct.pack("<2i", verified, 0) + bytes(48)
+    post += struct.pack("<2i", 0, 0) + struct.pack("<4f", 0, 0, thickness, 0)
+    post += struct.pack("<i", 0)
     post += struct.pack("<2B", convention, 1) + struct.pack("<3f", *voxel)
     post += struct.pack("<2B", 1, 0) + struct.pack("<3i", 0, 0, 0)
     return (struct.pack("<4H", 4, x, y, z) + data.transpose(2, 1, 0).astype("u1").tobytes()
@@ -59,6 +61,35 @@ def test_vmr_neurological_and_gzipped(tmp_path):
     assert miox.sniff(path).format == miox.Format.BRAINVOYAGER_VMR
     [image] = miox.load(path)
     assert image.name == "b" and image.affine[0, 2] == 1.0
+
+
+def test_vmr_slice_thickness_only_of_verified_posinfos(tmp_path):
+    """An unverified PosInfos block holds BrainVoyager's defaults (thickness 1): no key."""
+    data = np.ones((2, 2, 2), dtype=np.uint8)
+    (tmp_path / "default.vmr").write_bytes(vmr_bytes(data))
+    (tmp_path / "scan.vmr").write_bytes(vmr_bytes(data, verified=1, thickness=2.5))
+    [default], [scan] = miox.load(tmp_path / "default.vmr"), miox.load(tmp_path / "scan.vmr")
+    assert "SliceThickness" not in default.meta and default.meta.vendor["SliceThickness"] == 1.0
+    assert scan.meta["SliceThickness"] == 2.5
+    assert scan.meta.fields["SliceThickness"] == "SliceThickness"
+
+
+def test_fmr_times_and_slice_thickness(tmp_path):
+    """TR and TE are in ms, the slice thickness in mm; a TE of 0 is not stated."""
+    header = ("FileVersion: 7\nNrOfVolumes: 2\nNrOfSlices: 3\nPrefix: \"{0}\"\n"
+              "DataStorageFormat: 2\nDataType: 1\nTR: 2000\nInterSliceTime: 60\nTE: {1}\n"
+              "ResolutionX: 4\nResolutionY: 5\nInplaneResolutionX: 3\nInplaneResolutionY: 3\n"
+              "SliceThickness: 2.5\nSliceGap: 0.5\n")
+    values = np.arange(3 * 2 * 5 * 4, dtype="<i2")
+    for name, te in (("a", 30), ("b", 0)):
+        (tmp_path / f"{name}.fmr").write_text(header.format(name, te))
+        values.tofile(tmp_path / f"{name}.stc")
+    [a], [b] = miox.load(tmp_path / "a.fmr"), miox.load(tmp_path / "b.fmr")
+    assert a.shape == (4, 5, 3, 2) and a.data[1, 0, 0, 0] == 1 and a.data[0, 0, 0, 1] == 20
+    assert a.meta["RepetitionTime"] == 2.0 and a.meta["EchoTime"] == 0.03
+    assert a.meta["SliceThickness"] == 2.5 and a.voxel_sizes[2] == 3.0
+    assert a.meta.fields["SliceThickness"] == "SliceThickness"
+    assert "EchoTime" not in b.meta and "SpacingBetweenSlices" not in a.meta
 
 
 def test_ssm(tmp_path):

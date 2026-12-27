@@ -58,6 +58,7 @@ class VarianFdfReader(Reader):
         "SequenceName": ("sequence", None),
         "EchoNumber": ("echo_no", None),
         "AcquisitionNumber": ("array_index", None),
+        "StudyID": ("studyid", None),
     }
 
     def read(self, sniff: Sniff) -> list[MRImage]:

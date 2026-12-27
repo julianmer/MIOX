@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +43,10 @@ from miox.sniffing import Format, Sniff
 # One MRImage per file: nibabel's data (scaling applied; PAR/REC as display values) and affine.    #
 # Standard keys: a BIDS sidecar's fields (renamed where MIOX has the same key: FlipAngle,          #
 # MagneticFieldStrength, ImagingFrequency, ...), MGH times (ms) and flip angle (rad), PAR/REC      #
-# general and per-image values (ms). MINC and AFNI attributes stay in the vendor header; MINC data #
-# get their spatial axes first, as nibabel builds the affine from those alone.                     #
+# general and per-image values (ms), the attributes the MINC standard defines for its patient,     #
+# study and acquisition variables (times in s, frequency in Hz, enumerations as DICOM codes).      #
+# Other MINC attributes and the AFNI attributes stay in the vendor header; MINC data get their     #
+# spatial axes first, as nibabel builds the affine from those alone.                               #
 #                                                                                                  #
 #**************************************************************************************************#
 class NibabelImageReader(Reader):
@@ -69,6 +72,33 @@ class NibabelImageReader(Reader):
     MGH = {"tr": "RepetitionTime", "te": "EchoTime", "ti": "InversionTime"}  # ms
     POSITIONS = {"head": "H", "feet": "F", "first": "F", "supine": "S", "prone": "P",
                  "decubitus": "D", "right": "R", "left": "L"}
+    PAR_DATE = re.compile(r"(\d{4})\.(\d\d)\.(\d\d) / (\d\d:\d\d:\d\d(?:\.\d{6})?)")  # exam_date
+    MINC = {  # MINC variable/attribute: (MIOX key, type); times in s, weight in kg, height in m
+        "patient/full_name": ("PatientName", str),
+        "patient/identification": ("PatientID", str),
+        "patient/birthdate": ("PatientDoB", str),
+        "patient/age": ("PatientAge", float),
+        "patient/weight": ("PatientWeight", float),
+        "patient/size": ("PatientHeight", float),
+        "study/study_id": ("StudyID", str),
+        "study/manufacturer": ("Manufacturer", str),
+        "study/device_model": ("ManufacturersModelName", str),
+        "study/institution": ("InstitutionName", str),
+        "study/department": ("InstitutionalDepartmentName", str),
+        "study/station_id": ("StationName", str),
+        "study/referring_physician": ("ReferringPhysicianName", str),
+        "acquisition/protocol": ("ProtocolName", str),
+        "acquisition/scanning_sequence": ("ScanningSequence", str),
+        "acquisition/repetition_time": ("RepetitionTime", float),
+        "acquisition/echo_time": ("EchoTime", float),
+        "acquisition/inversion_time": ("InversionTime", float),
+        "acquisition/num_averages": ("NumberOfAverages", int),
+    }
+    MINC_CODES = {  # MINC variable/attribute: (MIOX key, DICOM code of each MINC value)
+        "patient/sex": ("PatientSex", {"male__": "M", "female": "F", "other_": "O"}),
+        "study/modality": ("Modality", {"MRI__": "MR", "CT___": "CT", "PET__": "PT"}),
+    }
+    MINC_START = re.compile(r"(\d{4})(\d{2})(\d{2}) (\d{2})(\d{2})(\d{2}(?:\.\d+)?)")
 
     def read(self, sniff: Sniff) -> list[MRImage]:
         files = (sniff.path,) + sniff.companions
@@ -138,7 +168,8 @@ class NibabelImageReader(Reader):
             return self._parrec(img.header)
         if fmt == Format.AFNI:
             return {}, {"header": self.plain(img.header.info)}
-        return {}, {"header": self._minc(files[0], fmt)}
+        header = self._minc(files[0], fmt)
+        return self._minc_values(header, "" if fmt == Format.MINC1 else "info/"), {"header": header}
 
     def diffusion_values(self, img, files: tuple[Path, ...], vendor: dict,
                          notes: list[str]) -> dict:
@@ -243,9 +274,26 @@ class NibabelImageReader(Reader):
                 "image_defs/slice gap",
                 f"{source}: slice thickness + slice gap",
             )
-        for key, field in (("ProtocolName", "protocol_name"), ("SequenceName", "tech")):
+        averages = np.unique(defs["number of averages"])
+        if len(averages) == 1 and averages[0] > 0:  # 0: not stated
+            values["NumberOfAverages"] = (
+                int(averages[0]),
+                "image_defs/number of averages",
+                f"{source}: number of averages",
+            )
+        for key, field in (("ProtocolName", "protocol_name"), ("SequenceName", "tech"),
+                           ("PatientName", "patient_name"), ("StudyDescription", "exam_name")):
             if info.get(field):
                 values[key] = (str(info[field]), f"general_info/{field}", f"{source}: {field}")
+        date = self.PAR_DATE.match(str(info.get("exam_date", "")))
+        if date:  # 2014.02.14 / 09:00:57, of the examination
+            stamp = "{}-{}-{}T{}".format(*date.groups())
+            values["StudyDateTime"] = (stamp, "general_info/exam_date", f"{source}: exam_date")
+        for key, field, unit in (("ScanDuration", "scan_duration", "s"),
+                                 ("WaterFatShift", "water_fat_shift", "pixels")):
+            if info.get(field):  # 0: not stated
+                text = f"{source}: {field} ({unit})"
+                values[key] = (float(info[field]), f"general_info/{field}", text)
         mode = {"MS": "2D", "3D": "3D"}.get(str(info.get("scan_mode")))
         if mode:
             values["MRAcquisitionType"] = (mode, "general_info/scan_mode", f"{source}: scan_mode")
@@ -279,6 +327,38 @@ class NibabelImageReader(Reader):
                 )
             )
         return header
+
+    def _minc_values(self, header: dict, prefix: str) -> dict:
+        """Standard values of the patient, study and acquisition attributes (MINC 2 keeps these
+        variables under info/); empty text and numbers that are not positive state nothing."""
+        values = {}
+
+        def stated(path: str) -> tuple[Any, str]:
+            variable, attribute = path.split("/")
+            value = header.get(prefix + variable, {}).get(attribute)
+            return value.strip() if isinstance(value, str) else value, f"header/{prefix}{path}"
+
+        for path, (key, kind) in self.MINC.items():
+            value, field = stated(path)
+            if isinstance(value, str):
+                if value and (kind is str or key == "PatientAge"):  # an age as text: 034Y
+                    values[key] = (value, field, f"MINC {path}")
+            elif kind is not str and type(value) in (int, float) and 0 < value == kind(value):
+                values[key] = (kind(value), field, f"MINC {path}")
+        for path, (key, codes) in self.MINC_CODES.items():
+            value, field = stated(path)
+            if isinstance(value, str) and value in codes:
+                values[key] = (codes[value], field, f"MINC {path}: {value}")
+        value, field = stated("study/start_time")
+        start = self.MINC_START.fullmatch(value) if isinstance(value, str) else None
+        if start:
+            stamp = "{}-{}-{}T{}:{}:{}".format(*start.groups())
+            values["StudyDateTime"] = (stamp, field, "MINC study/start_time")
+        value, field = stated("acquisition/imaging_frequency")
+        if type(value) in (int, float) and value > 0:
+            source = "MINC acquisition/imaging_frequency (Hz)"
+            values["SpectrometerFrequency"] = ([value / 1e6], field, source)
+        return values
 
     @staticmethod
     def _minc_axes(img, data: np.ndarray) -> tuple[np.ndarray, tuple[str, ...]]:

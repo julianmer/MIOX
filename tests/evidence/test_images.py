@@ -27,9 +27,11 @@ import re
 import numpy as np
 import pydicom
 import pytest
+from nibabel.parrec import PARRECHeader
 
 # own
 from miox import MRImage, load
+from miox.readers.nibabel_image import NibabelImageReader
 from tests.conftest import PUBLIC_DATA
 
 NIBABEL = "nibabel/nibabel/tests/data/"
@@ -49,6 +51,9 @@ def test_minc1_and_minc2_agree(name):
     a, b = image(f"{NIBABEL}minc1{name}.mnc"), image(f"{NIBABEL}minc2{name}.mnc")
     assert a.shape == b.shape and a.dims == b.dims
     assert np.allclose(a.data, b.data) and np.allclose(a.affine, b.affine)
+    assert dict(a.meta) == dict(b.meta)  # MINC 2 keeps the study variable under info/
+    stated = a.meta.vendor["header"].get("study", {}).get("modality")
+    assert a.meta.get("Modality") == {"MRI__": "MR"}.get(stated)
 
 
 @pytest.mark.data
@@ -62,6 +67,49 @@ def test_parrec_slice_spacing_is_the_affine_voxel_size():
     im = image(f"{NIBABEL}phantom_EPI_asc_CLEAR_2_1.PAR")
     assert im.voxel_sizes[2] == pytest.approx(im.meta["SpacingBetweenSlices"])
     assert im.meta["PatientPosition"] == "HFS" and im.meta["RepetitionTime"] == 2.0
+
+
+@pytest.mark.data
+def test_parrec_examination_keys_are_those_of_the_par_lines():
+    """The PAR text names the units itself ("Scan Duration [sec]", "Water Fat shift [pixels]")
+    and gives the examination's date and time with dots and a slash."""
+    im = image(f"{NIBABEL}phantom_EPI_asc_CLEAR_2_1.PAR")
+    text = (PUBLIC_DATA / f"{NIBABEL}phantom_EPI_asc_CLEAR_2_1.PAR").read_text()
+    stated = dict(re.findall(r"^\.\s+(.+?)\s*:\s+(.*?)\s*$", text, re.M))
+    assert im.meta["PatientName"] == stated["Patient name"] == "phantom"
+    assert im.meta["StudyDescription"] == stated["Examination name"] == "Konvertertest"
+    assert stated["Examination date/time"] == "2014.02.14 / 09:00:57"
+    assert im.meta["StudyDateTime"] == "2014-02-14T09:00:57"
+    assert im.meta["ScanDuration"] == float(stated["Scan Duration [sec]"]) == 14.0
+    assert im.meta["WaterFatShift"] == float(stated["Water Fat shift [pixels]"]) == 11.05
+    assert "NumberOfAverages" not in im.meta  # the image lines state 0
+
+
+@pytest.mark.data
+def test_parrec_date_is_the_examinations_and_the_duration_is_in_seconds():
+    """PAR files without their REC, read as headers: the acquisitions of one examination share
+    its name, date and time, and the scan duration is a whole number of repetition times."""
+    reader, stated = NibabelImageReader(), {}
+    for name in ("Phantom_EPI_3mm_tra_SENSE_6_1", "Phantom_EPI_3mm_cor_SENSE_8_1", "DTI",
+                 "R11_T2W_TSE", "T1_dual_echo"):
+        path = PUBLIC_DATA / f"{NIBABEL}{name}.PAR"
+        if not path.exists():
+            pytest.skip("file not fetched")
+        with open(path) as fh:
+            header = PARRECHeader.from_fileobj(fh, permit_truncated=True)
+        values, vendor = reader._parrec(header)
+        stated[name] = {key: value[0] for key, value in values.items()}
+        stated[name]["acq_nr"] = vendor["general_info"]["acq_nr"]
+    first, second = stated["Phantom_EPI_3mm_tra_SENSE_6_1"], stated["Phantom_EPI_3mm_cor_SENSE_8_1"]
+    assert (first["acq_nr"], second["acq_nr"]) == (6, 8)
+    assert first["StudyDateTime"] == second["StudyDateTime"] == "2014-08-05T11:08:56"
+    assert first["StudyDescription"] == second["StudyDescription"] == "Orientation Par Rec"
+    for name, repetitions in (("DTI", 9), ("R11_T2W_TSE", 4)):
+        scan = stated[name]
+        assert scan["ScanDuration"] == pytest.approx(repetitions * scan["RepetitionTime"], abs=0.01)
+    assert stated["R11_T2W_TSE"]["StudyDateTime"] == "2025-09-01T16:53:36.975898"
+    assert stated["R11_T2W_TSE"]["NumberOfAverages"] == 2
+    assert "StudyDateTime" not in stated["T1_dual_echo"]  # "anon / anon"
 
 
 @pytest.mark.data

@@ -395,6 +395,9 @@ class BrainVoyagerFmrReader(Reader):
         meta.set("RepetitionTime", float(h["TR"]) / 1000.0, "FMR header: TR (ms)", "TR")
         if float(h.get("TE", 0)) > 0:
             meta.set("EchoTime", float(h["TE"]) / 1000.0, "FMR header: TE (ms)", "TE")
+        if float(h.get("SliceThickness", 0)) > 0:
+            meta.set("SliceThickness", float(h["SliceThickness"]),
+                     "FMR header: SliceThickness (mm)", "SliceThickness")
         provenance = self.provenance(sniff, notes)
         return MRImage(data, affine, meta, provenance, str(h.get("Prefix") or fmr.stem),
                        ("time",))

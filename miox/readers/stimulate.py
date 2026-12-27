@@ -26,6 +26,7 @@ import numpy as np
 from miox.data import MRImage
 from miox.meta.meta import Meta
 from miox.readers.base import Reader, ReaderError
+from miox.readers.sivic_ddf import SivicDdfReader
 from miox.sniffing import Format, Sniff
 
 LPS_TO_RAS = np.diag([-1.0, -1.0, 1.0])
@@ -104,12 +105,16 @@ class StimulateReader(Reader):
 # The UCSF image descriptor (SIVIC): "dimension: n" lines each followed by "npix: ... pixelsize    #
 # (mm): ..."; LPS geometry from toplc (the first voxel's centre) and dcos1-3 (the directions of    #
 # the three axes). The voxels are in the .byt (unsigned bytes), .int2 (unsigned 16-bit) or .real   #
-# (float) file beside it, big-endian, x fastest.                                                   #
+# (float) file beside it, big-endian, x fastest. Of the "name: value" lines, "studyid" is the      #
+# patient's ID and "study #" the study's (as the DICOM series a file was written from states       #
+# them), "coil" the receive coil and "position" the patient's entry and position in words.         #
 #                                                                                                  #
 #**************************************************************************************************#
 class SivicIdfReader(Reader):
     FORMATS = (Format.SIVIC_IDF,)
+    SOURCE = "UCSF IDF header"
     DATA = ((".byt", ">u1"), (".int2", ">u2"), (".real", ">f4"))
+    TEXTS = {"studyid": "PatientID", "study #": "StudyID", "coil": "RxCoil"}  # line: key
 
     def read(self, sniff: Sniff) -> list[MRImage]:
         header_path = sniff.path if sniff.path.suffix.lower() == ".idf" else sibling(
@@ -151,6 +156,30 @@ class SivicIdfReader(Reader):
         affine[:3, :3] = LPS_TO_RAS @ directions @ np.diag(steps)
         affine[:3, 3] = LPS_TO_RAS @ vectors.get("toplc", np.zeros(3))
         meta = Meta({"header": {"lines": lines}})
+        self._keys(meta, lines)
         dims = ("volume",) * max(data.ndim - 3, 0)
         return [MRImage(data, affine, meta, self.provenance(sniff, tuple(notes)),
                         header_path.stem, dims)]
+
+    def _keys(self, meta: Meta, lines: list[str]) -> None:
+        stated: dict[str, str] = {}
+        for line in lines:
+            name, colon, value = line.partition(":")
+            if colon:
+                stated.setdefault(name.strip(), value.strip())
+
+        def put(key: str, value: str | int | float, name: str) -> None:
+            meta.set(key, value, f"{self.SOURCE}: {name}", "header/lines")
+
+        for name, key in self.TEXTS.items():
+            if stated.get(name):
+                put(key, stated[name], name)
+        if stated.get("series #", "").isdigit():
+            put("SeriesNumber", int(stated["series #"]), "series #")
+        entry, _, lying = stated.get("position", "").lower().partition(",")
+        position = (SivicDdfReader.ENTRIES.get(entry.strip(), "")
+                    + SivicDdfReader.POSITIONS.get(lying.strip(), ""))
+        if len(position) == 3:
+            put("PatientPosition", position, "position")
+        if float(stated.get("slice thickness (mm)") or 0) > 0:
+            put("SliceThickness", float(stated["slice thickness (mm)"]), "slice thickness (mm)")

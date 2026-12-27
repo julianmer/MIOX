@@ -46,7 +46,9 @@ from miox.sniffing import Format, Sniff
 # colours, lists) stay as trailing dimensions. NA-MIC diffusion key/value pairs (DWMRI_b-value,    #
 # DWMRI_gradient_NNNN) give the b-values and gradient directions; the directions are in the        #
 # measurement frame, mapped to RAS world coordinates. Checked against the NIfTI next to pynrrd's   #
-# test image.                                                                                      #
+# test image. The "DICOM_group_element_keyword" pairs dcm2niix writes give the standard keys of    #
+# those DICOM elements (times in ms); "thicknesses" with a value on one axis only gives the slice  #
+# thickness when the "space units" are mm.                                                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class NrrdReader(Reader):
@@ -78,6 +80,19 @@ class NrrdReader(Reader):
                  "3-vector": "vector", "3-gradient": "gradient", "time": "time", "none": "volume"}
     TIMED_SPACES = {"rast": "ras", "last": "las", "lpst": "lps"}
     GRADIENT = re.compile(r"^DWMRI_gradient_(\d+)$")
+    DICOM = {  # key/value pair: (standard key, type, divisor to the key's unit)
+        "DICOM_0008_0060_Modality": ("Modality", str, None),
+        "DICOM_0008_0070_Manufacturer": ("Manufacturer", str, None),
+        "DICOM_0008_1090_ManufacturerModelName": ("ManufacturersModelName", str, None),
+        "DICOM_0018_0022_ScanOptions": ("ScanOptions", str, None),
+        "DICOM_0018_0023_MRAcquisitionType": ("MRAcquisitionType", str, None),
+        "DICOM_0018_0080_RepetitionTime": ("RepetitionTime", float, 1000),
+        "DICOM_0018_0081_EchoTime": ("EchoTime", float, 1000),
+        "DICOM_0018_0083_NumberOfAverages": ("NumberOfAverages", int, None),
+        "DICOM_0018_0087_MagneticFieldStrength": ("FieldStrength", float, None),
+        "DICOM_0018_1020_SoftwareVersions": ("SoftwareVersions", str, None),
+        "DICOM_0018_1314_FlipAngle": ("ExcitationFlipAngle", float, None),
+    }
     DATA_FILE = re.compile(r"^data ?file:", re.IGNORECASE)
 
     def read(self, sniff: Sniff) -> list[MRImage]:
@@ -262,6 +277,22 @@ class NrrdReader(Reader):
             if field in fields:
                 key = f"nrrd_{field.replace(' ', '_')}"
                 meta.set(key, fields[field], f"{self.SOURCE}: {field}", f"fields/{field}")
+        thicknesses = [float(v) for v in fields.get("thicknesses", "").split()]
+        thicknesses = [t for t in thicknesses if not np.isnan(t)]
+        units = set(re.findall(r'"([^"]*)"', fields.get("space units", "")))
+        if len(thicknesses) == 1 and units == {"mm"}:
+            meta.set("SliceThickness", thicknesses[0], f"{self.SOURCE}: thicknesses (mm)",
+                     "fields/thicknesses")
+        for name, (key, kind, divisor) in self.DICOM.items():
+            if not keys.get(name):
+                continue
+            value = keys[name] if kind is str else float(keys[name])
+            if kind is int:
+                if not value.is_integer():
+                    continue  # a fraction of an excitation: not a number of averages
+                value = int(value)
+            meta.set(key, value / divisor if divisor else value, f"{self.SOURCE}: {name}",
+                     f"keys/{name}")
         b_value = keys.get("DWMRI_b-value")
         gradients = sorted(
             (int(m.group(1)), v) for k, v in keys.items() if (m := self.GRADIENT.match(k))

@@ -32,15 +32,22 @@ from miox.sniffing import Format, Sniff
 #                                            VasfReader                                            #
 #**************************************************************************************************#
 #                                                                                                  #
-# Reads one .rsp/.rsd pair. Times in the header are in ms, the frequency in Hz. The voxel geometry #
-# stays in the vendor header (not converted to an affine). The .rsd must hold whole FIDs, as many  #
-# as the measure_size grid states; other files are refused.                                        #
+# Reads one .rsp/.rsd pair. Times in the header are in ms, the frequency in Hz, the patient's      #
+# weight in kg. The voxel geometry stays in the vendor header (not converted to an affine). The    #
+# .rsd must hold whole FIDs, as many as the measure_size grid states; other files are refused.     #
 #                                                                                                  #
 #**************************************************************************************************#
 class VasfReader(Reader):
     FORMATS = (Format.VASF,)
     SOURCE = "VASF header"
     MEASUREMENT = "MEASUREMENT INFORMATION"
+    PATIENT = "PATIENT INFORMATION"
+    TEXTS = {  # standard key: section/key of the header, read as written
+        "PatientName": "PATIENT INFORMATION/patient_name",
+        "PatientID": "PATIENT INFORMATION/patient_id",
+        "RxCoil": "MEASUREMENT INFORMATION/receiver_coil",
+    }
+    SEXES = ("M", "F", "O")
     TYPES = {"complex float": "f4", "complex double": "f8"}
     ORDER = {"xdr": ">", "ieee": "<"}  # data_format: byte order
     GRID = ("measure_size_column", "measure_size_line", "measure_size_partition")
@@ -80,6 +87,16 @@ class VasfReader(Reader):
         if float(m.get("inversion_time_1", 0) or 0) > 0:
             inversion = float(m["inversion_time_1"]) * 1e-3
             keys["InversionTime"] = (inversion, field + "inversion_time_1")
+        for key, path in self.TEXTS.items():
+            section, name = path.split("/")
+            if header.get(section, {}).get(name):
+                keys[key] = (header[section][name], path)
+        patient = header.get(self.PATIENT, {})
+        if patient.get("patient_sex") in self.SEXES:
+            keys["PatientSex"] = (patient["patient_sex"], f"{self.PATIENT}/patient_sex")
+        if float(patient.get("patient_weight") or 0) > 0:
+            weight = float(patient["patient_weight"])
+            keys["PatientWeight"] = (weight, f"{self.PATIENT}/patient_weight")
         notes = ["voxel geometry kept in the vendor header, not converted"]
         dwelltime = 1 / float(m["sweep_width"])
         d = self.dataset(sniff, data, dwelltime, keys, header, rsp.stem, notes, self.SOURCE)
