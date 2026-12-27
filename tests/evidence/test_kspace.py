@@ -18,7 +18,8 @@
 #          .data/.list against the scanner's DICOM of it; the PMU waveforms of two twix scans      #
 #          against the waveform counts siemens_to_ismrmrd's test cases state for their             #
 #          conversions; Quick Look's plain reconstruction against Gadgetron's images and M4Raw's   #
-#          stored rss.                                                                             #
+#          stored rss; the elements M4Raw adds to its header against the ISMRMRD elements          #
+#          beside them.                                                                            #
 #                                                                                                  #
 ####################################################################################################
 
@@ -240,6 +241,29 @@ def test_plain_reconstruction_equals_the_m4raw_stored_rss():
     assert cropped == "as stored" and ours.shape == theirs.shape
     scale = theirs.max() / ours.max()
     assert np.allclose(ours * scale, theirs, rtol=1e-4, atol=1e-4 * theirs.max())
+
+
+def test_m4raw_elements_agree_with_the_ismrmrd_elements_of_their_header():
+    """M4Raw adds elements to the ISMRMRD header. Those read into keys agree with what the
+    standard elements beside them state: the slice thickness is the encoded field of view along
+    z (mm) and the "5mm" of the protocol name, one average is the range of the average counter,
+    the train of 15 echoes 16 ms apart has the echo time (128 ms) at its middle echo, and a 2D
+    scan encodes one partition. The patient_id attribute is the dataset's hashed identifier."""
+    path = PUBLIC_DATA / "m4raw/multicoil_test/2022101103_T206.h5"
+    _need(path)
+    for d in load(path):
+        header = d.meta.vendor
+        assert d.meta["SliceThickness"] == d.meta["EncodedFieldOfView"][2] == 5.0
+        assert "5mm" in d.meta["ProtocolName"]
+        average = d.meta["EncodingLimits"]["average"]
+        assert d.meta["NumberOfAverages"] == average["maximum"] - average["minimum"] + 1 == 1
+        spacing, train = d.meta["VendorReportedEchoSpacing"], d.meta["EchoTrainLength"]
+        assert (spacing, train) == (0.016, 15) and header["sequenceParameters"]["TE"] == 128.0
+        assert d.meta["EchoTime"] == pytest.approx((train + 1) // 2 * spacing)
+        assert d.meta["MRAcquisitionType"] == "2D"
+        assert header["encoding"]["encodedSpace"]["matrixSize"]["z"] == 1
+        assert d.meta["PatientID"] == header["file_attributes"]["patient_id"]
+        assert "SpacingBetweenSlices" not in d.meta
 
 
 def test_osi2one_raw_with_trajectory():

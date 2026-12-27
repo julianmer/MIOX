@@ -17,6 +17,7 @@
 #*************#
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 
 import h5py
@@ -24,6 +25,7 @@ import numpy as np
 
 # own
 from miox.data import MRImage, RawData
+from miox.meta import Meta
 from miox.readers.base import Reader, ReaderError
 from miox.readers.ismrmrd import IsmrmrdReader
 from miox.readers.siemens_twix_raw import SiemensTwixRaw
@@ -39,13 +41,25 @@ from miox.sniffing import Format, Sniff
 # every slice becomes one readout of a RawData, with the slice and the line in its header          #
 # counters. Lines the file holds as all zeros were not acquired; their count is noted.             #
 # The ``ismrmrd_header`` text gives the standard keys as for ISMRMRD files; the file's root        #
-# attributes join the vendor header. ``reconstruction_rss`` (and any other ``reconstruction_*``    #
-# array) becomes an MRImage of (x, y, slice) without geometry, since the file states none.         #
+# attributes join the vendor header. The elements M4Raw adds to the ISMRMRD header (acquisition    #
+# type, averages, slice thickness in mm, echo train length, echo spacing as text with its unit)    #
+# and the ``patient_id`` attribute (the dataset's own, hashed identifier) give keys as well.       #
+# ``reconstruction_rss`` (and any other ``reconstruction_*`` array) becomes an MRImage of          #
+# (x, y, slice) without geometry, since the file states none.                                      #
 #                                                                                                  #
 #**************************************************************************************************#
 class FastMriReader(Reader):
     FORMATS = (Format.FASTMRI_H5,)
     PACKAGES = ("miox", "h5py")
+    KEYS = {  # standard key: (header path beside the ISMRMRD elements, type)
+        "MRAcquisitionType": ("acquisitionSystemInformation/acquisitionType", str),
+        "NumberOfAverages": ("encoding/numberOfAverages", int),
+        "SliceThickness": ("encoding/sliceThickness", float),
+        "EchoTrainLength": ("sequenceParameters/echo_train_length", int),
+        "PatientID": ("file_attributes/patient_id", str),
+    }
+    ECHO_SPACING = "sequenceParameters/echo_spacing"
+    MILLISECONDS = re.compile(r"(\d+(?:\.\d+)?) ?ms")
 
     def __init__(self):
         self.ismrmrd = IsmrmrdReader()
@@ -86,7 +100,7 @@ class FastMriReader(Reader):
         empty = int((np.abs(data).sum(axis=(1, 2)) == 0).sum())
         if empty:
             notes.append(f"{empty} of {slices * lines} k-space lines are all zero (not acquired)")
-        meta = self.ismrmrd._meta(header, notes)
+        meta = self._meta(header, notes)
         meta.set("NumberOfPoints", int(samples), "kspace frequency-encoding extent")
         meta.set("NumberOfReceiveChannels", int(coils), "kspace coil extent")
         matrix = [int(samples), int(lines), int(slices)]
@@ -98,9 +112,27 @@ class FastMriReader(Reader):
             self.ismrmrd._encoding(header), [], IsmrmrdReader.ACQUISITION_FLAGS,
         )
 
+    def _meta(self, header: dict, notes: list[str]) -> Meta:
+        """The keys of the ISMRMRD header, then those of KEYS it does not state (0 and a
+        fraction of an average or echo state nothing) and the echo spacing written with its unit
+        ("16.0ms"), which the ISMRMRD reader leaves as text."""
+        meta = self.ismrmrd._meta(header, notes)
+        source = "fastMRI file"
+        for key, (path, kind) in self.KEYS.items():
+            value = self.ismrmrd._lookup(header, path)
+            fits = (isinstance(value, (str, int)) and value != "" if kind is str
+                    else isinstance(value, (int, float)) and 0 < value == kind(value))
+            if fits and key not in meta:
+                meta.set(key, kind(value), f"{source}: {path}", path)
+        spacing = self.MILLISECONDS.fullmatch(str(self.ismrmrd._lookup(header, self.ECHO_SPACING)))
+        if spacing and "VendorReportedEchoSpacing" not in meta:
+            meta.set("VendorReportedEchoSpacing", float(spacing[1]) / 1000,
+                     f"{source}: {self.ECHO_SPACING} (ms)", self.ECHO_SPACING)
+        return meta
+
     def _image(self, sniff: Sniff, name: str, values: np.ndarray, header: dict) -> MRImage:
         data = np.transpose(values, tuple(range(values.ndim - 1, -1, -1)))  # (x, y, slice)
-        meta = self.ismrmrd._meta(header, [])
+        meta = self._meta(header, [])
         meta.set("ImageType", [name.removeprefix("reconstruction_").upper()], "dataset name")
         provenance = self.provenance(sniff, ("no geometry stated; the affine is a placeholder",))
         return MRImage(data, self.NO_GEOMETRY.copy(), meta, provenance, f"{sniff.path.stem}/{name}")

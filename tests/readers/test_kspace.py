@@ -7,8 +7,8 @@
 # Created: 05/10/26                                                                                #
 #                                                                                                  #
 # Purpose: ISMRMRD reader on synthetic files: the XML header to keys, acquisitions of unequal      #
-#          length with trajectories, flags, waveforms, image groups and the fastMRI layout in      #
-#          the sniffer. No test data needed.                                                       #
+#          length with trajectories, flags, waveforms, image groups, the fastMRI layout in         #
+#          the sniffer and the header elements M4Raw adds. No test data needed.                    #
 #                                                                                                  #
 ####################################################################################################
 
@@ -264,6 +264,39 @@ def test_fastmri_layout(tmp_path):
     assert any("2 of 10" in note for note in raw.provenance.notes)
     assert isinstance(image, miox.MRImage) and image.shape == (5, 4, 2)
     assert image.meta["ImageType"] == ["RSS"]
+
+
+def test_fastmri_elements_beside_the_ismrmrd_ones(tmp_path):
+    """M4Raw's own header elements and the patient_id attribute give keys; an echo spacing is
+    read with its unit, a fractional number of averages and other text are left alone."""
+    xml = """<ismrmrdHeader xmlns="http://www.ismrm.org/ISMRMRD">
+      <acquisitionSystemInformation><acquisitionType>2D</acquisitionType>
+      </acquisitionSystemInformation>
+      <encoding><numberOfAverages>{averages}</numberOfAverages>
+        <sliceThickness>5.0</sliceThickness><spacingBetweenSlices>6.0</spacingBetweenSlices>
+      </encoding>
+      <sequenceParameters><TR>5500.0</TR><echo_train_length>15</echo_train_length>
+        <echo_spacing>{spacing}</echo_spacing></sequenceParameters>
+    </ismrmrdHeader>"""
+    for name, averages, spacing in (("a", "1.0", "16.0ms"), ("b", "1.5", "16.0"), ("c", "", "x")):
+        with h5py.File(tmp_path / f"{name}.h5", "w") as fh:
+            fh.create_dataset("kspace", data=np.ones((1, 2, 4, 4), dtype=np.complex64))
+            header = xml.format(averages=averages, spacing=spacing)
+            fh.create_dataset("ismrmrd_header", data=header.encode())
+            fh.create_dataset("reconstruction_rss", data=np.ones((1, 4, 4), dtype=np.float32))
+            fh.attrs["patient_id"] = "e37df81c"
+    for d in miox.load(tmp_path / "a.h5"):
+        expected = {"MRAcquisitionType": "2D", "NumberOfAverages": 1, "SliceThickness": 5.0,
+                    "EchoTrainLength": 15, "PatientID": "e37df81c",
+                    "VendorReportedEchoSpacing": 0.016, "RepetitionTime": 5.5}
+        assert {key: d.meta[key] for key in expected} == expected
+        assert type(d.meta["NumberOfAverages"]) is int and "SpacingBetweenSlices" not in d.meta
+        assert d.meta.fields["PatientID"] == "file_attributes/patient_id"
+        assert d.meta.fields["VendorReportedEchoSpacing"] == "sequenceParameters/echo_spacing"
+    b, c = miox.load(tmp_path / "b.h5")[0], miox.load(tmp_path / "c.h5")[0]
+    assert "NumberOfAverages" not in b.meta and b.meta["VendorReportedEchoSpacing"] == 0.016
+    assert not {"NumberOfAverages", "VendorReportedEchoSpacing"} & set(c.meta)
+    assert c.meta["SliceThickness"] == 5.0
 
 
 def test_other_hdf5_is_unknown(tmp_path):
