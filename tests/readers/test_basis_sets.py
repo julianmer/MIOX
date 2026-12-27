@@ -34,11 +34,12 @@ def _fid(frequency: float = 100, n: int = 64) -> np.ndarray:
     return np.exp(2j * np.pi * frequency * t - t / 0.05)
 
 
-def _fsl_json(path, name: str, fid: np.ndarray, dwell: float = 2.5e-4) -> None:
+def _fsl_json(path, name: str, fid: np.ndarray, dwell: float = 2.5e-4, **seq) -> None:
     stored = np.conj(fid)  # FSL-MRS convention
     basis = {"basis_re": stored.real.tolist(), "basis_im": stored.imag.tolist(),
              "basis_dwell": dwell, "basis_centre": 123.2, "basis_width": None, "basis_name": name}
-    path.write_text(json.dumps({"basis": basis, "meta": {"SimVersion": "test"}}))
+    content = {"basis": basis, "meta": {"SimVersion": "test"}}
+    path.write_text(json.dumps(content | ({"seq": seq} if seq else {})))
 
 
 def test_lcmodel_basis(tmp_path):
@@ -78,6 +79,20 @@ def test_folder_of_fsl_mrs_json(tmp_path):
     assert np.allclose(b.fid("GABA"), _fid(20))
     assert set(b.meta.vendor) == {"Cr", "GABA", "NAA"}
     assert b.meta.source["SpectrometerFrequency"].startswith("Cr: ")
+    assert b.meta["FieldStrength"] == pytest.approx(123.2 / 42.577, rel=1e-4)  # none stated
+
+
+def test_stated_field_strength_of_fsl_mrs_json_and_its_folder(tmp_path):
+    for name in ("NAA", "Cr"):
+        _fsl_json(tmp_path / f"{name}.json", name, _fid(), B0=2.894)
+    [b] = miox.load(tmp_path / "NAA.json")
+    assert b.meta["FieldStrength"] == 2.894 and b.meta.fields["FieldStrength"] == "seq/B0"
+    [b] = miox.load(tmp_path)
+    assert b.meta["FieldStrength"] == 2.894 and b.meta.fields["FieldStrength"] == "Cr/seq/B0"
+    _fsl_json(tmp_path / "GABA.json", "GABA", _fid(), B0=3.0)  # the files disagree
+    [b] = miox.load(tmp_path)
+    assert b.meta["FieldStrength"] == pytest.approx(123.2 / 42.577, rel=1e-4)
+    assert "FieldStrength" not in b.meta.fields
 
 
 def test_folder_of_mismatched_files(tmp_path):

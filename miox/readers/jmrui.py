@@ -112,6 +112,7 @@ class JmruiReader(Reader):
             "ResonantNucleus": ([nucleus], field),
             "DwellTime": (self._dwelltime(header.get("SamplingInterval"), "SamplingInterval",
                                           path), "SamplingInterval"),
+            **self._field_strength(header.get("MagneticField"), "MagneticField"),
         }
         named = self._text_header(path)  # keys as written, also those with spaces
         for key, names in (("ManufacturersModelName", ("Spectrometer",)),
@@ -199,6 +200,7 @@ class JmruiReader(Reader):
                           "sampling_interval"),
             "AdditionalInformation": ({"Value": text, "Description": "jMRUI .mrui string field."},
                                       "text"),
+            **self._field_strength(header["magnetic_field"], "magnetic_field"),
         }
         return data, header, values, "jMRUI frames"
 
@@ -210,6 +212,13 @@ class JmruiReader(Reader):
         if not isinstance(interval, (int, float)) or not interval > 0:
             raise ReaderError(f"{path.name}: {field} {interval}: no dwell time")
         return interval * 1e-3
+
+    @staticmethod
+    def _field_strength(stated: Any, field: str) -> dict[str, tuple[float, str]]:
+        """The stated field strength (T); none where the header holds 0."""
+        if isinstance(stated, (int, float)) and stated > 0:
+            return {"FieldStrength": (float(stated), field)}
+        return {}
 
     def _nucleus(self, stated: Any, frequency: float, field: float,
                  notes: list[str]) -> tuple[str, str]:

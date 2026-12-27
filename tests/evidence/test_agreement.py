@@ -22,6 +22,7 @@ from collections import defaultdict
 
 import numpy as np
 import pytest
+from mrs_tools.constants import GYRO_MAG_RATIO
 
 # own
 from miox import Format, MRSData, load
@@ -274,3 +275,34 @@ def test_fsl_mrs_nifti_equals_its_lcmodel_and_jmrui_copies():
         assert np.abs(x - y).max() < 1e-6 * np.abs(y).max(), copy
         assert nifti.spectrometer_frequency == pytest.approx(other.spectrometer_frequency)
         assert nifti.dwelltime == pytest.approx(other.dwelltime)
+
+
+STATED_FIELDS = [  # (file, the header field, how far a rounded value lies from frequency / gamma)
+    ("spec2nii_test_data/jmrui/press2.mrui", "magnetic_field", 1e-5),
+    ("spec2nii_test_data/jmrui/ALLSIG.mrui", "magnetic_field", 3e-3),
+    ("fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/metab.txt", "MagneticField", 1e-3),
+    ("spec2nii_test_data/jmrui/P31rest_proc_jmrui.txt", "MagneticField", 1e-4),
+    ("jcamp_data_test/data/nmr/nanalysis/1h.jdx", ".FIELD", 1e-4),
+    ("spinsolve_ethanol/092237-1D EXTENDED+-EtOH/nmr_fid.dx", ".FIELD", 3e-2),  # nominal 1.0
+    ("spec2nii_test_data/bruker/PV-360.1.1/7/fid", "visu_pars/VisuMagneticFieldStrength", 1e-9),
+    ("varian_strawberry/fsems.fid", "procpar/B0", 1e-4),
+    ("spec2nii_test_data/varian/13C_spuls_01.fid", "procpar/B0", 1e-3),
+    ("fsl_mrs_testdata/fsl_mrs/tests/testdata/mrs_io/basisset_FSL/Ala.json", "seq/B0", 1e-4),
+    ("mrs_sim/src/basis_sets/PRESS_30_GE_2000.mat", "header/B0", 1e-4),
+]
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("file, field, tolerance", STATED_FIELDS)
+def test_stated_field_strength_is_the_field_of_the_frequency(file, field, tolerance):
+    """The header field read as FieldStrength is the magnet's field in tesla: it lies at the
+    file's own frequency over the gyromagnetic ratio of its nucleus."""
+    if not (PUBLIC_DATA / file).exists():
+        pytest.skip(f"{file} not fetched")
+    d = load(PUBLIC_DATA / file)[0]
+    assert d.meta.fields["FieldStrength"] == field
+    frequency, nucleus = d.meta["SpectrometerFrequency"], d.meta["ResonantNucleus"]
+    frequency = frequency[0] if isinstance(frequency, list) else frequency
+    nucleus = nucleus[0] if isinstance(nucleus, list) else nucleus
+    assert d.meta["FieldStrength"] == pytest.approx(frequency / GYRO_MAG_RATIO[nucleus],
+                                                    rel=tolerance)

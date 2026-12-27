@@ -166,3 +166,8 @@ def test_jmrui_text(tmp_path):
     assert d.meta.vendor["PointsInDataset"] == 64
     assert d.meta.vendor["Name of Study"] == "spaced key"
     assert d.meta.source["DwellTime"] == "jMRUI header: SamplingInterval"
+    assert d.meta["FieldStrength"] == 2.89 and d.meta.fields["FieldStrength"] == "MagneticField"
+    f.write_text("\n".join(lines).replace("MagneticField: 2.89", "MagneticField: 0E0") + "\n")
+    [d] = miox.load(f)  # 0: none stated
+    assert d.meta["FieldStrength"] == pytest.approx(123.25 / 42.577, rel=1e-4)
+    assert "FieldStrength" not in d.meta.fields

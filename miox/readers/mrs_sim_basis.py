@@ -62,6 +62,8 @@ class MrsSimBasisReader(Reader):
         else:
             notes.append(f"nucleus not stored; {nucleus} from carrier_frequency / B0")
             keys["ResonantNucleus"] = ([nucleus], None)
+        if isinstance(header.get("B0"), (int, float, np.number)) and header["B0"] > 0:
+            keys["FieldStrength"] = (float(header["B0"]), "header/B0")
         if "centerFreq" in header:
             keys["ReferencePPM"] = (float(header["centerFreq"]), "header/centerFreq")
         if "TE" in header:

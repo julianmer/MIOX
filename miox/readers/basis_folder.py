@@ -64,11 +64,11 @@ class BasisFolderReader(Reader):
             sniff, fids, names, first.dwelltime, keys, vendor, sniff.path.name, notes, self.SOURCE
         )
         for key, value in first.meta.items():
-            if key in self.DERIVED:
+            field = first.meta.fields.get(key)
+            if key in self.DERIVED and not (key in self.STATED and field):
                 continue
             if any(self.plain(m.meta.get(key)) != self.plain(value) for m in members):
                 continue
-            field = first.meta.fields.get(key)
             source = f"{names[0]}: {first.meta.source[key]}"
             d.meta.set(key, value, source, f"{names[0]}/{field}" if field else None)
         d.provenance.versions.update(first.provenance.versions)

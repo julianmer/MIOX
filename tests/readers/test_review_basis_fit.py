@@ -312,6 +312,11 @@ def test_mrs_sim_basis_without_te_reference_and_field(tmp_path):
     [b] = miox.load(tmp_path / "sim.mat")
     assert b.metabolites == ["NAA"] and b.spectrometer_frequency == 123.2
     assert not {"ResonantNucleus", "EchoTime", "ReferencePPM"} & set(b.meta)
+    scipy.io.savemat(tmp_path / "sim.mat", {"header": header | {"B0": 2.9},
+                                            "metabolites": metabolites, "artifacts": {"none": 0}})
+    [b] = miox.load(tmp_path / "sim.mat")
+    assert b.meta["ResonantNucleus"] == ["1H"]
+    assert b.meta["FieldStrength"] == 2.9 and b.meta.fields["FieldStrength"] == "header/B0"
 
 
 @pytest.mark.data

@@ -65,6 +65,8 @@ class FslMrsBasisReader(Reader):
             "SpectrometerFrequency": ([float(basis["basis_centre"])], "basis/basis_centre"),
             "ResonantNucleus": ([str(nucleus)], field),
         }
+        if type(seq.get("B0")) in (int, float) and seq["B0"] > 0:
+            keys["FieldStrength"] = (float(seq["B0"]), "seq/B0")
         notes.append("stored as the conjugate (FSL-MRS convention); conjugated")
         dwelltime = float(basis["basis_dwell"])
         d = self.basis_set(
