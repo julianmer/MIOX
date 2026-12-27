@@ -87,3 +87,46 @@ def test_other_files_are_not_spinsolve(tmp_path):
     path = tmp_path / "plot.pt1"
     path.write_bytes(b"SORPD1LP" + bytes(64))
     assert miox.sniff(path).format != miox.Format.SPINSOLVE
+
+
+def test_keys_of_spinsolve_and_spinsolve_expert(tmp_path):
+    spinsolve = ACQU + """Sample = "EtOH"
+repTime = 7000
+totalAcquisitionTime = 28.8
+pulseAngle = 90
+decouple = "no"
+Spectrometer = "SPA566"
+InstrumentType = "43 PROTON"
+Software = "1.18.1.3062"
+"""
+    expert = """b1Freq = 61.589
+b1Freq1H        = 61.589
+dwellTime = 200
+duration = 2.75107
+experiment = "Proton"
+nrScans = 1
+repTime = 1000
+rxChannel = "1H"
+softwareVersion = "1.40.9"
+specID = "SPA1903"
+specType = "C60Ultra"
+"""
+    for name, text in (("a", spinsolve), ("b", expert)):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "acqu.par").write_text(text)
+        prospa(tmp_path / name / "data.1d", np.arange(8) * 2e-4, FID)
+    [d] = miox.load(tmp_path / "a" / "data.1d")
+    assert d.meta["SampleID"] == "EtOH" and d.meta["SequenceName"] == "1D PROTON"
+    assert d.meta["RepetitionTime"] == 7.0 and d.meta["ScanDuration"] == 28.8
+    assert d.meta["ExcitationFlipAngle"] == 90 and d.meta["Decoupling"] == "NO"
+    assert d.meta["DeviceSerialNumber"] == "SPA566"
+    assert d.meta["ManufacturersModelName"] == "43 PROTON"
+    assert d.meta["SoftwareVersions"] == "1.18.1.3062"
+    assert "H1ResonanceFrequency" not in d.meta
+    [d] = miox.load(tmp_path / "b" / "data.1d")
+    assert d.meta["RepetitionTime"] == 1.0 and d.meta["ScanDuration"] == 2.75107
+    assert d.meta["H1ResonanceFrequency"] == 61.589 and d.meta["SequenceName"] == "Proton"
+    assert d.meta["DeviceSerialNumber"] == "SPA1903"
+    assert d.meta["ManufacturersModelName"] == "C60Ultra"
+    assert d.meta["SoftwareVersions"] == "1.40.9"
+    assert d.meta.fields["ScanDuration"] == "duration" and "Decoupling" not in d.meta

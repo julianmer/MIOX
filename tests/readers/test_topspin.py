@@ -8,7 +8,8 @@
 #                                                                                                  #
 # Purpose: Bruker TopSpin reader on synthetic experiments: a padded 1D FID with its processed      #
 #          spectrum, a 2D ser stopped early, an experiment without data, a folder of experiments,  #
-#          and the sniffing of TopSpin files apart from ParaVision scans.                          #
+#          the start time of the audit trail, and the sniffing of TopSpin files apart from         #
+#          ParaVision scans.                                                                       #
 #                                                                                                  #
 ####################################################################################################
 
@@ -133,3 +134,29 @@ def test_paravision_scan_with_acqus_stays_paravision(tmp_path):
     (scan / "fid").write_bytes(b"\0" * 1024)
     for path in (scan, scan / "acqus", scan / "fid"):
         assert miox.sniff(path).format == miox.Format.BRUKER
+
+
+AUDIT = """##TITLE= Audit trail, TOPSPIN\t\tVersion 3.2
+##AUDIT TRAIL=  $$ (NUMBER, WHEN, WHO, WHERE, PROCESS, VERSION, WHAT)
+(   1,<2020-11-18 14:23:57.910 {offset}>,<user>,<host>,<go>,<TOPSPIN 3.2>,
+      <created by zg
+\tstarted at 2020-11-18 13:46:23.609 {offset},
+\tPOWCHK disabled, PULCHK disabled>)
+##END=
+"""
+
+
+def test_start_time_from_the_audit_trail(tmp_path):
+    folder = experiment(tmp_path / "study" / "10", np.ones(100, dtype=complex), np.arange(8) + 0j)
+    (folder / "audita.txt").write_text(AUDIT.format(offset="+0100"))
+    fid, image = miox.load(folder)
+    for d in (fid, image):  # the local time as written, without its offset
+        assert d.meta["AcquisitionDateTime"] == "2020-11-18T13:46:23.609000"
+        assert d.meta.fields["AcquisitionDateTime"] == "audita.txt"
+        assert d.meta.vendor["audita.txt"][0].startswith("##TITLE= Audit trail")
+    # the processed spectrum carries the keys of its acquisition
+    assert image.meta["SequenceName"] == "zg30" and image.meta["NumberOfAverages"] == 16
+    assert image.meta["Solvent"] == "D2O" and image.meta["SampleTemperature"] == 298.1
+    assert image.meta["TxCoil"] == "5 mm BBO"
+    (folder / "audita.txt").write_text(AUDIT.format(offset="+0000"))  # UTC, the zone not known
+    assert all("AcquisitionDateTime" not in d.meta for d in miox.load(folder))

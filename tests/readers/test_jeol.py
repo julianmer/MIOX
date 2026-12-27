@@ -37,11 +37,15 @@ def chars(text: str, size: int) -> bytes:
 
 
 def parameter(name: str, value) -> bytes:
+    """A parameter; a (value, unit) pair is stored with that unit to the power of one."""
+    unit = bytes(10)
+    if isinstance(value, tuple):
+        value, unit = value[0], bytes([1, BASES[value[1]]]) + bytes(8)
     if isinstance(value, str):
         field, kind = chars(value, 16), 0
     else:
         field, kind = struct.pack("<d", value).ljust(16, b"\0"), 2
-    return b"\0" * 4 + struct.pack("<h", 0) + b"\0" * 10 + field + struct.pack("<i", kind) \
+    return b"\0" * 4 + struct.pack("<h", 0) + unit + field + struct.pack("<i", kind) \
         + chars(name, 28)
 
 
@@ -160,3 +164,17 @@ def test_other_files_are_not_jeol(tmp_path):
     path = tmp_path / "plain.jdf"
     path.write_bytes(b"not a JEOL file" * 100)
     assert miox.sniff(path).format != miox.Format.JEOL_JDF
+
+
+def test_repetition_time_and_decoupling(tmp_path):
+    def load(name: str, **stated):
+        path = jdf(tmp_path / name, [FID.real, FID.imag], [16], [(0, 15)], [(0.0, 15e-3)],
+                   ["complex"], "second", {**PARAMETERS, **stated})
+        return miox.load(path)[0]
+
+    d = load("on.jdf", repetition_time=(3.5, "second"), irr_decoupling="TRUE")
+    assert d.meta["RepetitionTime"] == 3.5 and d.meta["Decoupling"] == "YES"
+    assert d.meta.fields["RepetitionTime"] == "repetition_time"
+    d = load("off.jdf", repetition_time=3.5, irr_decoupling="FALSE")  # no unit: not read
+    assert "RepetitionTime" not in d.meta and d.meta["Decoupling"] == "NO"
+    assert "Decoupling" not in load("plain.jdf").meta

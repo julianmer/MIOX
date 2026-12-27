@@ -55,7 +55,10 @@ from miox.sniffing import Format, Sniff
 # and peak tables are X, Y pairs scaled by XFACTOR and YFACTOR; commas between digits are decimal  #
 # points where only that gives the NPOINTS values, and XYDATA that miss NPOINTS by more than one   #
 # value are refused; a DIF line whose first Y is not the last Y of the line before (the Y check)   #
-# is noted; NTUPLES pages that repeat a page value are further rows.                               #
+# is noted; NTUPLES pages that repeat a page value are further rows. A Bruker export states the    #
+# start of its acquisition in the audit trail, read as TopSpinReader reads it (its LONG DATE is    #
+# $DATE, the end of the acquisition, in UTC). ##TEMPERATURE is left in the vendor header: the      #
+# Oxford Instruments export comments it as the magnet's.                                           #
 #                                                                                                  #
 #**************************************************************************************************#
 class JcampReader(Reader):
@@ -81,15 +84,19 @@ class JcampReader(Reader):
     # each value as "form value", form 1 SQZ, 2 DIF, 3 DUP (the X of a line becomes "0 0")
     FORMS = str.maketrans({c: f" {form} {digit}" for form, digits in ((1, SQZ), (2, DIF), (3, DUP))
                            for c, digit in digits.items()})
-    KEYS = (  # (standard key, label, kind)
+    KEYS = (  # (standard key, label, kind); of two labels of a key the later one stated is read
         ("SequenceName", ".PULSESEQUENCE", str),
         ("Solvent", ".SOLVENTNAME", str),
         ("ManufacturersModelName", "SPECTROMETERDATASYSTEM", str),
+        ("NumberOfAverages", "$NS", int),
         ("NumberOfAverages", ".AVERAGES", int),
+        ("ScanDuration", "$TOTALDURATION", float),
         ("SampleTemperature", "$TE", float),
         ("TxCoil", "$PROBHD", str),
         ("RxCoil", "$PROBHD", str),
+        ("FieldStrength", ".FIELD", float),
     )
+    TIME_PER_SCAN = re.compile(r"([\d.]+) sec")  # $EXPERIMENT_SETTING_Time Per Scan
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage]:
         notes = []
@@ -397,6 +404,11 @@ class JcampReader(Reader):
         })
         if delay:
             values["GroupDelay"] = (delay[0], "$GRPDLY" if "GRPDLY" in delay[1] else "$DSPFVS")
+        if started := TopSpinReader.started("\n".join(map(str, block.get("AUDITTRAIL", [])))):
+            values["AcquisitionDateTime"] = (started, "AUDITTRAIL")
+        label = "$EXPERIMENTSETTINGTIMEPERSCAN"
+        if match := self.TIME_PER_SCAN.fullmatch(self._first(block, label) or ""):
+            values["RepetitionTime"] = (float(match.group(1)), label)
         return values
 
     def _observe(self, block: dict) -> float | None:

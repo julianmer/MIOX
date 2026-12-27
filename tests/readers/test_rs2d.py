@@ -66,6 +66,7 @@ def test_fid_and_processed_spectrum(tmp_path):
     assert fid.spectrometer_frequency == pytest.approx(400.0016)
     assert fid.meta["ReferencePPM"] == pytest.approx(4.0)  # (400.0016 - 400) / 400 in ppm
     assert fid.meta["NumberOfAverages"] == 16 and fid.meta["Solvent"] == "CDCl3"
+    assert fid.meta["AcquisitionDateTime"] == "2024-08-22T17:19:01"  # local, without the offset
     assert isinstance(spectrum, miox.MRImage) and spectrum.name == "proton_1_proc0"
     assert np.array_equal(spectrum.data[0, 0, 0], FID[::-1])  # as stored
     assert spectrum.meta["SpectralWidth"] == pytest.approx(10.0 * 400.0016)
@@ -86,3 +87,16 @@ def test_xml_without_partner_is_not_rs2d(tmp_path):
     path = tmp_path / "header.xml"
     path.write_text("<header><params></params></header>")
     assert miox.sniff(path).format != miox.Format.RS2D
+
+
+def test_instrument_and_temperature_keys(tmp_path):
+    folder = experiment(tmp_path / "proton" / "2", FID, MODEL_NAME="QUAD",
+                        SOFTWARE_VERSION="2024.06.1", STATION_NAME="DESKTOP-1",
+                        SAMPLE_TEMPERATURE_MEASURES=["298.05", "298.15"])
+    [d] = miox.load(folder)
+    assert d.meta["ManufacturersModelName"] == "QUAD" and d.meta["StationName"] == "DESKTOP-1"
+    assert d.meta["SoftwareVersions"] == "2024.06.1"
+    assert d.meta["SampleTemperature"] == 298.05  # the first measure, in K
+    assert d.meta.fields["SampleTemperature"] == "SAMPLE_TEMPERATURE_MEASURES"
+    [d] = miox.load(experiment(tmp_path / "proton" / "3", FID, SAMPLE_TEMPERATURE_MEASURES=[]))
+    assert "SampleTemperature" not in d.meta  # no measure stated

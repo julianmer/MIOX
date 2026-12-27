@@ -43,6 +43,9 @@ from miox.sniffing import Format, Sniff
 # JCAMP-DX export nmr_fid.dx holds the same samples). Spectra run with the shift rising and are    #
 # reversed, their complex values kept. The carrier lies at (lowestFrequency + bandwidth / 2) /     #
 # b1Freq ppm (acqu.par; centerFreqPPM rounds it), the dwell time is the step of the time axis.     #
+# acqu.par of the Spinsolve software and of Spinsolve Expert name the same things differently      #
+# (Software or softwareVersion, Spectrometer or specID, InstrumentType or specType,                #
+# totalAcquisitionTime or duration, both in s); repTime is the repetition time in ms.              #
 #                                                                                                  #
 #**************************************************************************************************#
 class SpinsolveReader(Reader):
@@ -53,6 +56,20 @@ class SpinsolveReader(Reader):
     DATA_FILES = ("data.1d", "fid.1d", "spectrum.1d", "spectrum_processed.1d")
     PARAMETER = re.compile(r"^\s*([^=]+?)\s*=\s*(.*?)\s*$")
     NUCLEUS = re.compile(r"(\d+)([A-Za-z]+)")
+    TEXT_KEYS = (  # (standard key, the acqu.par parameters that state it, the first stated read)
+        ("SampleID", ("Sample",)),
+        ("SoftwareVersions", ("Software", "softwareVersion")),
+        ("DeviceSerialNumber", ("Spectrometer", "specID")),
+        ("ManufacturersModelName", ("InstrumentType", "specType")),
+        ("SequenceName", ("Protocol", "experiment")),
+    )
+    NUMBER_KEYS = (  # (standard key, parameters, their units in one unit of the key)
+        ("RepetitionTime", ("repTime",), 1e3),
+        ("ScanDuration", ("totalAcquisitionTime", "duration"), 1.0),
+        ("ExcitationFlipAngle", ("pulseAngle",), 1.0),
+        ("H1ResonanceFrequency", ("b1Freq1H",), 1.0),
+    )
+    DECOUPLING = {"yes": "YES", "no": "NO"}  # decouple
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage]:
         path = Path(sniff.path)
@@ -168,10 +185,15 @@ class SpinsolveReader(Reader):
             values["Solvent"] = (str(acqu["Solvent"]), "Solvent")
         if acqu.get("startTime"):
             values["AcquisitionDateTime"] = (str(acqu["startTime"]), "startTime")
-        for field in ("Protocol", "experiment"):
-            if acqu.get(field):
-                values["SequenceName"] = (str(acqu[field]), field)
-                break
+        for key, fields in self.TEXT_KEYS:
+            if field := next((f for f in fields if acqu.get(f)), None):
+                values[key] = (str(acqu[field]), field)
+        for key, fields, units in self.NUMBER_KEYS:
+            field = next((f for f in fields if type(acqu.get(f)) in (int, float)), None)
+            if field and acqu[field] > 0:
+                values[key] = (acqu[field] / units, field)
+        if acqu.get("decouple") in self.DECOUPLING:
+            values["Decoupling"] = (self.DECOUPLING[acqu["decouple"]], "decouple")
         return values
 
     @staticmethod

@@ -49,7 +49,11 @@ from miox.sniffing import Format, Sniff, Sniffer
 # scaled by 2^NC_proc as TopSpin shows them and keep TopSpin's order: the chemical shift falls     #
 # with the index (frequency rises), the centre point (index SI / 2) lies at ReferencePPM. qf and   #
 # qseq FIDs (AQ_mod 0, 2) hold TD real samples 1 / (2 SW_h) apart. A ser holding fewer rows than   #
-# acqu2s TD (an acquisition stopped early) gives the whole rows it holds.                          #
+# acqu2s TD (an acquisition stopped early) gives the whole rows it holds. The acquisition started  #
+# at the local time its audit trail (audita.txt) states after "started at"; a time stated with the #
+# offset +0000 gives none (TopSpin 4.5 writes UTC there, whatever the zone). The stamp in the      #
+# comment lines of acqus is the time the file was last written, in the zone of the computer that   #
+# wrote it.                                                                                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class TopSpinReader(Reader):
@@ -66,6 +70,7 @@ class TopSpinReader(Reader):
     QUADRATURE = {0: "qf", 1: "qsim", 2: "qseq", 3: "DQD"}  # acqus AQ_mod
     VERSION = re.compile(r"##TITLE=\s*Parameter file,\s*(.+)")
     ORIGIN = re.compile(r"##ORIGIN=\s*(?:UXNMR,\s*)?(.+)")
+    STARTED = re.compile(r"started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(\.\d+)? ([+-]\d{4})")
     TEXT_FILES = ("pulseprogram", "audita.txt")  # kept in the vendor header, as lines
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage | Protocol]:
@@ -91,7 +96,7 @@ class TopSpinReader(Reader):
         dic = ng.bruker.read_acqus_file(str(folder))
         acqus = [dic[name] for name in self.ACQUS if name in dic]
         meta = Meta(self._vendor(folder, dic, self.ACQUS))
-        for key, (value, field) in self._acquisition(dic, acqus, len(acqus)).items():
+        for key, (value, field) in self._acquisition(meta.vendor, acqus, len(acqus)).items():
             meta.set(key, value, f"TopSpin acquisition parameters: {field}", field)
         notes = ("parameters only: no fid, ser or processed spectrum",)
         name = f"{folder.parent.name}_{folder.name}"
@@ -132,7 +137,8 @@ class TopSpinReader(Reader):
         data = data.reshape((1, 1, 1) + data.shape)
         if data.ndim > 7:
             raise ReaderError(f"{folder}: {data.ndim - 3} dimensions, NIfTI-MRS holds at most 4")
-        values = self._acquisition(dic, acqus, data.ndim - 3)
+        vendor = self._vendor(folder, dic, self.ACQUS)
+        values = self._acquisition(vendor, acqus, data.ndim - 3)
         values.update(self._reference(folder, direct))
         values.update(self._indirect(folder, acqus[1:data.ndim - 3]))
         delay = self._group_delay(direct)
@@ -144,7 +150,6 @@ class TopSpinReader(Reader):
             (self.INDIRECT[i], self._dimension_info(acqus, i + 1), None)
             for i in range(data.ndim - 4)
         )
-        vendor = self._vendor(folder, dic, self.ACQUS)
         name = f"{folder.parent.name}_{folder.name}"
         source = "TopSpin acquisition parameters"
         d = self.dataset(sniff, data, dwelltime, values, vendor, name, notes, source,
@@ -170,15 +175,21 @@ class TopSpinReader(Reader):
         return ({"shape": (stored, row // 2 if complex_ else row), "cplex": complex_},
                 f"{stored} of acqu2s TD {rows} rows stored")
 
-    def _acquisition(self, dic: dict, acqus: list[dict], ndim: int) -> dict[str, tuple]:
+    def _acquisition(self, vendor: dict, acqus: list[dict], ndim: int) -> dict[str, tuple]:
         """Standard keys from the acquisition parameters; frequencies and nuclei per dimension
         that has its acquNs file."""
-        direct = acqus[0]
         stated = acqus[:ndim]
         values = {
             "SpectrometerFrequency": ([float(a["SFO1"]) for a in stated], "acqus/SFO1"),
             "ResonantNucleus": ([str(a["NUC1"]) for a in stated], "acqus/NUC1"),
         }
+        values.update(self._scan(vendor, acqus[0]))
+        return values
+
+    def _scan(self, vendor: dict, direct: dict) -> dict[str, tuple]:
+        """The keys of the acquisition a FID and the spectra processed from it share, from acqus
+        and the audit trail."""
+        values = {}
         for key, field in (("SequenceName", "PULPROG"), ("Solvent", "SOLVENT")):
             if text := str(direct.get(field, "")).strip():
                 values[key] = (text, f"acqus/{field}")
@@ -189,8 +200,21 @@ class TopSpinReader(Reader):
             values["NumberOfAverages"] = (int(direct["NS"]), "acqus/NS")
         if float(direct.get("TE", 0)) > 0:
             values["SampleTemperature"] = (float(direct["TE"]), "acqus/TE")
+        if started := self.started("\n".join(vendor.get("audita.txt", []))):
+            values["AcquisitionDateTime"] = (started, "audita.txt")
         values.update(self._core(direct, "acqus"))
         return values
+
+    @classmethod
+    def started(cls, audit: str) -> str | None:
+        """When the acquisition started, as local ISO 8601, from the text of its audit trail;
+        None where it states no start, or one with the offset +0000 (UTC in TopSpin 4.5, whatever
+        the zone)."""
+        match = cls.STARTED.search(audit)
+        if not match or match.group(4) == "+0000":
+            return None
+        date, clock, fraction = match.group(1, 2, 3)
+        return f"{date}T{clock}" + (fraction.ljust(7, "0") if fraction else "")
 
     def _reference(self, folder: Path, direct: dict) -> dict[str, tuple]:
         """ReferencePPM: the chemical shift at the carrier SFO1 on the axis of the first
@@ -292,7 +316,7 @@ class TopSpinReader(Reader):
         reference = float(direct["OFFSET"]) - width / (2 * frequency)
         meta.set("ReferencePPM", reference, f"{source}: OFFSET - SW_p / (2 SF)", "procs/OFFSET")
         if "acqus" in dic:
-            for key, (value, field) in self._core(dic["acqus"], "acqus").items():
+            for key, (value, field) in self._scan(meta.vendor, dic["acqus"]).items():
                 meta.set(key, value, f"TopSpin acquisition parameters: {field}", field)
         indirect = procs[1:data.ndim - 3]
         if indirect:
@@ -328,9 +352,13 @@ class TopSpinReader(Reader):
         return values
 
     def _vendor(self, folder: Path, dic: dict, names: tuple[str, ...]) -> dict[str, Any]:
-        """The parameter files in ``dic`` and the text files of the folder."""
+        """The parameter files in ``dic`` and the text files of the folder; with those of a
+        processed spectrum, the audit trail of its acquisition."""
         vendor = {name: self.plain(dic[name]) for name in names if name in dic}
-        for text in self.TEXT_FILES + ("title",):
-            if (folder / text).is_file():
-                vendor[text] = (folder / text).read_text(errors="replace").splitlines()
+        files = [folder / text for text in self.TEXT_FILES + ("title",)]
+        if "procs" in names:
+            files.append(folder.parent.parent / "audita.txt")
+        for file in files:
+            if file.is_file():
+                vendor[file.name] = file.read_text(errors="replace").splitlines()
         return vendor

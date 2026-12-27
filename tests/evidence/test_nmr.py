@@ -22,8 +22,10 @@
 #          exports, Spinsolve's own spectrum and the carbonyl shift of urea, RS2D FIDs against     #
 #          the vendor's processed spectra, RNMRTK conversions against the Bruker FIDs they were    #
 #          written from, a processed TopSpin HSQC against ibuprofen's (1H, 13C) pairs, CSDM        #
-#          spectra against the SIMPSON scripts of their simulations, and the Quick Look 2-D        #
-#          spectra of TopSpin ser files against TopSpin's own 2rr of the same experiments.         #
+#          spectra against the SIMPSON scripts of their simulations, the Quick Look 2-D spectra    #
+#          of TopSpin ser files against TopSpin's own 2rr of the same experiments, and the times,  #
+#          durations and instrument keys of the readers against a second statement of each in the  #
+#          same files or in another format of the same acquisition.                                #
 #                                                                                                  #
 ####################################################################################################
 
@@ -34,6 +36,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
@@ -764,3 +767,170 @@ def test_raw_2d_spectrum_lies_on_topspins_2rr(folder):
     assert _hits(ours, theirs) == 8
     assert _hits(ours[:, ::-1], theirs) < 4
 
+
+# --- keys the headers state, against a second statement of the same value ------------------------
+
+def _instant(local: str, offset: str) -> float:
+    """Seconds since 1970 of a local ISO 8601 time read with a UTC offset written +hhmm."""
+    zone = timezone(timedelta(hours=int(offset[:3]), minutes=int(offset[0] + offset[3:])))
+    return datetime.fromisoformat(local).replace(tzinfo=zone).timestamp()
+
+
+def test_topspin_start_time_is_date_start_of_acqus():
+    """The local start time read from the audit trail, taken with the UTC offset the trail
+    writes beside it, is the instant acqus DATE_START states (seconds since 1970), in every
+    experiment that states both, for the FID and for its processed spectra; the TopSpin 4.5
+    experiment, whose trail is written in UTC, gets no start time."""
+    folders = [a.parent for a in sorted(ZIPPED.rglob("acqus"))
+               if (a.parent / "audita.txt").is_file()
+               and "DATE_START" in a.read_text(errors="replace")] if ZIPPED.is_dir() else []
+    if not folders:
+        pytest.skip("not fetched")
+    checked = 0
+    for folder in folders:
+        start = int(re.search(r"##\$DATE_START= (\d+)", (folder / "acqus").read_text()).group(1))
+        offset = re.search(r"started at \S+ \S+ ([+-]\d{4})",
+                           (folder / "audita.txt").read_text()).group(1)
+        for d in load(folder):
+            if offset == "+0000":
+                assert "AcquisitionDateTime" not in d.meta
+                continue
+            assert int(_instant(d.meta["AcquisitionDateTime"], offset)) == start
+            checked += 1
+    assert checked >= 10
+    # the stamp in the comment lines of acqus is not the acquisition's: this copy was rewritten
+    # 27 days later in a zone seven hours away
+    text = (ZIPPED / "ibuprofen/fid/cosy/3/acqus").read_text()
+    assert "$$ 2025-06-03 08:38:04.886 -0500" in text
+    [cosy] = load(ZIPPED / "ibuprofen/fid/cosy/3")
+    assert cosy.meta["AcquisitionDateTime"] == "2025-05-06T21:03:58.153000"
+
+
+def test_jcamp_bruker_start_time_is_date_start_of_the_export():
+    """A TopSpin 3.7 JCAMP-DX export: the start time read from its audit trail (+0100) is the
+    instant its $DATE_START states, and LONG DATE (UTC) is the end, $DATE."""
+    path = JCAMP / "bruker/dosy-1d-ledbpgp2s1d.fid.dx"
+    if not path.is_file():
+        pytest.skip("not fetched")
+    [d] = load(path)
+    assert d.meta["AcquisitionDateTime"] == "2024-11-21T07:41:58.171000"
+    assert int(_instant(d.meta["AcquisitionDateTime"], "+0100")) == int(d.meta.vendor["$DATESTART"])
+    end = datetime.strptime(d.meta.vendor["LONGDATE"], "%Y/%m/%d %H:%M:%S%z").timestamp()
+    assert int(end) == int(d.meta.vendor["$DATE"]) > int(d.meta.vendor["$DATESTART"])
+
+
+def test_jcamp_nanalysis_duration_and_repetition_time():
+    """NMReady exports: the time per scan is the acquisition time plus the relaxation delay
+    (to the 0.1 s it is written with), and the total duration is at least scans times that
+    (64 scans within 2 %; the T1 series of 8 steps adds its recovery delays)."""
+    paths = [JCAMP / "nanalysis/1h.jdx", JCAMP / "nanalysis/pseudoT1.jdx"]
+    if not all(p.is_file() for p in paths):
+        pytest.skip("not fetched")
+    plain, series = (load(p)[0] for p in paths)
+    for d in (plain, series):
+        v = d.meta.vendor
+        scan = float(v[".ACQUISITIONTIME"]) + float(v["$RELAXATIONDELAY"])
+        assert d.meta["RepetitionTime"] == pytest.approx(scan, abs=0.06)
+    assert plain.meta["ScanDuration"] == pytest.approx(64 * plain.meta["RepetitionTime"], rel=0.02)
+    assert series.meta["ScanDuration"] > 8 * series.meta["RepetitionTime"]
+
+
+def test_jcamp_oxford_scans_from_ns():
+    """The Oxford Instruments exports state no .AVERAGES; their $NS is the NS of the SpinFlow
+    sequence parameters in the comment lines of the same file."""
+    path = JCAMP / "oxfordInstruments/1h.jdx"
+    if not path.is_file():
+        pytest.skip("not fetched")
+    [d] = load(path)
+    assert "$$NS= 16" in path.read_text(errors="replace")
+    assert d.meta["NumberOfAverages"] == 16 and d.meta.fields["NumberOfAverages"] == "$NS"
+
+
+@pytest.mark.parametrize("folder", [SPINSOLVE, UREA], ids=["ethanol", "urea"])
+def test_spinsolve_keys_agree_with_the_jcamp_export_and_the_clock(folder):
+    """acqu.par against the JCAMP-DX export beside it and against its own times: the export's
+    first line names "Magritek Spinsolve <Spectrometer> <Software>", its .DELAY ends with repTime
+    in ms, and its LONG DATE is startTime; totalAcquisitionTime is CurrentTime less startTime
+    within 1 s, and scans times the repetition time within 1 s."""
+    if not (folder / "nmr_fid.dx").is_file():
+        pytest.skip("not fetched")
+    d = load(folder / "data.1d")[0]
+    [export] = load(folder / "nmr_fid.dx")
+    m, acqu, stated = d.meta, d.meta.vendor["acqu"], export.meta.vendor
+    system = f"Magritek Spinsolve {m['DeviceSerialNumber']} {m['SoftwareVersions']}"
+    assert system in stated["_comments"]
+    assert float(stated[".DELAY"].strip("()").split(",")[1]) == m["RepetitionTime"] * 1e3
+    assert stated["LONGDATE"].replace("/", "-").replace(" ", "T") == m["AcquisitionDateTime"]
+    start, end = (datetime.fromisoformat(acqu[name]) for name in ("startTime", "CurrentTime"))
+    elapsed = end - start
+    assert m["ScanDuration"] == pytest.approx(elapsed.total_seconds(), abs=1.0)
+    assert m["ScanDuration"] == pytest.approx(m["NumberOfAverages"] * m["RepetitionTime"], abs=1.0)
+    assert f"PulseAngle({m['ExcitationFlipAngle']:g})" in acqu["Options"]
+    assert m["SampleID"] in folder.name and m["ManufacturersModelName"] == acqu["InstrumentType"]
+
+
+def test_spinsolve_expert_duration_spans_the_folder_times():
+    """Spinsolve Expert runs of one series (one scan each, repTime 70.8192 s): duration is the
+    repetition time within 0.3 s, and the next run starts (its folder is named after the time,
+    to the second) that long after it, within 1.2 s."""
+    series = PUBLIC_DATA / "spinsolve_zenodo/Conventional_InvRec/20Dec2024_1"
+    if not series.is_dir():
+        pytest.skip("not fetched")
+    runs = sorted(p for p in series.iterdir() if (p / "data.1d").is_file())
+    starts = [datetime.strptime(p.name[:13], "%y%m%d-%H%M%S") for p in runs]
+    assert len(runs) == 17
+    for run, start, following in zip(runs, starts, starts[1:], strict=False):
+        m = load(run / "data.1d")[0].meta
+        assert m["RepetitionTime"] == pytest.approx(70.8192)
+        assert m["ScanDuration"] == pytest.approx(m["RepetitionTime"], abs=0.3)
+        assert abs((following - start).total_seconds() - m["ScanDuration"]) < 1.2
+        assert m["DeviceSerialNumber"] == "SPA712" and m["H1ResonanceFrequency"] == 43.45168
+
+
+def test_tecmag_duration_is_finish_less_start():
+    """LiCl_ref1.tnt: elapsed_time (47 s) is finish_time less start_time; four scans with a last
+    delay of 15 s do not fit a shorter time."""
+    path = PUBLIC_DATA / "nmrglue/tecmag/LiCl_ref1.tnt"
+    if not path.is_file():
+        pytest.skip("not fetched")
+    [d] = load(path)
+    v = d.meta.vendor
+    assert d.meta["ScanDuration"] == 47.0 == v["finish_time"] - v["start_time"]
+    assert d.meta["ScanDuration"] > (v["actual_scans"] - 1) * v["last_delay"]
+
+
+def test_jeol_repetition_time_and_decoupling():
+    """Every JEOL sample: repetition_time is relaxation_delay plus x_acq_time, and the files
+    that state irr_decoupling TRUE are those that name a decoupling modulation (irr_noise)."""
+    paths = sorted(JEOL.rglob("*.jdf")) if JEOL.is_dir() else []
+    if not paths:
+        pytest.skip("not fetched")
+    stated = 0
+    for path in paths:
+        d = load(path)[0]
+        p = d.meta.vendor["parameters"]
+        assert d.meta["RepetitionTime"] == pytest.approx(p["relaxation_delay"] + p["x_acq_time"])
+        if "irr_decoupling" in p:
+            assert (d.meta["Decoupling"] == "YES") == ("irr_noise" in p)
+            stated += 1
+        else:
+            assert "Decoupling" not in d.meta
+    assert stated >= 20
+
+
+def test_rs2d_keys_of_the_proton_sample():
+    """The proton sample: the acquisition time as the header writes it less its offset, the
+    measured sample temperature within 0.1 K of the set one (SAMPLE_TEMPERATURE_CONSIGN, "in K"
+    by its description), and the header's model, station and software."""
+    folder = QUAD / "sample1/sample1-proton/proton/1"
+    if not folder.is_dir():
+        pytest.skip("not fetched")
+    d = load(folder)[0]
+    v = d.meta.vendor
+    assert v["ACQUISITION_DATE"]["value"] == d.meta["AcquisitionDateTime"] + "+02:00"
+    assert "in K" in v["SAMPLE_TEMPERATURE_CONSIGN"]["description"]
+    set_point = float(v["SAMPLE_TEMPERATURE_CONSIGN"]["value"])
+    assert d.meta["SampleTemperature"] == pytest.approx(set_point, abs=0.1)
+    assert d.meta["ManufacturersModelName"] == "QUAD" == v["MODEL_NAME"]["value"]
+    assert d.meta["StationName"] == v["STATION_NAME"]["value"]
+    assert d.meta["SoftwareVersions"].startswith("2024.06.1")

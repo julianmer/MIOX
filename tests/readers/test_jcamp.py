@@ -170,3 +170,28 @@ def test_plain_tables_decode_through_numpy_as_nmrglue_does():
     assert JcampReader._table(affn)[0].tolist() == [10, -20.5, 300, 0.5, 11, -21, 0.04, 1.0]
     assert JcampReader._table(pac)[1] == "I"
 
+
+def test_keys_of_vendor_labels(tmp_path):
+    real, imag = [10, 8, 6, 4, 2, 1, 0, -1], [0, 1, 2, 3, 4, 5, 6, 7]
+    extra = """##$NS= 16
+##$TOTAL DURATION= 271.042826
+##$EXPERIMENT_SETTING_Time Per Scan=4.2 sec
+##.FIELD= 1.5
+##AUDIT TRAIL= $$ (NUMBER, WHEN, WHO, WHERE, PROCESS, VERSION, WHAT)
+(   1,<2024-11-21 07:43:43.207 +0100>,<user>,<host>,<go4>,<TopSpin 3.7.0>,
+      <created by zg
+       started at 2024-11-21 07:41:58.171 +0100,
+       POWCHK enabled, PULCHK disabled>)
+"""
+    text = fid_text(real, imag, extra)
+    [d] = miox.load(write(tmp_path / "fid.jdx", text))
+    assert d.meta["AcquisitionDateTime"] == "2024-11-21T07:41:58.171000"
+    assert d.meta.fields["AcquisitionDateTime"] == "AUDITTRAIL"
+    assert d.meta["ScanDuration"] == 271.042826 and d.meta["RepetitionTime"] == 4.2
+    assert d.meta["FieldStrength"] == 1.5 and d.meta.fields["FieldStrength"] == ".FIELD"
+    assert d.meta["NumberOfAverages"] == 8 and d.meta.fields["NumberOfAverages"] == ".AVERAGES"
+    [d] = miox.load(write(tmp_path / "ns.jdx", text.replace("##.AVERAGES= 8\n", "")))
+    assert d.meta["NumberOfAverages"] == 16 and d.meta.fields["NumberOfAverages"] == "$NS"
+    [d] = miox.load(write(tmp_path / "plain.jdx", fid_text(real, imag)))
+    assert not {"AcquisitionDateTime", "ScanDuration", "RepetitionTime"} & set(d.meta)
+    assert "FieldStrength" not in d.meta.fields  # none stated: the frequency's

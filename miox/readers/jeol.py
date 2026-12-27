@@ -47,7 +47,9 @@ from miox.sniffing import Format, Sniff
 # in the indirect dimension (States, echo-antiecho) is left to the experiment. With a real         #
 # indirect axis each increment is one row. The time of each row comes from the header's axis       #
 # range, which spans the points kept (data_offset_start to data_offset_stop). A processed          #
-# spectrum is placed by the header's axis range in ppm in the same way.                            #
+# spectrum is placed by the header's axis range in ppm in the same way. repetition_time is the     #
+# relaxation delay plus the acquisition time; irr_decoupling says whether the irradiation channel  #
+# decouples during the acquisition (irr_noise then names the modulation).                          #
 #                                                                                                  #
 #**************************************************************************************************#
 class JeolReader(Reader):
@@ -63,6 +65,7 @@ class JeolReader(Reader):
         "mercury199": "199Hg", "cadmium113": "113Cd", "silver109": "109Ag", "rhodium103": "103Rh",
     }
     NUCLEUS = re.compile(r"(\d+)([A-Za-z]+)")  # 1H, 13C
+    DECOUPLING = {"TRUE": "YES", "FALSE": "NO"}  # irr_decoupling
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage]:
         path = Path(sniff.path)
@@ -238,6 +241,11 @@ class JeolReader(Reader):
                 continue
             if parameters.get(field) not in (None, ""):
                 values[key] = (convert(parameters[field]), field)
+        if self._unit(parameters, "repetition_time", "") == "second":
+            values["RepetitionTime"] = (float(parameters["repetition_time"]), "repetition_time")
+        if parameters.get("irr_decoupling") in self.DECOUPLING:
+            values["Decoupling"] = (self.DECOUPLING[parameters["irr_decoupling"]],
+                                    "irr_decoupling")
         return values
 
     @staticmethod

@@ -37,6 +37,7 @@ def tnt(path: Path, data: np.ndarray, fft: bool = False) -> Path:
     tmag["sw"][0, :2] = (10000.0, 500.0)
     tmag["dwell"][0, :2] = (1e-4, 2e-3)
     tmag["actual_temperature"] = 293.0
+    tmag["start_time"], tmag["finish_time"], tmag["elapsed_time"] = 1343900582, 1343900629, 47
     tmag["nuclei"][0, 0] = b"Li7\x00222"
     tmag["lock_solvent"] = b"D2O\x00222"
     tmg2 = np.zeros(1, TNTTMG2)
@@ -64,6 +65,7 @@ def test_one_dimensional_fid(tmp_path):
     assert d.spectrometer_frequency == pytest.approx(117.2)
     assert d.meta["ResonantNucleus"] == ["7Li"] and d.meta["Solvent"] == "D2O"
     assert d.meta["NumberOfAverages"] == 8 and d.meta["SampleTemperature"] == 293.0
+    assert d.meta["ScanDuration"] == 47.0 and "AcquisitionDateTime" not in d.meta
     assert "ReferencePPM" not in d.meta
     assert d.meta.vendor["nuclei"][0] == "Li7"
 

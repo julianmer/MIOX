@@ -38,7 +38,9 @@ from miox.sniffing import Format, Sniff
 # known shift settles their sign convention. The file states the carrier (ob_freq) but not the     #
 # frequency of 0 ppm, so ReferencePPM is left out. Further dimensions (actual_npts 2 to 4, in      #
 # Fortran order) go on DIM_INDIRECT_0 to 2 as stored. Frequency-domain data (fft_flag set) are     #
-# not read.                                                                                        #
+# not read. elapsed_time is finish_time less start_time, in seconds; these two count from 1970     #
+# in UTC and the file states no time zone (date is a local time after the finish), so the local    #
+# start time is not known.                                                                         #
 #                                                                                                  #
 #**************************************************************************************************#
 class TecmagReader(Reader):
@@ -82,6 +84,8 @@ class TecmagReader(Reader):
             values["ResonantNucleus"] = ([nucleus], "nuclei")
         if float(dic["actual_temperature"]) > 0:
             values["SampleTemperature"] = (float(dic["actual_temperature"]), "actual_temperature")
+        if int(dic["elapsed_time"]) > 0:
+            values["ScanDuration"] = (float(dic["elapsed_time"]), "elapsed_time")
         for key, field in (("Solvent", "lock_solvent"), ("SequenceName", "sequence")):
             if text := self._text(dic[field]):
                 values[key] = (text, field)

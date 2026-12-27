@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -46,7 +47,8 @@ from miox.sniffing import Format, Sniff
 # frequency. The frequencies of the indirect axes are their carriers TRANSMIT_FREQ_2, ...; a       #
 # header without them gives the nucleus of the direct axis alone. DIGITAL_FILTER_SHIFT is kept in  #
 # the vendor header only: the samples' filter ramp does not peak where a group delay of that many  #
-# points would put it.                                                                             #
+# points would put it. ACQUISITION_DATE is a local time with its UTC offset, which is left out;    #
+# the sample temperature is the first of SAMPLE_TEMPERATURE_MEASURES, in K.                        #
 #                                                                                                  #
 #**************************************************************************************************#
 class Rs2dReader(Reader):
@@ -175,16 +177,27 @@ class Rs2dReader(Reader):
             ("NumberOfAverages", "NUMBER_OF_AVERAGES", int),
             ("Solvent", "SOLVENT", str),
             ("SequenceName", "SEQUENCE_NAME", str),
-            ("AcquisitionDateTime", "ACQUISITION_DATE", str),
+            ("AcquisitionDateTime", "ACQUISITION_DATE", self._local),
+            ("ManufacturersModelName", "MODEL_NAME", str),
+            ("SoftwareVersions", "SOFTWARE_VERSION", str),
+            ("StationName", "STATION_NAME", str),
         ):
             text = self._first(header, field, None)
             if text not in (None, ""):
                 values[key] = (convert(text), field)
+        measures = self._list(header, "SAMPLE_TEMPERATURE_MEASURES")
+        if measures and measures[0]:
+            values["SampleTemperature"] = (float(measures[0]), "SAMPLE_TEMPERATURE_MEASURES")
         return values
 
     def _nucleus(self, text: str) -> str | None:
         match = self.NUCLEUS.fullmatch(str(text).strip())
         return match.group(1) + match.group(2) if match else None
+
+    @staticmethod
+    def _local(stamp: str) -> str:
+        """An ISO 8601 time without its UTC offset."""
+        return datetime.fromisoformat(stamp).replace(tzinfo=None).isoformat()
 
     @staticmethod
     def _first(header: dict, key: str, default: Any = ...) -> Any:
