@@ -45,7 +45,8 @@ class GePfileReader(Reader):
     RDB_KEYS = (  # keys of the rdb header's reading
         "StudyID", "StudyDescription", "StationName", "SeriesDescription", "SeriesNumber",
         "PulseSequenceName", "ScanDuration", "AcquisitionDateTime", "PatientID", "PatientAge",
-        "PatientWeight", "PatientPosition", "FieldStrength",
+        "PatientWeight", "PatientPosition", "FieldStrength", "StudyDateTime", "StudyInstanceUID",
+        "AccessionNumber", "ReferringPhysicianName",
     )
 
     def read(self, sniff: Sniff) -> list[MRSData | RawData]:

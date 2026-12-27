@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import struct
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -73,7 +74,11 @@ class GeRdbHeader:
         ("DeviceSerialNumber", "rhe_uniq_sys_id"), ("SoftwareVersions", "rhe_ex_verscre"),
         ("SeriesDescription", "rhs_se_desc"), ("ProtocolName", "rhs_prtcl"),
         ("PulseSequenceName", "rhi_psdname"), ("ReceiveCoilName", "rhi_cname"),
+        ("AccessionNumber", "rhe_reqnum"), ("ReferringPhysicianName", "rhe_refphy"),
+        ("RxCoil", "rhi_cname"), ("InternalPulseSequenceName", "rhi_psdiname"),
     )
+    SEX = {1: "M", 2: "F"}  # rhe_patsex; 0: not entered
+    UID_DIGITS = "0123456789."  # a packed UID: one character per half byte, from 1; 0 ends it
     NUMBER_KEYS = (  # standard key: field, divisor to the key's unit, whether zero means unset
         ("SeriesNumber", "rhs_se_no", 1, False), ("PatientAge", "rhe_patage", 1, True),
         ("PatientWeight", "rhe_patweight", 1000, True),
@@ -283,6 +288,9 @@ class GeRdbHeader:
             self._set(meta, "StudyID", str(v["rhe_ex_no"]), "rhe_ex_no")
         if "GE" in str(v.get("rhr_rh_logo", "")):
             self._set(meta, "Manufacturer", "GE", "rhr_rh_logo")
+        sex = self.SEX.get(v.get("rhe_patsex"))
+        if sex:
+            self._set(meta, "PatientSex", sex, "rhe_patsex")
         position = self.patient_position()
         if position:
             self._set(meta, "PatientPosition", position, "rhs_entry, rhs_position")
@@ -298,6 +306,13 @@ class GeRdbHeader:
         when = self._scan_datetime()
         if when:
             self._set(meta, "AcquisitionDateTime", when, "rhr_rh_scan_date, rhr_rh_scan_time")
+        exam = v.get("rhe_ex_datetime")
+        if isinstance(exam, int) and exam > 0:  # seconds from 1970 on the scanner's clock
+            started = datetime.fromtimestamp(exam, UTC).strftime("%Y-%m-%dT%H:%M:%S")
+            self._set(meta, "StudyDateTime", started, "rhe_ex_datetime")
+        uid = self.uid(getattr(self.hdr, "rhe_study_uid", b""))
+        if uid:
+            self._set(meta, "StudyInstanceUID", uid, "rhe_study_uid")
         meta.set("NumberOfReceiveChannels", self.coils, f"{self.SOURCE}: rhr_rh_dab", "rhr_rh_dab")
         samples, frames = v.get("rhr_rh_frame_size"), v.get("rhr_rh_nframes")
         if samples:
@@ -334,6 +349,20 @@ class GeRdbHeader:
                 "rhr_rh_nframes, rhr_rh_nslices, rhr_rh_nechoes",
             )
         return meta
+
+    @classmethod
+    def uid(cls, packed: bytes) -> str:
+        """A UID as the header packs it (1.2.840.113619... in half bytes); empty where a half
+        byte is none of its characters."""
+        text = ""
+        for byte in packed:
+            for half in (byte >> 4, byte & 15):
+                if half == 0:
+                    return text
+                if half > len(cls.UID_DIGITS):
+                    return ""
+                text += cls.UID_DIGITS[half - 1]
+        return text
 
     def _set(self, meta: Meta, key: str, value: Any, field: str) -> None:
         meta.set(key, value, f"{self.SOURCE}: {field}", field)

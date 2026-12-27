@@ -375,6 +375,8 @@ class GeScanArchiveReader(Reader):
                 stamp += f".{fraction // 1000:06d}"
             field = "header/Header/px/DateTime"
             meta.set("AcquisitionDateTime", stamp, f"{self.SOURCE}: {field}", field)
+            clock = stamp[11:19] + "." + stamp[20:].ljust(6, "0")
+            meta.set("AcquisitionTime", clock, f"{self.SOURCE}: {field}", field)
         label = px.get("SystemID", {}).get("SoftwareLabel")
         if label:
             field = "header/Header/px/SystemID/SoftwareLabel"

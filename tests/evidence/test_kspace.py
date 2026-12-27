@@ -292,6 +292,28 @@ def test_ge_pfile_equals_its_scanarchive(pfile, archive, exact):
     assert stamps[-1] > stamps[0]  # frame times in µs
 
 
+@pytest.mark.parametrize(
+    ("pfile", "archive", "clock", "internal"),
+    [("P20480_GRE.7", "ScanArchive_GRE.h5", "08:59:46.822405", "2DFAST"),
+     ("P21504_FSE.7", "ScanArchive_FSE.h5", "09:03:15.036882", "FSE")],
+)
+def test_ge_scanarchive_time_of_day_and_rdb_texts(pfile, archive, clock, internal):
+    """The archive's time of day is the time of its date and time, on the day and within two
+    minutes of the scan time the P-file of the same scan states to the minute; the coil and the
+    internal sequence name are the P-file header's, and no sex is entered (code 0)."""
+    _need(GE / pfile, GE / archive)
+    image, _ = load(GE / pfile)
+    [converted] = load(GE / archive)
+    m = converted.meta
+    assert m["AcquisitionTime"] == clock and m["AcquisitionDateTime"] == "2018-04-11T" + clock
+    day, minute = image.meta["AcquisitionDateTime"].split("T")  # e.g. 2018-04-11T08:59
+    assert day == "2018-04-11" and minute <= clock[:5]
+    assert int(clock[:2]) * 60 + int(clock[3:5]) - int(minute[:2]) * 60 - int(minute[3:]) < 2
+    assert m["RxCoil"] == image.meta.vendor["rhi_cname"] == "8HRBRAIN"
+    assert m["InternalPulseSequenceName"] == image.meta.vendor["rhi_psdiname"] == internal
+    assert image.meta.vendor["rhe_patsex"] == 0 and "PatientSex" not in m
+
+
 def test_ge_gre_slice_geometry():
     """Seven coronal slices 18 mm apart (3 mm thick, 15 mm gap) acquired interleaved; the first
     slice's centre is the image header's centre, read along S, phase along L."""

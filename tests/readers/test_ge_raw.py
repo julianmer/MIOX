@@ -28,6 +28,7 @@ import pytest
 from spec2nii.GE.ge_hdr_fields import get_pfile_hdr_fields
 
 import miox
+from miox.readers import ge_rdb_fields
 from miox.readers.ge_pfile_mrs import GePfileMrs
 from miox.readers.ge_rdb import GeRdbHeader
 
@@ -88,6 +89,8 @@ def _header(slice_table: bool = True, psd: bytes = b"2dfast") -> bytes:
     h.rhe_hospname, h.rhe_ex_sysid, h.rhe_ex_verscre = b"NIH FMRIF", b"fmrif3tb", b"27"
     h.rhe_uniq_sys_id, h.rhe_patname, h.rhe_patid = b"000301496MR3T6MR", b"Phantom^FBIRN", b"P01"
     h.rhe_dateofbirth = b"19800909"
+    h.rhe_ex_datetime, h.rhe_reqnum, h.rhe_refphy = 1523436948, b"A1656", b"Who^Dr"
+    h.rhe_study_uid = bytes.fromhex("2b3b951b22472ab7b519")  # 1.2.840.113619.6.408 in half bytes
     h.rhs_position, h.rhs_entry, h.rhs_se_no, h.rhs_se_desc = 1, 1, 2, b"Basic GRE scan"
     h.rhi_dfov, h.rhi_scanspacing, h.rhi_freq_dir = 256.0, 15.0, 2
     h.rhi_tr, h.rhi_te, h.rhi_ti, h.rhi_mr_flip, h.rhi_nex = 250000, 5100, 0, 10, 1.0
@@ -204,6 +207,9 @@ def test_pfile_imaging(tmp_path):
     assert m["PulseSequenceName"] == "2dfast" and m["ReceiveCoilName"] == "8HRBRAIN"
     assert m["InPlanePhaseEncodingDirectionDICOM"] == "ROW"
     assert m["AcquisitionDateTime"] == "2018-04-11T08:59"
+    assert m["StudyDateTime"] == "2018-04-11T08:55:48" and m["AccessionNumber"] == "A1656"
+    assert m["StudyInstanceUID"] == "1.2.840.113619.6.408"
+    assert m["ReferringPhysicianName"] == "Who^Dr"
     assert m["NumberOfReceiveChannels"] == COILS and m["NumberOfPoints"] == SAMPLES
     assert m["EncodedMatrixSize"] == [SAMPLES, VIEWS, 1] and m["ReconMatrixSize"] == [16, 16, 1]
     assert m["EncodedFieldOfView"] == [256.0, 256.0, 3.0]
@@ -333,3 +339,25 @@ def test_scanarchive_frame_count_mismatch_is_noted(tmp_path):
     assert image.shape == (3, COILS, SAMPLES)
     assert any("name 2 frames, 3 stored" in note for note in image.provenance.notes)
     assert image.headers["user_int"][2].tolist() == [0] * 8  # no packet for the third frame
+
+
+@pytest.mark.parametrize("sex,code", [(1, "M"), (2, "F"), (0, None)])
+def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code):
+    """The archive's time stamp gives the time of day beside the date and time; the rdb header's
+    receive coil, internal sequence name and patient's sex (1, 2; 0 is not entered) are keys."""
+    header = bytearray(_header())
+    offsets = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(VERSION)}
+    for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST")):
+        struct.pack_into("<" + offsets[name][1], header, offsets[name][0], value)
+    frames = _frames()
+    packets = [_packet(1, 0, 1, view=1), _packet(3072, 1, 2)]
+    path = tmp_path / "ScanArchive_K.h5"
+    _archive(path, packets, [_frame(0, 1, frames[:, 0, 1])], bytes(header))
+    m = miox.load(path)[0].meta
+    assert m["AcquisitionDateTime"] == "2018-04-11T" + m["AcquisitionTime"]
+    assert m["AcquisitionTime"] == "08:59:46.822405"
+    assert m["RxCoil"] == "8HRBRAIN" and m.fields["RxCoil"] == "rdb/rhi_cname"
+    assert m["InternalPulseSequenceName"] == "2DFAST" and m["PulseSequenceName"] == "2dfast"
+    assert m.fields["InternalPulseSequenceName"] == "rdb/rhi_psdiname"
+    assert m.get("PatientSex") == code
+    assert code is None or m.fields["PatientSex"] == "rdb/rhe_patsex"
