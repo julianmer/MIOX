@@ -28,6 +28,7 @@ import numpy as np
 # own
 from miox.data import Provenance, RawData
 from miox.meta import Meta
+from miox.readers.siemens_twix_mrs import TwixMrs
 
 
 #**************************************************************************************************#
@@ -68,8 +69,9 @@ class SiemensTwixRaw:
     INTEGER_KEYS = (
         "BaseResolution", "PhaseEncodingSteps", "PhaseEncodingStepsOutOfPlane",
         "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane", "RefLinesPE",
-        "EchoTrainLength",
+        "EchoTrainLength", "NumberOfAverages", "PatientAge",
     )
+    POSITIVE_KEYS = ("PatientAge", "PatientHeight")  # 0: not stated
     EVAL_INFO = {  # bit number (from 1): MDH evaluation mask name
         1: "ACQEND", 2: "RTFEEDBACK", 3: "HPFEEDBACK", 4: "ONLINE", 5: "OFFLINE", 6: "SYNCDATA",
         9: "LASTSCANINCONCAT", 11: "RAWDATACORRECTION", 12: "LASTSCANINMEAS", 13: "SCANSCALEFACTOR",
@@ -148,6 +150,17 @@ class SiemensTwixRaw:
         "EchoTrainLength": ("Phoenix", "sFastImaging.lEchoTrainLength", None),
         "PhaseOversampling": ("Phoenix", "sKSpace.dPhaseOversamplingForDialog", None),
         "SliceThickness": ("Phoenix", "sSliceArray.asSlice[0].dThickness", None),
+        "NumberOfAverages": ("Meas", "lAverages", None),
+        "PatientID": ("Config", "PatientID", None),
+        "PatientAge": ("Dicom", "flPatientAge", None),
+        "PatientHeight": ("Meas", "flPatientHeight", 1e3),
+        "TxCoil": ("Dicom", "TransmittingCoil", None),
+        "ReceiveCoilActiveElements": ("Dicom", "atCoilSelectInfoText", None),
+        "BodyPart": ("Dicom", "tBodyPartExamined", None),
+        "StudyDescription": ("Dicom", "tStudyDescription", None),
+        "StudyInstanceUID": ("Meas", "StudyInstanceUID", None),
+        "FrameOfReferenceUID": ("Config", "FrameOfReference", None),
+        "InstitutionalDepartmentName": ("Dicom", "Department", None),
     }
     QUOTED = ("tNucleus", "tProtocolName", "tSequenceFileName")
     INVERSION = "sPrepPulses.ucInversion"  # 1 slice-selective, 2 volume, 4 off, 16 double
@@ -361,6 +374,8 @@ class SiemensTwixRaw:
             inversion = protocol.get(self.INVERSION)
             if key == "InversionTime" and inversion == self.INVERSION_OFF:
                 continue
+            if key in self.POSITIVE_KEYS and not (isinstance(value, (int, float)) and value > 0):
+                continue
             if isinstance(value, str) and field.split(".")[-1] in self.QUOTED:
                 value = value.strip('"')
             if divisor is not None:
@@ -387,6 +402,9 @@ class SiemensTwixRaw:
         meta.set("NumberOfReceiveChannels", int(channels), "channels per readout")
         if "DwellTime" in meta:
             headers["sample_time_us"] = meta["DwellTime"] * 1e6
+        if len(headers):
+            meta.set("AcquisitionTime", TwixMrs.clock(headers["acquisition_time_stamp"]),
+                     "twix scan headers: time stamp of the first readout")
         return meta
 
     def _encoding(self) -> dict:

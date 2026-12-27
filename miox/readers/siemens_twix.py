@@ -76,6 +76,13 @@ class SiemensTwixReader(Reader):
         "EchoTrainLength": (("Dicom/EchoTrainLength",), int),
         "ConsistencyInfo": (("Phoenix/sProtConsistencyInfo.tMeasuredBaselineString",
                              "Phoenix/sProtConsistencyInfo.tBaselineString"), str),
+        "NumberOfAverages": (("Meas/lAverages",), int),
+        "ReceiveCoilActiveElements": (("Dicom/atCoilSelectInfoText",), str),
+        "PatientID": (("Config/PatientID", "Meas/PatientID"), str),
+        "StudyDescription": (("Dicom/tStudyDescription",), str),
+        "StudyInstanceUID": (("Meas/StudyInstanceUID",), str),
+        "FrameOfReferenceUID": (("Config/FrameOfReference",), str),
+        "InstitutionalDepartmentName": (("Dicom/Department",), str),
     }
     RF_PULSE = re.compile(r"Phoenix/sTXSPEC\.aRFPULSE\[(\d+)\]\.tName")
 
@@ -192,7 +199,10 @@ class SiemensTwixReader(Reader):
         return values
 
     def _protocol_keys(self, d: MRSData) -> None:
-        """Shim setting and RF pulse names from the protocol."""
+        """Shim setting and RF pulse names from the protocol; the source of the time stamp."""
+        if "AcquisitionTime" in d.meta:
+            d.meta.set("AcquisitionTime", d.meta["AcquisitionTime"],
+                       "twix scan headers: time stamp of the first readout")
         fields = d.meta.vendor_fields()
         shim = [next((fields[f"Phoenix/{f}"] for f in options if f"Phoenix/{f}" in fields), 0.0)
                 for options in DerivedKeys.SIEMENS_SHIM]

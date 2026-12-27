@@ -390,6 +390,31 @@ def test_raw_twix_patient_sex(sex, expected):
     assert raw._meta({}, (1, 1, 8)).get("PatientSex") == expected
 
 
+def test_raw_twix_subject_study_and_start_time():
+    """The keys the spectroscopy reader takes from the same header fields; the age in whole
+    years where it is, the height in metres, neither where 0; the first time stamp as the time
+    of day (2.5 ms ticks from midnight)."""
+    raw = object.__new__(SiemensTwixRaw)
+    raw.vendor = {
+        "Meas": {"lAverages": 2.0, "flPatientHeight": 1930.0, "StudyInstanceUID": "1.3.12.2"},
+        "Dicom": {"flPatientAge": 30.0, "TransmittingCoil": "Body", "Department": "Radiology",
+                  "atCoilSelectInfoText": "HEA;HEP", "tStudyDescription": "study"},
+        "Config": {"PatientID": "id7", "FrameOfReference": "1.3.12.9"},
+    }
+    headers = {"acquisition_time_stamp": np.array([13679966, 13679366])}
+    m = raw._meta(headers, (2, 1, 8))
+    assert m["NumberOfAverages"] == 2 and m["PatientAge"] == 30 and m["PatientHeight"] == 1.93
+    assert type(m["NumberOfAverages"]) is int and type(m["PatientAge"]) is int
+    assert m["TxCoil"] == "Body" and m["ReceiveCoilActiveElements"] == "HEA;HEP"
+    assert m["PatientID"] == "id7" and m["StudyInstanceUID"] == "1.3.12.2"
+    assert m["FrameOfReferenceUID"] == "1.3.12.9" and m["StudyDescription"] == "study"
+    assert m["InstitutionalDepartmentName"] == "Radiology"
+    assert m["AcquisitionTime"] == "09:29:58.415000"
+    raw.vendor = {"Meas": {"flPatientHeight": 0.0}, "Dicom": {"flPatientAge": 44.999317}}
+    m = raw._meta({}, (1, 1, 8))
+    assert m["PatientAge"] == 44.999317 and "PatientHeight" not in m and "AcquisitionTime" not in m
+
+
 def test_vd_mdh_fields_beyond_the_ismrmrd_layout_are_kept():
     [raw] = load(RADIAL)
     kept = raw.meta.vendor["acquisitions"]

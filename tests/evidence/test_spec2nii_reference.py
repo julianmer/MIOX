@@ -785,6 +785,8 @@ def _compare_twix(path: Path) -> None:
                 reference = reference.removesuffix(".0")
             elif key in ("RxCoil", "TxCoil") and isinstance(reference, str):
                 reference = reference.strip('"')
+            elif key == "TxCoil" and reference is None:  # spec2nii names it on XA only
+                reference = header["Dicom"].get("TransmittingCoil") or None
             elif key == "WaterSuppressed" and name.endswith("_ref"):
                 reference = False  # XA product reference scans: unsuppressed water
             elif key == "EditPulse" and named and reference is None:

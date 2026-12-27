@@ -75,7 +75,8 @@ def test_twix_inversion_time_from_protocol():
         "Phoenix": {("alTE", "0"): 30000.0},
         "Config": {"SequenceFileName": ""},
     }
-    twix = {"hdr": hdr, "image": type("Stream", (), {"filename": "/x/meas.dat"})()}
+    stream = type("Stream", (), {"filename": "/x/meas.dat", "timestamp": []})()
+    twix = {"hdr": hdr, "image": stream}
     values = TwixMrs(twix, Path("meas.dat")).values("image")
     assert values["InversionTime"] == (pytest.approx(0.3), "MeasYaps/alTI[0]")
 

@@ -116,7 +116,9 @@ class SiemensGsl:
 # view and position plus the table offset, turned into DICOM directions by the GSL rules; grids as #
 # the scanner's DICOM orders them (readout mirrored for sagittal and transverse slices, read and   #
 # phase swapped for transverse ones; the position at the grid corner, half a voxel in). Keys from  #
-# the Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s.                               #
+# the Meas buffer (VB to VE) or MeasYaps and Dicom (XA), times in s; AcquisitionTime is the time   #
+# stamp of the first readout stored (scan headers: 2.5 ms steps from midnight; the scanner's DICOM #
+# states the same time on VE).                                                                     #
 #                                                                                                  #
 #**************************************************************************************************#
 class TwixMrs:
@@ -138,6 +140,8 @@ class TwixMrs:
         ("35ms PRESS", "_short_te"), ("80ms HERCULES", "_edited"))
     HYPER_EDITED_TE = 0.080
     WATER = 4.7  # ppm
+    MM_PER_M = 1000.0
+    TICK = 2.5e-3  # s: the scan headers count time stamps in these, from midnight
     HYPER_TX_OFFSET = -1.7  # ppm, the metabolite blocks
     HYPER_TRANSIENTS = 264  # four cycles of 66
     ISTHMUS_PHASE = [0, 0, 0, 0, 180, 180, 180, 180, 0, 0, 0, 0, 180, 180, 180, 180,
@@ -591,6 +595,13 @@ class TwixMrs:
 
     # --- keys ------------------------------------------------------------------------------------
 
+    @classmethod
+    def clock(cls, ticks: np.ndarray) -> str:
+        """The time of day of the first readout stored, from the scan headers' time stamps."""
+        hours, rest = divmod(float(np.min(ticks)) * cls.TICK, 3600)
+        minutes, seconds = divmod(rest, 60)
+        return f"{int(hours):02d}:{int(minutes):02d}:{seconds:09.6f}"
+
     def values(self, stream: str) -> dict:
         """Standard keys: (value, header field)."""
         if self.software == "xa":
@@ -638,6 +649,17 @@ class TwixMrs:
                                        "Meas/flUsedPatientWeight")
         except (KeyError, ValueError):
             pass
+        age, height = dicom.get("flPatientAge"), meas.get("flPatientHeight")
+        if isinstance(age, (int, float)) and age > 0:  # 0: not stated
+            values["PatientAge"] = (int(age) if float(age).is_integer() else float(age),
+                                    "Dicom/flPatientAge")
+        if isinstance(height, (int, float)) and height > 0:
+            values["PatientHeight"] = (height / self.MM_PER_M, "Meas/flPatientHeight")
+        if "TxCoil" not in values and dicom.get("TransmittingCoil"):
+            values["TxCoil"] = (str(dicom["TransmittingCoil"]), "Dicom/TransmittingCoil")
+        ticks = np.asarray(self.twix[stream].timestamp).reshape(-1)
+        if ticks.size:
+            values["AcquisitionTime"] = (self.clock(ticks), None)
         rx = (("sCoilSelectMeas", "aRxCoilSelectData", "0", "asList", "0", "sCoilElementID",
                "tCoilID"), ("asCoilSelectMeas", "0", "asList", "0", "sCoilElementID", "tCoilID"))
         key = next((k for k in rx if k in self.yaps), None)

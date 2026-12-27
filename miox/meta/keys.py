@@ -167,9 +167,9 @@ class KeyTable(dict):
         Key("StudyID", None, (str,), "Identifier of the study (exam) on the scanner.", "miox"),
         Key("ScanDuration", "s", (float,), "Duration of the scan the scanner states.", "miox"),
         Key(
-            "PatientAge", "years", (int, str),
+            "PatientAge", "years", (int, float, str),
             "Age of the patient at the examination: a number of years, or DICOM's age string "
-            "(e.g. 040Y) when a sidecar states it that way.",
+            "(e.g. 040Y) when the file states it that way.",
             "miox",
         ),
         Key("PatientHeight", "m", (float,), "Height of the patient.", "miox"),

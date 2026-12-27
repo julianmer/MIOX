@@ -9,7 +9,8 @@
 # Purpose: Siemens twix spectroscopy: the scan before what is stored with it, phase correction     #
 #          streams as stored, one slice normal for grid and affine, k-space where a grid is not    #
 #          reconstructed, layouts of rare counter sets (synthetic streams), MEGA conditions on a   #
-#          counter of their own named and an unknown sex.                                          #
+#          counter of their own named, an unknown sex, and age, height, transmit coil and the      #
+#          time of the first readout.                                                              #
 #                                                                                                  #
 ####################################################################################################
 
@@ -43,6 +44,7 @@ COLUMBIA = PUBLIC_DATA / "cows" / "sub-01_acq-01_svs_slaser_vapor7_metab_PFL.dat
 class Stream:
     """A stream as pyMapVBVD gives it: the squeezed data by any index, its dimensions."""
     softwareVersion, filename = "vd", "/x/meas.dat"
+    timestamp = np.array([13679366.0, 13679966.0])  # 09:29:58.415, then 1.5 s later
 
     def __init__(self, data: np.ndarray, dims: list[str]):
         self.data, self.sqzDims = data, dims
@@ -308,3 +310,33 @@ def test_xa_unknown_sex_leaves_the_key_out(sex, expected):
     values = mrs.values("image")
     assert values.get("PatientSex", (None,))[0] == expected
     assert values["PatientName"] == ("", "Meas/tPatientName")
+
+
+AGES = [(30.0, 1930.0, (30, 1.93)), (30.001369, 1651.003418, (30.001369, 1.651003418)),
+        (0.0, 0.0, (None, None)), ("xxx", "", (None, None)), (None, None, (None, None))]
+TX = ("sCoilSelectMeas", "aTxCoilSelectData", "0", "asList", "0", "sCoilElementID", "tCoilID")
+TX_FIELD = "MeasYaps/sCoilSelectMeas.aTxCoilSelectData[0].asList[0].sCoilElementID.tCoilID"
+
+
+@pytest.mark.parametrize("age, height, expected", AGES)
+def test_age_in_years_and_height_in_metres_where_stated(age, height, expected):
+    mrs = measurement(meas={} if height is None else {"flPatientHeight": height},
+                      image=Stream(signal(8), ["Col"]))
+    if age is not None:
+        mrs.hdr["Dicom"]["flPatientAge"] = age
+    values = mrs.values("image")
+    assert (values.get("PatientAge", (None,))[0],
+            values.get("PatientHeight", (None,))[0]) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("yaps, expected", [({}, ("Body", "Dicom/TransmittingCoil")),
+                                            ({TX: '"Tx_1"'}, ("Tx_1", TX_FIELD))])
+def test_transmit_coil_from_the_dicom_buffer_unless_the_protocol_names_it(yaps, expected):
+    mrs = measurement("syngo MR XA30", yaps=yaps, image=Stream(signal(8), ["Col"]))
+    mrs.hdr["Dicom"]["TransmittingCoil"] = "Body"
+    assert mrs.values("image")["TxCoil"] == expected
+
+
+def test_acquisition_time_is_the_first_time_stamp_of_the_stream():
+    mrs = measurement(image=Stream(signal(8), ["Col"]))
+    assert mrs.values("image")["AcquisitionTime"] == ("09:29:58.415000", None)
