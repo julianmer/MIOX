@@ -92,12 +92,15 @@ def test_xml_without_partner_is_not_rs2d(tmp_path):
 def test_instrument_and_temperature_keys(tmp_path):
     folder = experiment(tmp_path / "proton" / "2", FID, MODEL_NAME="QUAD",
                         SOFTWARE_VERSION="2024.06.1", STATION_NAME="DESKTOP-1",
-                        SAMPLE_TEMPERATURE_MEASURES=["298.05", "298.15"], RECEIVER_GAIN="70.0")
+                        SAMPLE_TEMPERATURE_MEASURES=["298.05", "298.15"], RECEIVER_GAIN="70.0",
+                        MAGNETIC_FIELD_STRENGTH="9")
     [d] = miox.load(folder)
     assert d.meta["ManufacturersModelName"] == "QUAD" and d.meta["StationName"] == "DESKTOP-1"
     assert d.meta["SoftwareVersions"] == "2024.06.1"
     assert d.meta["SampleTemperature"] == 298.05  # the first measure, in K
     assert d.meta.fields["SampleTemperature"] == "SAMPLE_TEMPERATURE_MEASURES"
     assert d.meta["ReceiverGain"] == 70.0 and d.meta.fields["ReceiverGain"] == "RECEIVER_GAIN"
+    assert d.meta["FieldStrength"] == 9.0  # the stated one, not the frequency's 9.39
+    assert d.meta.fields["FieldStrength"] == "MAGNETIC_FIELD_STRENGTH"
     [d] = miox.load(experiment(tmp_path / "proton" / "3", FID, SAMPLE_TEMPERATURE_MEASURES=[]))
     assert "SampleTemperature" not in d.meta  # no measure stated

@@ -107,6 +107,8 @@ class VarianReader(Reader):
                 values[key] = (text, f"procpar/{name}")
         if "gain" in procpar:
             values["ReceiverGain"] = (number("gain"), "procpar/gain")
+        if (field := VarianRaw.field_strength(procpar)):
+            values["FieldStrength"] = (field, "procpar/B0")
         if (started := VarianRaw.started(procpar)):
             values["AcquisitionDateTime"] = (started, "procpar/time_run")
         if "mix" in procpar:

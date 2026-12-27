@@ -34,6 +34,7 @@ def tnt(path: Path, data: np.ndarray, fft: bool = False) -> Path:
     tmag["npts"] = tmag["actual_npts"] = shape
     tmag["actual_scans"] = 8
     tmag["receiver_gain"] = 100
+    tmag["magnet_field"] = 7.05
     tmag["ob_freq"][0, :2] = (117.2, 75.4)
     tmag["sw"][0, :2] = (10000.0, 500.0)
     tmag["dwell"][0, :2] = (1e-4, 2e-3)
@@ -68,6 +69,7 @@ def test_one_dimensional_fid(tmp_path):
     assert d.meta["NumberOfAverages"] == 8 and d.meta["SampleTemperature"] == 293.0
     assert d.meta["ScanDuration"] == 47.0 and "AcquisitionDateTime" not in d.meta
     assert d.meta["ReceiverGain"] == 100.0
+    assert d.meta["FieldStrength"] == 7.05 and d.meta.fields["FieldStrength"] == "magnet_field"
     assert "ReferencePPM" not in d.meta
     assert d.meta.vendor["nuclei"][0] == "Li7"
 

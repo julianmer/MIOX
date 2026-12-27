@@ -64,9 +64,8 @@ def test_spectrometer_fid(tmp_path):
     assert d.meta["AcquisitionDateTime"] == "2009-10-23T11:00:48"  # started, not queued
     assert d.meta["MixingTime"] == 0.1 and d.meta.fields["MixingTime"] == "procpar/mix"
     assert d.meta["OperatorsName"] == "kgroup" and d.meta["ReceiverGain"] == 40.0  # dB
-    # a spectrometer's B0 is a configured value (here a 600 MHz magnet's): not read
-    assert d.meta["FieldStrength"] == pytest.approx(599.8311617 / 42.577, rel=1e-4)
-    assert "FieldStrength" not in d.meta.fields
+    assert d.meta["FieldStrength"] == pytest.approx(14.0964)  # the stated B0 (gauss), in T
+    assert d.meta.fields["FieldStrength"] == "procpar/B0"
     assert any("reffrq puts the carrier" in n for n in d.provenance.notes)
 
 

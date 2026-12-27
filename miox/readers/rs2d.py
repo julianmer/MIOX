@@ -186,6 +186,8 @@ class Rs2dReader(Reader):
             text = self._first(header, field, None)
             if text not in (None, ""):
                 values[key] = (convert(text), field)
+        if (field := float(self._first(header, "MAGNETIC_FIELD_STRENGTH", 0) or 0)) > 0:
+            values["FieldStrength"] = (field, "MAGNETIC_FIELD_STRENGTH")  # as stated (T)
         measures = self._list(header, "SAMPLE_TEMPERATURE_MEASURES")
         if measures and measures[0]:
             values["SampleTemperature"] = (float(measures[0]), "SAMPLE_TEMPERATURE_MEASURES")

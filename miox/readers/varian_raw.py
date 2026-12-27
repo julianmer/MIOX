@@ -316,8 +316,7 @@ class VarianRaw:
 
     @classmethod
     def field_strength(cls, procpar: dict[str, list[str]]) -> float | None:
-        """The field an imaging console states (B0, gauss) in T; a spectrometer's B0 is a
-        configured value that need not be its magnet's."""
+        """The field the procpar states (B0, gauss) in T."""
         return cls._number(procpar, "B0") / cls.GAUSS_PER_T or None
 
     def _echo_times(self, meta: Meta) -> None:
