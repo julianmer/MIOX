@@ -173,7 +173,7 @@ MRD_SCHEMA = {
                 ("studyID", _opt("string")), ("accessionNumber", _opt("int64"))),
         _record("MeasurementInformationType", ("seriesDate", _opt("date")),
                 ("seriesTime", _opt("time")), ("patientPosition", "Mrd.PatientPosition"),
-                ("protocolName", _opt("string")), ("seriesInstanceUIDRoot", _opt("string"))),
+                ("protocolName", _opt("string"))),
         _record("ExperimentalConditionsType", ("h1resonanceFrequencyHz", "int64")),
         _record("MatrixSizeType", ("x", "uint32"), ("y", "uint32"), ("z", "uint32")),
         _record("FieldOfViewMm", ("x", "float32"), ("y", "float32"), ("z", "float32")),
@@ -286,7 +286,7 @@ def _header():
         "measurementInformation": {
             "seriesDate": np.datetime64("2024-05-06"),
             "seriesTime": np.timedelta64(((9 * 60 + 10) * 60) * 10**9, "ns"),
-            "patientPosition": "hFS", "protocolName": "gre", "seriesInstanceUIDRoot": "1.2.840.9",
+            "patientPosition": "hFS", "protocolName": "gre",
         },
         "experimentalConditions": {"h1resonanceFrequencyHz": 123_200_000},
         "encoding": [{
@@ -514,7 +514,6 @@ def test_mrd_acquisitions_waveforms_and_keys(tmp_path):
     assert meta["AccessionNumber"] == 123456
     assert meta["StudyDateTime"] == "2024-05-06T09:08:07.5"
     assert meta["AcquisitionDateTime"] == "2024-05-06T09:10:00"
-    assert meta["SeriesInstanceUIDRoot"] == "1.2.840.9"
     assert meta["RepetitionTime"] == pytest.approx(0.00586)
     assert meta["EchoTime"] == pytest.approx(0.00296)
     assert "ExcitationFlipAngle" not in meta  # empty vector

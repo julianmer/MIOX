@@ -352,9 +352,7 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     offsets = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(VERSION)}
     for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST"), ("rhe_op", b"R^V"),
                         ("rhr_rh_ps_mps_r1", 13), ("rhr_rh_ps_mps_r2", 29),
-                        ("rhr_rh_ps_mps_tg", 148), ("rhr_rh_ps_aps_r1", 12),
-                        ("rhr_rh_ps_aps_r2", 28), ("rhr_rh_ps_aps_tg", 147),
-                        ("rhr_rh_ps_aps_freq", 1276969790)):
+                        ("rhr_rh_ps_mps_tg", 148)):
         struct.pack_into("<" + offsets[name][1], header, offsets[name][0], value)
     frames = _frames()
     packets = [_packet(1, 0, 1, view=1), _packet(3072, 1, 2)]
@@ -373,8 +371,5 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     assert [m[key] for key in gains] == [13.0, 29.0, 148.0]
     assert m.fields["AnalogReceiverGain"] == "rdb/rhr_rh_ps_mps_r1"
     assert m.fields["TransmitGain"] == "rdb/rhr_rh_ps_mps_tg"
-    assert [m["AutoPrescan" + key] for key in gains] == [12.0, 28.0, 147.0]
-    assert m["AutoPrescanFrequency"] == pytest.approx(127.696979)
-    assert m.fields["AutoPrescanFrequency"] == "rdb/rhr_rh_ps_aps_freq"
     assert m.get("PatientSex") == code
     assert code is None or m.fields["PatientSex"] == "rdb/rhe_patsex"

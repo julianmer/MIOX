@@ -88,7 +88,6 @@ class JcampReader(Reader):
         ("SequenceName", ".PULSESEQUENCE", str),
         ("Solvent", ".SOLVENTNAME", str),
         ("ManufacturersModelName", "SPECTROMETERDATASYSTEM", str),
-        ("DataOwner", "OWNER", str),
         ("NumberOfAverages", "$NS", int),
         ("NumberOfAverages", ".AVERAGES", int),
         ("ScanDuration", "$TOTALDURATION", float),
@@ -99,7 +98,6 @@ class JcampReader(Reader):
         ("ReceiverGain", "$RECVRGAIN", float),
         ("ReceiverGain", "$RGAIN", float),
         ("ReceiverGain", "$RG", float),
-        ("LockLoopGain", "$LGAIN", float),
     )
     TIME_PER_SCAN = re.compile(r"([\d.]+) sec")  # $EXPERIMENT_SETTING_Time Per Scan
     DECIBEL = re.compile(r"(-?[\d.]+) dB")  # $EXPERIMENT_SETTING_Receiver Gain

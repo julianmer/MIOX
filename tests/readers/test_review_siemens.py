@@ -240,12 +240,9 @@ def test_vx_keys_stay_vx_without_the_optional_ones():
 
 def test_twix_distance_factor_and_performing_physician():
     fields = {"MeasYaps/sGroupArray.asGroup[0].dDistFact": 0.2, "Meas/tPerfPhysiciansName": "NEURO",
-              "MeasYaps/sRXSPEC.lGain": 1.0, "Meas/SeriesLOID": '"2.0.3"',
-              "Meas/StudyLOID": "2.0.2", "Meas/PatientLOID": "0.0.000000000"}
+              "MeasYaps/sRXSPEC.lGain": 1.0}
     values = SiemensTwixReader()._header_values(fields)
     assert values["ReceiverGainSetting"] == (1, "MeasYaps/sRXSPEC.lGain")
-    assert values["SeriesLOID"] == ("2.0.3", "Meas/SeriesLOID")
-    assert values["StudyLOID"][0] == "2.0.2" and values["PatientLOID"][0] == "0.0.000000000"
     assert values["SliceDistanceFactor"] == (0.2, "MeasYaps/sGroupArray.asGroup[0].dDistFact")
     assert values["PerformingPhysicianName"] == ("NEURO", "Meas/tPerfPhysiciansName")
     assert not {"SliceDistanceFactor", "PerformingPhysicianName"} & \
@@ -435,8 +432,7 @@ def test_raw_twix_subject_study_and_start_time():
     raw = object.__new__(SiemensTwixRaw)
     raw.vendor = {
         "Meas": {"lAverages": 2.0, "flPatientHeight": 1930.0, "StudyInstanceUID": "1.3.12.2",
-                 "tPerfPhysiciansName": "NEURO", "PatientLOID": "2.0.1", "StudyLOID": "2.0.2",
-                 "SeriesLOID": "2.0.3"},
+                 "tPerfPhysiciansName": "NEURO"},
         "Phoenix": {"sGroupArray.asGroup[0].dDistFact": 0.2, "sRXSPEC.lGain": 1.0},
         "Dicom": {"flPatientAge": 30.0, "TransmittingCoil": "Body", "Department": "Radiology",
                   "atCoilSelectInfoText": "HEA;HEP", "tStudyDescription": "study"},
@@ -452,8 +448,6 @@ def test_raw_twix_subject_study_and_start_time():
     assert m["InstitutionalDepartmentName"] == "Radiology"
     assert m["PerformingPhysicianName"] == "NEURO" and m["SliceDistanceFactor"] == 0.2
     assert m["ReceiverGainSetting"] == 1 and type(m["ReceiverGainSetting"]) is int
-    assert [m[key] for key in ("PatientLOID", "StudyLOID", "SeriesLOID")] == [
-        "2.0.1", "2.0.2", "2.0.3"]
     assert m["AcquisitionTime"] == "09:29:58.415000"
     raw.vendor = {"Meas": {"flPatientHeight": 0.0}, "Dicom": {"flPatientAge": 44.999317}}
     m = raw._meta({}, (1, 1, 8))

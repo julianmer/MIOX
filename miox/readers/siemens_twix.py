@@ -86,9 +86,6 @@ class SiemensTwixReader(Reader):
         "SliceDistanceFactor": (("MeasYaps/sGroupArray.asGroup[0].dDistFact",), float),
         "PerformingPhysicianName": (("Meas/tPerfPhysiciansName",), str),
         "ReceiverGainSetting": (("MeasYaps/sRXSPEC.lGain",), int),
-        "PatientLOID": (("Meas/PatientLOID",), str),
-        "StudyLOID": (("Meas/StudyLOID",), str),
-        "SeriesLOID": (("Meas/SeriesLOID",), str),
     }
     RF_PULSE = re.compile(r"Phoenix/sTXSPEC\.aRFPULSE\[(\d+)\]\.tName")
 

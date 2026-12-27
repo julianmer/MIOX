@@ -88,14 +88,10 @@ class GeRdbHeader:
         ("EchoTime", "rhi_te", 1e6, False), ("RepetitionTime", "rhi_tr", 1e6, False),
         ("InversionTime", "rhi_ti", 1e6, True), ("FieldStrength", "rhe_magstrength", 1e4, True),
         ("SpectrometerFrequency", "rhr_rh_ps_mps_freq", 1e7, True),
-        ("AutoPrescanFrequency", "rhr_rh_ps_aps_freq", 1e7, True),
     )
-    GAIN_KEYS = (  # standard key: field of the manual (mps) and the auto (aps) prescan values
+    GAIN_KEYS = (  # standard key: field of the manual prescan (mps) values
         ("AnalogReceiverGain", "rhr_rh_ps_mps_r1"), ("DigitalReceiverGain", "rhr_rh_ps_mps_r2"),
         ("TransmitGain", "rhr_rh_ps_mps_tg"),
-        ("AutoPrescanAnalogReceiverGain", "rhr_rh_ps_aps_r1"),
-        ("AutoPrescanDigitalReceiverGain", "rhr_rh_ps_aps_r2"),
-        ("AutoPrescanTransmitGain", "rhr_rh_ps_aps_tg"),
     )
     INTEGER_KEYS = ("SeriesNumber", "PatientAge", "NumberOfAverages")  # whole numbers as int
     NUCLEI = {**GYRO_MAG_RATIO, "7Li": 16.546, "19F": 40.052, "23Na": 11.262,

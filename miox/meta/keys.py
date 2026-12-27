@@ -301,58 +301,8 @@ class KeyTable(dict):
         ),
         Key("TransmitGain", None, (float,), "GE transmit gain (TG), as stated.", "miox"),
         Key(
-            "AutoPrescanAnalogReceiverGain", None, (float,),
-            "GE analog receive gain (R1) the auto prescan found, as stated.",
-            "miox",
-        ),
-        Key(
-            "AutoPrescanDigitalReceiverGain", None, (float,),
-            "GE digital receive gain (R2) the auto prescan found, as stated.",
-            "miox",
-        ),
-        Key(
-            "AutoPrescanTransmitGain", None, (float,),
-            "GE transmit gain (TG) the auto prescan found, as stated.",
-            "miox",
-        ),
-        Key(
-            "AutoPrescanFrequency", "MHz", (float,),
-            "GE centre frequency the auto prescan found.",
-            "miox",
-        ),
-        Key(
-            "LockLoopGain", "dB", (float,),
-            "Loop gain of the lock regulator (Bruker LGAIN).",
-            "miox",
-        ),
-        Key(
             "ReceiverGainSetting", None, (int,),
             "Siemens receiver gain setting of the protocol (sRXSPEC.lGain), as stated.",
-            "miox",
-        ),
-        Key(
-            "DataOwner", None, (str,),
-            "Owner of the data as the file names it (JCAMP-DX OWNER).",
-            "miox",
-        ),
-        Key(
-            "SeriesInstanceUIDRoot", None, (str,),
-            "Root of the series UIDs of a measurement (ISMRMRD seriesInstanceUIDRoot).",
-            "miox",
-        ),
-        Key(
-            "PatientLOID", None, (str,),
-            "Siemens ID of the patient in the scanner's database (LOID), as stated.",
-            "miox",
-        ),
-        Key(
-            "StudyLOID", None, (str,),
-            "Siemens ID of the study in the scanner's database (LOID), as stated.",
-            "miox",
-        ),
-        Key(
-            "SeriesLOID", None, (str,),
-            "Siemens ID of the series in the scanner's database (LOID), as stated.",
             "miox",
         ),
     )

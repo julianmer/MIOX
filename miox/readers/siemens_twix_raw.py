@@ -164,9 +164,6 @@ class SiemensTwixRaw:
         "SliceDistanceFactor": ("Phoenix", "sGroupArray.asGroup[0].dDistFact", None),
         "PerformingPhysicianName": ("Meas", "tPerfPhysiciansName", None),
         "ReceiverGainSetting": ("Phoenix", "sRXSPEC.lGain", None),
-        "PatientLOID": ("Meas", "PatientLOID", None),
-        "StudyLOID": ("Meas", "StudyLOID", None),
-        "SeriesLOID": ("Meas", "SeriesLOID", None),
     }
     QUOTED = ("tNucleus", "tProtocolName", "tSequenceFileName")
     INVERSION = "sPrepPulses.ucInversion"  # 1 slice-selective, 2 volume, 4 off, 16 double

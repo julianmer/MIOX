@@ -178,8 +178,6 @@ def test_keys_of_vendor_labels(tmp_path):
 ##$EXPERIMENT_SETTING_Time Per Scan=4.2 sec
 ##.FIELD= 1.5
 ##$RG= 2050
-##$LGAIN= -10
-##OWNER= nmrsu
 ##AUDIT TRAIL= $$ (NUMBER, WHEN, WHO, WHERE, PROCESS, VERSION, WHAT)
 (   1,<2024-11-21 07:43:43.207 +0100>,<user>,<host>,<go4>,<TopSpin 3.7.0>,
       <created by zg
@@ -194,8 +192,6 @@ def test_keys_of_vendor_labels(tmp_path):
     assert d.meta["FieldStrength"] == 1.5 and d.meta.fields["FieldStrength"] == ".FIELD"
     assert d.meta["ReceiverGain"] == 2050.0 and d.meta.fields["ReceiverGain"] == "$RG"
     assert d.meta["OperatorsName"] == "user" and d.meta.fields["OperatorsName"] == "AUDITTRAIL"
-    assert d.meta["DataOwner"] == "nmrsu" and d.meta.fields["DataOwner"] == "OWNER"
-    assert d.meta["LockLoopGain"] == -10.0 and d.meta.fields["LockLoopGain"] == "$LGAIN"
     assert d.meta["NumberOfAverages"] == 8 and d.meta.fields["NumberOfAverages"] == ".AVERAGES"
     [d] = miox.load(write(tmp_path / "ns.jdx", text.replace("##.AVERAGES= 8\n", "")))
     assert d.meta["NumberOfAverages"] == 16 and d.meta.fields["NumberOfAverages"] == "$NS"

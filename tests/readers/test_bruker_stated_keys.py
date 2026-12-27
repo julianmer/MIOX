@@ -94,12 +94,11 @@ def test_paravision_360_parameters():
 
 
 def test_operator_receiver_gain_series_uid_and_slice_gap():
-    header = {"acqp": {"ACQ_operator": "<nmrsu>", "RG": 101, "OWNER": "pciuser"},
+    header = {"acqp": {"ACQ_operator": "<nmrsu>", "RG": 101},
               "subject": {"SUBJECT_study_operator": "<other>"},
               "method": {"PVM_SPackArrSliceGap": [0.5, 0.5]}, "visu_pars": PV360["visu_pars"]}
     m = _keys(header)
     assert m["OperatorsName"] == "nmrsu" and m.fields["OperatorsName"] == "acqp/ACQ_operator"
-    assert m["DataOwner"] == "pciuser" and m.fields["DataOwner"] == "acqp/OWNER"
     assert m["ReceiverGain"] == 101.0 and m["SliceGap"] == 0.5
     assert "SeriesInstanceUID" not in m  # the UID of a reconstruction is not the raw data's
     meta = Meta(header)

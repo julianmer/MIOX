@@ -77,7 +77,6 @@ class MrdReader(IsmrmrdReader):
         "SeriesDescription": ("measurementInformation/seriesDescription", None),
         "SeriesNumber": ("measurementInformation/initialSeriesNumber", None),
         "FrameOfReferenceUID": ("measurementInformation/frameOfReferenceUID", None),
-        "SeriesInstanceUIDRoot": ("measurementInformation/seriesInstanceUIDRoot", None),
         "Manufacturer": ("acquisitionSystemInformation/systemVendor", None),
         "ManufacturersModelName": ("acquisitionSystemInformation/systemModel", None),
         "FieldStrength": ("acquisitionSystemInformation/systemFieldStrengthT", None),

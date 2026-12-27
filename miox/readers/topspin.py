@@ -70,7 +70,6 @@ class TopSpinReader(Reader):
     QUADRATURE = {0: "qf", 1: "qsim", 2: "qseq", 3: "DQD"}  # acqus AQ_mod
     VERSION = re.compile(r"##TITLE=\s*Parameter file,\s*(.+)")
     ORIGIN = re.compile(r"##ORIGIN=\s*(?:UXNMR,\s*)?(.+)")
-    OWNER = re.compile(r"##OWNER=\s*(.*\S)")
     STARTED = re.compile(r"started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(\.\d+)? ([+-]\d{4})")
     WHO = re.compile(r"\(\s*\d+,<[^>]*>,<([^>]*)>(?:,<[^>]*>){3},\s*<created by")
     TEXT_FILES = ("pulseprogram", "audita.txt")  # kept in the vendor header, as lines
@@ -202,8 +201,6 @@ class TopSpinReader(Reader):
             values["NumberOfAverages"] = (int(direct["NS"]), "acqus/NS")
         if "RG" in direct:
             values["ReceiverGain"] = (float(direct["RG"]), "acqus/RG")
-        if "LGAIN" in direct:
-            values["LockLoopGain"] = (float(direct["LGAIN"]), "acqus/LGAIN")
         if float(direct.get("TE", 0)) > 0:
             values["SampleTemperature"] = (float(direct["TE"]), "acqus/TE")
         if started := self.started("\n".join(vendor.get("audita.txt", []))):
@@ -355,7 +352,7 @@ class TopSpinReader(Reader):
     # --- header ----------------------------------------------------------------------------------
 
     def _core(self, parameters: dict, name: str) -> dict[str, tuple]:
-        """Manufacturer, software version and owner from the first lines of a parameter file."""
+        """Manufacturer and software version from the first lines of a parameter file."""
         values = {}
         for line in parameters.get("_coreheader", []):
             if match := self.VERSION.match(line):
@@ -363,8 +360,6 @@ class TopSpinReader(Reader):
                 values["SoftwareVersions"] = (version, f"{name}/TITLE")
             elif match := self.ORIGIN.match(line):
                 values["Manufacturer"] = (match.group(1).strip(), f"{name}/ORIGIN")
-            elif match := self.OWNER.match(line):
-                values["DataOwner"] = (match.group(1), f"{name}/OWNER")
         return values
 
     def _vendor(self, folder: Path, dic: dict, names: tuple[str, ...]) -> dict[str, Any]:
