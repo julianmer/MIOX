@@ -242,6 +242,8 @@ class JeolReader(Reader):
                 continue
             if parameters.get(field) not in (None, ""):
                 values[key] = (convert(parameters[field]), field)
+        if author := str(header.get("author") or "").strip():
+            values["OperatorsName"] = (author, "header/author")
         if self._unit(parameters, "repetition_time", "") == "second":
             values["RepetitionTime"] = (float(parameters["repetition_time"]), "repetition_time")
         if parameters.get("irr_decoupling") in self.DECOUPLING:

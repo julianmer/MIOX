@@ -69,7 +69,7 @@ class SiemensTwixRaw:
     INTEGER_KEYS = (
         "BaseResolution", "PhaseEncodingSteps", "PhaseEncodingStepsOutOfPlane",
         "ParallelReductionFactorInPlane", "ParallelReductionFactorOutOfPlane", "RefLinesPE",
-        "EchoTrainLength", "NumberOfAverages", "PatientAge",
+        "EchoTrainLength", "NumberOfAverages", "PatientAge", "ReceiverGainSetting",
     )
     POSITIVE_KEYS = ("PatientAge", "PatientHeight")  # 0: not stated
     EVAL_INFO = {  # bit number (from 1): MDH evaluation mask name
@@ -161,6 +161,12 @@ class SiemensTwixRaw:
         "StudyInstanceUID": ("Meas", "StudyInstanceUID", None),
         "FrameOfReferenceUID": ("Config", "FrameOfReference", None),
         "InstitutionalDepartmentName": ("Dicom", "Department", None),
+        "SliceDistanceFactor": ("Phoenix", "sGroupArray.asGroup[0].dDistFact", None),
+        "PerformingPhysicianName": ("Meas", "tPerfPhysiciansName", None),
+        "ReceiverGainSetting": ("Phoenix", "sRXSPEC.lGain", None),
+        "PatientLOID": ("Meas", "PatientLOID", None),
+        "StudyLOID": ("Meas", "StudyLOID", None),
+        "SeriesLOID": ("Meas", "SeriesLOID", None),
     }
     QUOTED = ("tNucleus", "tProtocolName", "tSequenceFileName")
     INVERSION = "sPrepPulses.ucInversion"  # 1 slice-selective, 2 volume, 4 off, 16 double

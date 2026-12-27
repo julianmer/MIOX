@@ -90,7 +90,8 @@ class TecmagReader(Reader):
             values["FieldStrength"] = (float(dic["magnet_field"]), "magnet_field")
         if dic["receiver_gain"] > 0:
             values["ReceiverGain"] = (float(dic["receiver_gain"]), "receiver_gain")
-        for key, field in (("Solvent", "lock_solvent"), ("SequenceName", "sequence")):
+        for key, field in (("Solvent", "lock_solvent"), ("SequenceName", "sequence"),
+                           ("OperatorsName", "username")):
             if text := self._text(dic[field]):
                 values[key] = (text, field)
         return values

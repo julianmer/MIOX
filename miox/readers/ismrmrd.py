@@ -76,6 +76,7 @@ class IsmrmrdReader(Reader):
         "SeriesNumber": ("measurementInformation/initialSeriesNumber", None),
         "PatientPosition": ("measurementInformation/patientPosition", None),
         "FrameOfReferenceUID": ("measurementInformation/frameOfReferenceUID", None),
+        "SeriesInstanceUIDRoot": ("measurementInformation/seriesInstanceUIDRoot", None),
         "Manufacturer": ("acquisitionSystemInformation/systemVendor", None),
         "ManufacturersModelName": ("acquisitionSystemInformation/systemModel", None),
         "FieldStrength": ("acquisitionSystemInformation/systemFieldStrength_T", None),
@@ -109,6 +110,7 @@ class IsmrmrdReader(Reader):
         "StudyInstanceUID", "BodyPart", "ProtocolName", "SequenceName", "SeriesDescription",
         "FrameOfReferenceUID", "Manufacturer", "ManufacturersModelName", "InstitutionName",
         "StationName", "DeviceSerialNumber", "PulseSequenceType", "DiffusionScheme",
+        "SeriesInstanceUIDRoot",
     }
     TEXT_ELEMENTS = {  # elements the header schema types as text (strings, dates, times, enums)
         "patientName", "patientID", "patientBirthdate", "patientGender", "studyDate", "studyTime",

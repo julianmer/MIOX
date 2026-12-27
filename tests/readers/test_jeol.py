@@ -105,6 +105,7 @@ def test_one_dimensional_fid(tmp_path):
     assert d.meta["NumberOfAverages"] == 4 and d.meta["Solvent"] == "CDCl3"
     assert d.meta["SampleTemperature"] == pytest.approx(298.15)
     assert d.meta["ReceiverGain"] == 46.0 and d.meta.fields["ReceiverGain"] == "recvr_gain"
+    assert d.meta["OperatorsName"] == "author" and d.meta.fields["OperatorsName"] == "header/author"
 
 
 def test_spectrum_is_cut_to_the_points_kept(tmp_path):

@@ -124,6 +124,7 @@ class BrukerReader(Reader):
         "MixingTime": (("method/StTM",), float),
         "OperatorsName": (("acqp/ACQ_operator", "subject/SUBJECT_study_operator"), str),
         "ReceiverGain": (("acqp/RG",), float),
+        "DataOwner": (("acqp/OWNER", "method/OWNER", "visu_pars/OWNER"), str),
     }
     MS_KEYS = ("ScanDuration", "MixingTime")  # stated in ms
     FIELD = "visu_pars/VisuMagneticFieldStrength"  # replaces the field derived from the frequency

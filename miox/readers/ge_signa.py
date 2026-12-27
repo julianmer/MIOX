@@ -546,6 +546,17 @@ class GeSignaReader(Reader):
         put("SliceThickness", h.thickness, "image", "slice_thickness")
         put("SpacingBetweenSlices", step if nslices > 1 else h.thickness + h.gap, "image",
             "slice positions" if nslices > 1 else "slice_thickness + scan_spacing")
+        for key, name in (("AnalogReceiverGain", "receive_gain_1"),
+                          ("DigitalReceiverGain", "receive_gain_2"),
+                          ("TransmitGain", "transmit_gain"),
+                          ("AutoPrescanAnalogReceiverGain", "prescan_r1"),
+                          ("AutoPrescanDigitalReceiverGain", "prescan_r2"),
+                          ("AutoPrescanTransmitGain", "auto_transmit_gain")):
+            if name in image:
+                put(key, float(image[name]), "image", name)
+        if image.get("auto_transmit_frequency"):  # 0.1 Hz
+            put("AutoPrescanFrequency", image["auto_transmit_frequency"] / 1e7, "image",
+                "auto_transmit_frequency")
         gap = next((name for name in ("scan_spacing", "slice_spacing") if name in image), None)
         if gap:
             put("SliceGap", float(image[gap]), "image", gap)

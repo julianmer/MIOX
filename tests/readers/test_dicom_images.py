@@ -116,12 +116,14 @@ def test_study_folder(tmp_path):
 def test_study_keys(tmp_path):
     _series(tmp_path, StudyInstanceUID="1.2.840.1", StudyID="7", FrameOfReferenceUID="1.2.840.2",
             AccessionNumber="A1656", ReferringPhysicianName="Who^Dr", PatientAge="037Y",
-            StudyDate="20200101", StudyTime="120000.500", OperatorsName="SL")
+            StudyDate="20200101", StudyTime="120000.500", OperatorsName="SL",
+            PerformingPhysicianName="NEURO")
     [im] = miox.load(tmp_path)
     expected = {"StudyInstanceUID": "1.2.840.1", "StudyID": "7", "AccessionNumber": "A1656",
                 "FrameOfReferenceUID": "1.2.840.2", "ReferringPhysicianName": "Who^Dr",
                 "PatientAge": "037Y", "StudyDateTime": "2020-01-01T12:00:00.500",
-                "SeriesInstanceUID": "1.2.3", "OperatorsName": "SL"}
+                "SeriesInstanceUID": "1.2.3", "OperatorsName": "SL",
+                "PerformingPhysicianName": "NEURO"}
     assert {key: im.meta[key] for key in expected} == expected
     assert im.meta.fields["StudyDateTime"] == "dicom/StudyTime"
     assert im.meta.fields["StudyInstanceUID"] == "dicom/StudyInstanceUID"
@@ -131,7 +133,8 @@ def test_series_without_study_keys(tmp_path):
     _series(tmp_path)
     [im] = miox.load(tmp_path)
     absent = ("StudyInstanceUID", "StudyID", "FrameOfReferenceUID", "AccessionNumber",
-              "ReferringPhysicianName", "PatientAge", "StudyDateTime", "OperatorsName")
+              "ReferringPhysicianName", "PatientAge", "StudyDateTime", "OperatorsName",
+              "PerformingPhysicianName", "SliceDistanceFactor")
     assert not set(absent) & set(im.meta)
 
 

@@ -278,6 +278,83 @@ class KeyTable(dict):
             "where the slices overlap).",
             "miox",
         ),
+        Key(
+            "SliceDistanceFactor", None, (float,),
+            "Siemens distance factor: the gap between adjacent slices (2D) or slabs (3D) as a "
+            "fraction of their thickness.",
+            "miox",
+        ),
+        Key(
+            "PerformingPhysicianName", None, (str,),
+            "Performing physician as the file names them (DICOM (0008,1050)).",
+            "miox",
+        ),
+        Key(
+            "AnalogReceiverGain", None, (float,),
+            "GE analog receive gain (R1), as stated.",
+            "miox",
+        ),
+        Key(
+            "DigitalReceiverGain", None, (float,),
+            "GE digital receive gain (R2), as stated.",
+            "miox",
+        ),
+        Key("TransmitGain", None, (float,), "GE transmit gain (TG), as stated.", "miox"),
+        Key(
+            "AutoPrescanAnalogReceiverGain", None, (float,),
+            "GE analog receive gain (R1) the auto prescan found, as stated.",
+            "miox",
+        ),
+        Key(
+            "AutoPrescanDigitalReceiverGain", None, (float,),
+            "GE digital receive gain (R2) the auto prescan found, as stated.",
+            "miox",
+        ),
+        Key(
+            "AutoPrescanTransmitGain", None, (float,),
+            "GE transmit gain (TG) the auto prescan found, as stated.",
+            "miox",
+        ),
+        Key(
+            "AutoPrescanFrequency", "MHz", (float,),
+            "GE centre frequency the auto prescan found.",
+            "miox",
+        ),
+        Key(
+            "LockLoopGain", "dB", (float,),
+            "Loop gain of the lock regulator (Bruker LGAIN).",
+            "miox",
+        ),
+        Key(
+            "ReceiverGainSetting", None, (int,),
+            "Siemens receiver gain setting of the protocol (sRXSPEC.lGain), as stated.",
+            "miox",
+        ),
+        Key(
+            "DataOwner", None, (str,),
+            "Owner of the data as the file names it (JCAMP-DX OWNER).",
+            "miox",
+        ),
+        Key(
+            "SeriesInstanceUIDRoot", None, (str,),
+            "Root of the series UIDs of a measurement (ISMRMRD seriesInstanceUIDRoot).",
+            "miox",
+        ),
+        Key(
+            "PatientLOID", None, (str,),
+            "Siemens ID of the patient in the scanner's database (LOID), as stated.",
+            "miox",
+        ),
+        Key(
+            "StudyLOID", None, (str,),
+            "Siemens ID of the study in the scanner's database (LOID), as stated.",
+            "miox",
+        ),
+        Key(
+            "SeriesLOID", None, (str,),
+            "Siemens ID of the series in the scanner's database (LOID), as stated.",
+            "miox",
+        ),
     )
 
     # BIDS MRI sidecar fields without a NIfTI-MRS or MIOX counterpart: name, unit, types, meaning

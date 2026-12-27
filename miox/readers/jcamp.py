@@ -88,6 +88,7 @@ class JcampReader(Reader):
         ("SequenceName", ".PULSESEQUENCE", str),
         ("Solvent", ".SOLVENTNAME", str),
         ("ManufacturersModelName", "SPECTROMETERDATASYSTEM", str),
+        ("DataOwner", "OWNER", str),
         ("NumberOfAverages", "$NS", int),
         ("NumberOfAverages", ".AVERAGES", int),
         ("ScanDuration", "$TOTALDURATION", float),
@@ -95,9 +96,13 @@ class JcampReader(Reader):
         ("TxCoil", "$PROBHD", str),
         ("RxCoil", "$PROBHD", str),
         ("FieldStrength", ".FIELD", float),
+        ("ReceiverGain", "$RECVRGAIN", float),
+        ("ReceiverGain", "$RGAIN", float),
         ("ReceiverGain", "$RG", float),
+        ("LockLoopGain", "$LGAIN", float),
     )
     TIME_PER_SCAN = re.compile(r"([\d.]+) sec")  # $EXPERIMENT_SETTING_Time Per Scan
+    DECIBEL = re.compile(r"(-?[\d.]+) dB")  # $EXPERIMENT_SETTING_Receiver Gain
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage]:
         notes = []
@@ -407,9 +412,14 @@ class JcampReader(Reader):
             values["GroupDelay"] = (delay[0], "$GRPDLY" if "GRPDLY" in delay[1] else "$DSPFVS")
         if started := TopSpinReader.started("\n".join(map(str, block.get("AUDITTRAIL", [])))):
             values["AcquisitionDateTime"] = (started, "AUDITTRAIL")
+        if who := TopSpinReader.operator("\n".join(map(str, block.get("AUDITTRAIL", [])))):
+            values["OperatorsName"] = (who, "AUDITTRAIL")
         label = "$EXPERIMENTSETTINGTIMEPERSCAN"
         if match := self.TIME_PER_SCAN.fullmatch(self._first(block, label) or ""):
             values["RepetitionTime"] = (float(match.group(1)), label)
+        label = "$EXPERIMENTSETTINGRECEIVERGAIN"
+        if match := self.DECIBEL.fullmatch(self._first(block, label) or ""):
+            values["ReceiverGain"] = (float(match.group(1)), label)
         return values
 
     def _observe(self, block: dict) -> float | None:

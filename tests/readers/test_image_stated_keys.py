@@ -39,7 +39,9 @@ IMAGE = {
     "actual_datetime": 891892464, "scan_duration_us": 342.5e6, "slice_thickness": 5.0,
     "matrix_x": 2, "matrix_y": 2, "pixel_size_x": 1.0, "pixel_size_y": 1.0, "tlhc_r": 1.0,
     "tlhc_a": 1.0, "trhc_r": -1.0, "trhc_a": 1.0, "brhc_r": -1.0, "brhc_a": -1.0,
-    "frequency_direction": 2, "scan_spacing": 1.5,
+    "frequency_direction": 2, "scan_spacing": 1.5, "receive_gain_1": 6, "receive_gain_2": 15,
+    "transmit_gain": 87, "prescan_r1": 5, "prescan_r2": 14, "auto_transmit_gain": 86,
+    "auto_transmit_frequency": 638896340,
 }
 
 
@@ -87,6 +89,15 @@ def test_genesis_image_block_keys(tmp_path):
     assert m["InPlanePhaseEncodingDirectionDICOM"] == "ROW"
     assert m.fields["InPlanePhaseEncodingDirectionDICOM"] == "image/frequency_direction"
     assert m["SliceGap"] == 1.5 and m.fields["SliceGap"] == "image/scan_spacing"
+    assert m["AnalogReceiverGain"] == 6.0 and m["DigitalReceiverGain"] == 15.0
+    assert m.fields["AnalogReceiverGain"] == "image/receive_gain_1"
+    assert m.fields["DigitalReceiverGain"] == "image/receive_gain_2"
+    assert m["TransmitGain"] == 87.0 and m.fields["TransmitGain"] == "image/transmit_gain"
+    auto = ("AnalogReceiverGain", "DigitalReceiverGain", "TransmitGain", "Frequency")
+    assert [m["AutoPrescan" + key] for key in auto] == [5.0, 14.0, 86.0, 63.889634]
+    assert [m.fields["AutoPrescan" + key] for key in auto] == [
+        "image/prescan_r1", "image/prescan_r2", "image/auto_transmit_gain",
+        "image/auto_transmit_frequency"]
 
 
 @pytest.mark.parametrize("exam,image,absent", [

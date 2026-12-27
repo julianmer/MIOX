@@ -88,6 +88,14 @@ class GeRdbHeader:
         ("EchoTime", "rhi_te", 1e6, False), ("RepetitionTime", "rhi_tr", 1e6, False),
         ("InversionTime", "rhi_ti", 1e6, True), ("FieldStrength", "rhe_magstrength", 1e4, True),
         ("SpectrometerFrequency", "rhr_rh_ps_mps_freq", 1e7, True),
+        ("AutoPrescanFrequency", "rhr_rh_ps_aps_freq", 1e7, True),
+    )
+    GAIN_KEYS = (  # standard key: field of the manual (mps) and the auto (aps) prescan values
+        ("AnalogReceiverGain", "rhr_rh_ps_mps_r1"), ("DigitalReceiverGain", "rhr_rh_ps_mps_r2"),
+        ("TransmitGain", "rhr_rh_ps_mps_tg"),
+        ("AutoPrescanAnalogReceiverGain", "rhr_rh_ps_aps_r1"),
+        ("AutoPrescanDigitalReceiverGain", "rhr_rh_ps_aps_r2"),
+        ("AutoPrescanTransmitGain", "rhr_rh_ps_aps_tg"),
     )
     INTEGER_KEYS = ("SeriesNumber", "PatientAge", "NumberOfAverages")  # whole numbers as int
     NUCLEI = {**GYRO_MAG_RATIO, "7Li": 16.546, "19F": 40.052, "23Na": 11.262,
@@ -285,6 +293,9 @@ class GeRdbHeader:
             if key in self.INTEGER_KEYS and isinstance(value, float) and value.is_integer():
                 value = int(value)
             self._set(meta, key, value, field)
+        for key, field in self.GAIN_KEYS:
+            if isinstance(v.get(field), int):
+                self._set(meta, key, float(v[field]), field)
         if "rhe_ex_no" in v:
             self._set(meta, "StudyID", str(v["rhe_ex_no"]), "rhe_ex_no")
         if "GE" in str(v.get("rhr_rh_logo", "")):
@@ -304,6 +315,8 @@ class GeRdbHeader:
                 "SpacingBetweenSlices", thickness + spacing,
                 f"{self.SOURCE}: rhi_slthick + rhi_scanspacing", "rhi_slthick, rhi_scanspacing",
             )
+        if isinstance(spacing, float):
+            self._set(meta, "SliceGap", spacing, "rhi_scanspacing")
         when = self._scan_datetime()
         if when:
             self._set(meta, "AcquisitionDateTime", when, "rhr_rh_scan_date, rhr_rh_scan_time")

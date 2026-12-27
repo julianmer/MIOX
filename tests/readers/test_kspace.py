@@ -36,6 +36,7 @@ XML = """<?xml version="1.0"?>
     <seriesTime>10:11:12</seriesTime><patientPosition>HFS</patientPosition>
     <protocolName>gre</protocolName><initialSeriesNumber>7</initialSeriesNumber>
     <relativeTablePosition><x>0</x><y>0</y><z>-1.5</z></relativeTablePosition>
+    <seriesInstanceUIDRoot>1.2.840.9</seriesInstanceUIDRoot>
   </measurementInformation>
   <acquisitionSystemInformation><systemVendor>ACME</systemVendor><systemModel>One</systemModel>
     <receiverChannels>2</receiverChannels>
@@ -140,6 +141,7 @@ def test_header_keys_and_acquisitions(tmp_path):
     assert meta["PatientSex"] == "O" and meta["PatientPosition"] == "HFS"
     assert meta["AcquisitionDateTime"] == "2026-10-05T10:11:12"
     assert meta["SeriesNumber"] == 7 and meta["TablePosition"] == [0, 0, -1.5]
+    assert meta["SeriesInstanceUIDRoot"] == "1.2.840.9"
     assert meta["NumberOfReceiveChannels"] == 2
     assert meta["H1ResonanceFrequency"] == pytest.approx(123.2)
     assert meta["FieldStrength"] == pytest.approx(123.2 / 42.577478518)

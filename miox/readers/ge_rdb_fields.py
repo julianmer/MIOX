@@ -832,12 +832,21 @@ REVISIONS = (
     ((31.0, 31.999), "28", ("26", 202728), ("26", 204388), ("26", 206980)),
 )
 
+PRESCAN = (  # the prescan values around rhr_rh_ps_mps_freq, at their offsets from it
+    ("rhr_rh_ps_mps_r1", -12, "i"), ("rhr_rh_ps_mps_r2", -8, "i"), ("rhr_rh_ps_mps_tg", -4, "i"),
+    ("rhr_rh_ps_aps_r1", 4, "i"), ("rhr_rh_ps_aps_r2", 8, "i"), ("rhr_rh_ps_aps_tg", 12, "i"),
+    ("rhr_rh_ps_aps_freq", 16, "I"),
+)
+
+
 def layout(version: float) -> tuple[tuple[str, int, str], ...] | None:
     """The fields of a revision as (name, offset from the file start, format), in file order;
     None for a revision no table covers."""
     for (first, last), raw, exam, series, image in REVISIONS:
         if first <= version <= last:
             fields = list(RAW[raw])
+            (base,) = (offset for name, offset, _ in fields if name == "rhr_rh_ps_mps_freq")
+            fields += [(name, base + offset, fmt) for name, offset, fmt in PRESCAN]
             sections = ((EXAM, exam), (SERIES, series), (IMAGE, image))
             for section, (table, start) in sections:
                 fields += [(name, start + offset, fmt) for name, offset, fmt in section[table]]

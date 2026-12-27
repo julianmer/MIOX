@@ -343,3 +343,28 @@ def differences(image, reference, order, flipped, relpath) -> list[str]:
         if not same(key, ours, theirs):
             differ.append(f"{key}: {ours!r} vs {theirs!r}")
     return differ
+
+
+DISTANCE_FACTOR = ("dcm_qa", "dcm_qa_asl", "dcm_qa_fmap", "dcm_qa_me", "dcm_qa_mosaic",
+                   "dcm_qa_nih", "dcm_qa_pdt2", "dcm_qa_stc", "dcm_qa_ts", "dcm_qa_xa30")
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("name", DISTANCE_FACTOR)
+def test_siemens_distance_factor_is_the_gap_of_2d_slices_over_their_thickness(name):
+    """SliceDistanceFactor is the protocol's dDistFact: in every 2D series that states its slice
+    spacing, the gap between the slices is that fraction of their thickness."""
+    images = [
+        im.meta for im in inputs(name)[0]
+        if "SliceDistanceFactor" in im.meta and im.meta.get("MRAcquisitionType") == "2D"
+        and "SpacingBetweenSlices" in im.meta
+    ]
+    assert images
+    for m in images:
+        assert m.fields["SliceDistanceFactor"].endswith("/sGroupArray.asGroup[0].dDistFact")
+        gap = m["SpacingBetweenSlices"] - m["SliceThickness"]
+        assert gap == pytest.approx(m["SliceDistanceFactor"] * m["SliceThickness"], abs=1e-3)
+        if "ReceiverGainSetting" in m:  # the same protocol's sRXSPEC.lGain, a whole number
+            field = m.fields["ReceiverGainSetting"]
+            assert field.endswith("/sRXSPEC.lGain") and type(m["ReceiverGainSetting"]) is int
+            assert m["ReceiverGainSetting"] == m.vendor_fields()[field]

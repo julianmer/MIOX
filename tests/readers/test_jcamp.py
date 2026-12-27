@@ -178,6 +178,8 @@ def test_keys_of_vendor_labels(tmp_path):
 ##$EXPERIMENT_SETTING_Time Per Scan=4.2 sec
 ##.FIELD= 1.5
 ##$RG= 2050
+##$LGAIN= -10
+##OWNER= nmrsu
 ##AUDIT TRAIL= $$ (NUMBER, WHEN, WHO, WHERE, PROCESS, VERSION, WHAT)
 (   1,<2024-11-21 07:43:43.207 +0100>,<user>,<host>,<go4>,<TopSpin 3.7.0>,
       <created by zg
@@ -191,9 +193,20 @@ def test_keys_of_vendor_labels(tmp_path):
     assert d.meta["ScanDuration"] == 271.042826 and d.meta["RepetitionTime"] == 4.2
     assert d.meta["FieldStrength"] == 1.5 and d.meta.fields["FieldStrength"] == ".FIELD"
     assert d.meta["ReceiverGain"] == 2050.0 and d.meta.fields["ReceiverGain"] == "$RG"
+    assert d.meta["OperatorsName"] == "user" and d.meta.fields["OperatorsName"] == "AUDITTRAIL"
+    assert d.meta["DataOwner"] == "nmrsu" and d.meta.fields["DataOwner"] == "OWNER"
+    assert d.meta["LockLoopGain"] == -10.0 and d.meta.fields["LockLoopGain"] == "$LGAIN"
     assert d.meta["NumberOfAverages"] == 8 and d.meta.fields["NumberOfAverages"] == ".AVERAGES"
     [d] = miox.load(write(tmp_path / "ns.jdx", text.replace("##.AVERAGES= 8\n", "")))
     assert d.meta["NumberOfAverages"] == 16 and d.meta.fields["NumberOfAverages"] == "$NS"
+    [d] = miox.load(write(tmp_path / "gain.jdx", text.replace("##$RG= 2050", "##$RECVRGAIN= 46")))
+    assert d.meta["ReceiverGain"] == 46.0 and d.meta.fields["ReceiverGain"] == "$RECVRGAIN"
+    [d] = miox.load(write(tmp_path / "jeol.jdx", text.replace("##$RG= 2050", "##$RGAIN= 22")))
+    assert d.meta["ReceiverGain"] == 22.0 and d.meta.fields["ReceiverGain"] == "$RGAIN"
+    stated = "##$RG= 29\n##$EXPERIMENT_SETTING_Receiver Gain=29.53 dB"  # the gain as text too
+    [d] = miox.load(write(tmp_path / "text.jdx", text.replace("##$RG= 2050", stated)))
+    assert d.meta["ReceiverGain"] == 29.53
+    assert d.meta.fields["ReceiverGain"] == "$EXPERIMENTSETTINGRECEIVERGAIN"
     [d] = miox.load(write(tmp_path / "plain.jdx", fid_text(real, imag)))
     assert not {"AcquisitionDateTime", "ScanDuration", "RepetitionTime"} & set(d.meta)
     assert "FieldStrength" not in d.meta.fields  # none stated: the frequency's

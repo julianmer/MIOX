@@ -153,7 +153,8 @@ def test_sivic_ddf_patient_study_and_scan_lines(tmp_path):
         "toplc(lps, mm): 0.0 0.0 0.0", "dcos0: 1.0 0.0 0.0", "dcos1: 0.0 1.0 0.0",
         "dcos2: 0.0 0.0 1.0", "=" * 51, "MR Parameters", "coil name: MNS 13C TR     ",
         "pulse sequence name: fidcsi", "transmitter frequency(MHz): 32.134220", "isotope: 13C",
-        "field strength(T): 3.000000", "=" * 51, "Spectroscopy Parameters",
+        "field strength(T): 3.000000", "slice gap(mm): -0.000000", "=" * 51,
+        "Spectroscopy Parameters",
         "localization type: PRESS", "dwelltime(ms): 1.72", "",
     ]
     np.zeros(16, ">f4").tofile(tmp_path / "a.cmplx")
@@ -167,14 +168,17 @@ def test_sivic_ddf_patient_study_and_scan_lines(tmp_path):
     }
     assert {key: d.meta[key] for key in expected} == expected
     assert d.meta.fields["FieldStrength"] == "MR Parameters/field strength(T)"
+    assert str(d.meta["SliceGap"]) == "0.0"  # a gap of 0 is a gap
+    assert d.meta.fields["SliceGap"] == "MR Parameters/slice gap(mm)"
     field = "DATA DESCRIPTOR FILE/patient entry, patient position"
     assert d.meta.fields["PatientPosition"] == field
     assert not {"StudyDateTime", "PatientDoB"} & set(d.meta)
     changed = "\n".join(lines).replace("sex: F", "sex: female").replace("prone", "on the left")
     changed = changed.replace("T): 3.000000", "T): 0.000000").replace("number: 4", "number: ")
+    changed = changed.replace("gap(mm): -0.000000", "gap(mm): ")
     np.zeros(16, ">f4").tofile(tmp_path / "b.cmplx")
     (tmp_path / "b.ddf").write_text(changed)
     [d] = miox.load(tmp_path / "b.ddf")
-    assert not {"PatientSex", "PatientPosition", "SeriesNumber"} & set(d.meta)
+    assert not {"PatientSex", "PatientPosition", "SeriesNumber", "SliceGap"} & set(d.meta)
     assert d.meta["FieldStrength"] == pytest.approx(3.0008, abs=1e-4)  # from the frequency
     assert "FieldStrength" not in d.meta.fields

@@ -106,6 +106,9 @@ class SivicDdfReader(Reader):
         if float(mr.get("field strength(T)") or 0) > 0:
             name = "field strength(T)"
             keys["FieldStrength"] = (float(mr[name]), f"MR Parameters/{name}")
+        if mr.get("slice gap(mm)"):
+            name = "slice gap(mm)"
+            keys["SliceGap"] = (float(mr[name]) + 0.0, f"MR Parameters/{name}")  # -0 as 0
         top = "DATA DESCRIPTOR FILE"
         main = header.get(top, {})
         for key, field in self.TEXTS.items():

@@ -204,6 +204,7 @@ def test_pfile_imaging(tmp_path):
     assert m["PatientPosition"] == "HFS" and m["Manufacturer"] == "GE" and m["StudyID"] == "26356"
     assert m["SeriesNumber"] == 2 and m["PatientAge"] == 37 and m["PatientWeight"] == 74.84
     assert m["SliceThickness"] == 3.0 and m["SpacingBetweenSlices"] == 18.0
+    assert m["SliceGap"] == 15.0 and m.fields["SliceGap"] == "rhi_scanspacing"
     assert m["ScanDuration"] == 35.55 and m["ProtocolName"] == "VR prototyping template"
     assert m["PulseSequenceName"] == "2dfast" and m["ReceiveCoilName"] == "8HRBRAIN"
     assert m["InPlanePhaseEncodingDirectionDICOM"] == "ROW"
@@ -349,7 +350,11 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     receive coil, internal sequence name and patient's sex (1, 2; 0 is not entered) are keys."""
     header = bytearray(_header())
     offsets = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(VERSION)}
-    for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST"), ("rhe_op", b"R^V")):
+    for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST"), ("rhe_op", b"R^V"),
+                        ("rhr_rh_ps_mps_r1", 13), ("rhr_rh_ps_mps_r2", 29),
+                        ("rhr_rh_ps_mps_tg", 148), ("rhr_rh_ps_aps_r1", 12),
+                        ("rhr_rh_ps_aps_r2", 28), ("rhr_rh_ps_aps_tg", 147),
+                        ("rhr_rh_ps_aps_freq", 1276969790)):
         struct.pack_into("<" + offsets[name][1], header, offsets[name][0], value)
     frames = _frames()
     packets = [_packet(1, 0, 1, view=1), _packet(3072, 1, 2)]
@@ -363,5 +368,13 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     assert m.fields["InternalPulseSequenceName"] == "rdb/rhi_psdiname"
     assert m["OperatorsName"] == "R^V" and m.fields["OperatorsName"] == "rdb/rhe_op"
     assert m["SeriesInstanceUID"] == "1.2.840.113619.6.408.2"
+    assert m["SliceGap"] == 15.0 and m.fields["SliceGap"] == "rdb/rhi_scanspacing"
+    gains = ("AnalogReceiverGain", "DigitalReceiverGain", "TransmitGain")
+    assert [m[key] for key in gains] == [13.0, 29.0, 148.0]
+    assert m.fields["AnalogReceiverGain"] == "rdb/rhr_rh_ps_mps_r1"
+    assert m.fields["TransmitGain"] == "rdb/rhr_rh_ps_mps_tg"
+    assert [m["AutoPrescan" + key] for key in gains] == [12.0, 28.0, 147.0]
+    assert m["AutoPrescanFrequency"] == pytest.approx(127.696979)
+    assert m.fields["AutoPrescanFrequency"] == "rdb/rhr_rh_ps_aps_freq"
     assert m.get("PatientSex") == code
     assert code is None or m.fields["PatientSex"] == "rdb/rhe_patsex"

@@ -44,6 +44,7 @@ def tnt(path: Path, data: np.ndarray, fft: bool = False) -> Path:
     tmag["lock_solvent"] = b"D2O\x00222"
     tmg2 = np.zeros(1, TNTTMG2)
     tmg2["fft_flag"][0, 0] = int(fft)
+    tmg2["username"] = b"nmr\x00222"
     raw = np.asarray(data, "<c8").reshape(-1, order="F").tobytes()
 
     def section(tag: bytes, payload: bytes) -> bytes:
@@ -69,6 +70,7 @@ def test_one_dimensional_fid(tmp_path):
     assert d.meta["NumberOfAverages"] == 8 and d.meta["SampleTemperature"] == 293.0
     assert d.meta["ScanDuration"] == 47.0 and "AcquisitionDateTime" not in d.meta
     assert d.meta["ReceiverGain"] == 100.0
+    assert d.meta["OperatorsName"] == "nmr" and d.meta.fields["OperatorsName"] == "username"
     assert d.meta["FieldStrength"] == 7.05 and d.meta.fields["FieldStrength"] == "magnet_field"
     assert "ReferencePPM" not in d.meta
     assert d.meta.vendor["nuclei"][0] == "Li7"

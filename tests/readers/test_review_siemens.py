@@ -32,8 +32,11 @@ from mapvbvd import mapVBVD
 
 # own
 import miox
+from miox.readers.dicom_mrs import DicomMrsReader
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
+from miox.readers.siemens_twix import SiemensTwixReader
 from miox.readers.siemens_twix_raw import SiemensTwixRaw
+from miox.sniffing import Sniff
 from tests.conftest import PUBLIC_DATA
 from tests.readers.test_twix_items import Stream, measurement, signal
 
@@ -235,6 +238,28 @@ def test_vx_keys_stay_vx_without_the_optional_ones():
     assert not {"RepetitionTime", "ExcitationFlipAngle", "PatientPosition"} & set(values)
 
 
+def test_twix_distance_factor_and_performing_physician():
+    fields = {"MeasYaps/sGroupArray.asGroup[0].dDistFact": 0.2, "Meas/tPerfPhysiciansName": "NEURO",
+              "MeasYaps/sRXSPEC.lGain": 1.0, "Meas/SeriesLOID": '"2.0.3"',
+              "Meas/StudyLOID": "2.0.2", "Meas/PatientLOID": "0.0.000000000"}
+    values = SiemensTwixReader()._header_values(fields)
+    assert values["ReceiverGainSetting"] == (1, "MeasYaps/sRXSPEC.lGain")
+    assert values["SeriesLOID"] == ("2.0.3", "Meas/SeriesLOID")
+    assert values["StudyLOID"][0] == "2.0.2" and values["PatientLOID"][0] == "0.0.000000000"
+    assert values["SliceDistanceFactor"] == (0.2, "MeasYaps/sGroupArray.asGroup[0].dDistFact")
+    assert values["PerformingPhysicianName"] == ("NEURO", "Meas/tPerfPhysiciansName")
+    assert not {"SliceDistanceFactor", "PerformingPhysicianName"} & \
+        set(SiemensTwixReader()._header_values({"Meas/tPerfPhysiciansName": ""}))
+
+
+@pytest.mark.parametrize("path", [COWS, VE_TWIX, VE_SVS, XA_CSI])
+def test_distance_factor_as_the_protocol_states_it(path):
+    m = load(path)[0].meta
+    field = m.fields["SliceDistanceFactor"]
+    assert field.endswith("/sGroupArray.asGroup[0].dDistFact")
+    assert m["SliceDistanceFactor"] == m.vendor_fields()[field] == 0.2
+
+
 def test_dkd_without_reference_scan_mode_is_kept_whole():
     """The protocol leaves out lAutoRefScanMode 0."""
     data = signal(8, 2, 6)
@@ -359,6 +384,19 @@ def test_vx_grid_files_of_two_slice_positions_stay_apart(tmp_path):
             2] == pytest.approx(-37.08677616)
 
 
+def test_dicom_performing_physician_and_distance_factor_of_either_protocol():
+    reader, sniff = DicomMrsReader(), Sniff(Path("x.dcm"), miox.Format.DICOM_MRS)
+    for name in ("MrPhoenixProtocol", "MrProtocol"):
+        vendor = {"dicom": {"PerformingPhysicianName": "NEURO"},
+                  name: {"sGroupArray.asGroup[0].dDistFact": 0.3, "sRXSPEC.lGain": 1.0}}
+        d = reader.dataset(sniff, np.ones((1, 1, 1, 8), complex), 1e-3, {}, vendor, "", [], "test")
+        reader._header_keys(d)
+        assert d.meta["PerformingPhysicianName"] == "NEURO"
+        assert d.meta["SliceDistanceFactor"] == 0.3
+        assert d.meta["ReceiverGainSetting"] == 1 and type(d.meta["ReceiverGainSetting"]) is int
+        assert d.meta.fields["SliceDistanceFactor"] == f"{name}/sGroupArray.asGroup[0].dDistFact"
+
+
 #**************************************************************************************************#
 #                                             raw twix                                             #
 #**************************************************************************************************#
@@ -396,7 +434,10 @@ def test_raw_twix_subject_study_and_start_time():
     of day (2.5 ms ticks from midnight)."""
     raw = object.__new__(SiemensTwixRaw)
     raw.vendor = {
-        "Meas": {"lAverages": 2.0, "flPatientHeight": 1930.0, "StudyInstanceUID": "1.3.12.2"},
+        "Meas": {"lAverages": 2.0, "flPatientHeight": 1930.0, "StudyInstanceUID": "1.3.12.2",
+                 "tPerfPhysiciansName": "NEURO", "PatientLOID": "2.0.1", "StudyLOID": "2.0.2",
+                 "SeriesLOID": "2.0.3"},
+        "Phoenix": {"sGroupArray.asGroup[0].dDistFact": 0.2, "sRXSPEC.lGain": 1.0},
         "Dicom": {"flPatientAge": 30.0, "TransmittingCoil": "Body", "Department": "Radiology",
                   "atCoilSelectInfoText": "HEA;HEP", "tStudyDescription": "study"},
         "Config": {"PatientID": "id7", "FrameOfReference": "1.3.12.9"},
@@ -409,6 +450,10 @@ def test_raw_twix_subject_study_and_start_time():
     assert m["PatientID"] == "id7" and m["StudyInstanceUID"] == "1.3.12.2"
     assert m["FrameOfReferenceUID"] == "1.3.12.9" and m["StudyDescription"] == "study"
     assert m["InstitutionalDepartmentName"] == "Radiology"
+    assert m["PerformingPhysicianName"] == "NEURO" and m["SliceDistanceFactor"] == 0.2
+    assert m["ReceiverGainSetting"] == 1 and type(m["ReceiverGainSetting"]) is int
+    assert [m[key] for key in ("PatientLOID", "StudyLOID", "SeriesLOID")] == [
+        "2.0.1", "2.0.2", "2.0.3"]
     assert m["AcquisitionTime"] == "09:29:58.415000"
     raw.vendor = {"Meas": {"flPatientHeight": 0.0}, "Dicom": {"flPatientAge": 44.999317}}
     m = raw._meta({}, (1, 1, 8))

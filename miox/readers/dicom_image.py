@@ -171,6 +171,7 @@ class DicomImageReader(Reader):
         "AccessionNumber": ("AccessionNumber", None),
         "ReferringPhysicianName": ("ReferringPhysicianName", None),
         "PatientAge": ("PatientAge", None),
+        "PerformingPhysicianName": ("PerformingPhysicianName", None),
     }
 
     def read(self, sniff: Sniff) -> list[MRImage]:
@@ -464,6 +465,13 @@ class DicomImageReader(Reader):
         provenance = self.provenance(sniff, tuple(notes))
         image = MRImage(data, affine, meta, provenance, name, dims)
         DicomMrsReader._date_time(image, "Study")
+        fields = meta.vendor_fields()
+        for key in ("SliceDistanceFactor", "ReceiverGainSetting"):  # Siemens protocol
+            names, kind = DicomMrsReader.HEADER_KEYS[key]
+            for name in names:
+                if type(fields.get(name)) in (int, float):
+                    meta.set(key, kind(fields[name]), f"{self.SOURCE}: {name}", name)
+                    break
         return image
 
     def _volume(

@@ -70,7 +70,9 @@ class TopSpinReader(Reader):
     QUADRATURE = {0: "qf", 1: "qsim", 2: "qseq", 3: "DQD"}  # acqus AQ_mod
     VERSION = re.compile(r"##TITLE=\s*Parameter file,\s*(.+)")
     ORIGIN = re.compile(r"##ORIGIN=\s*(?:UXNMR,\s*)?(.+)")
+    OWNER = re.compile(r"##OWNER=\s*(.*\S)")
     STARTED = re.compile(r"started at (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(\.\d+)? ([+-]\d{4})")
+    WHO = re.compile(r"\(\s*\d+,<[^>]*>,<([^>]*)>(?:,<[^>]*>){3},\s*<created by")
     TEXT_FILES = ("pulseprogram", "audita.txt")  # kept in the vendor header, as lines
 
     def read(self, sniff: Sniff) -> list[MRSData | MRImage | Protocol]:
@@ -200,10 +202,14 @@ class TopSpinReader(Reader):
             values["NumberOfAverages"] = (int(direct["NS"]), "acqus/NS")
         if "RG" in direct:
             values["ReceiverGain"] = (float(direct["RG"]), "acqus/RG")
+        if "LGAIN" in direct:
+            values["LockLoopGain"] = (float(direct["LGAIN"]), "acqus/LGAIN")
         if float(direct.get("TE", 0)) > 0:
             values["SampleTemperature"] = (float(direct["TE"]), "acqus/TE")
         if started := self.started("\n".join(vendor.get("audita.txt", []))):
             values["AcquisitionDateTime"] = (started, "audita.txt")
+        if who := self.operator("\n".join(vendor.get("audita.txt", []))):
+            values["OperatorsName"] = (who, "audita.txt")
         values.update(self._core(direct, "acqus"))
         return values
 
@@ -217,6 +223,12 @@ class TopSpinReader(Reader):
             return None
         date, clock, fraction = match.group(1, 2, 3)
         return f"{date}T{clock}" + (fraction.ljust(7, "0") if fraction else "")
+
+    @classmethod
+    def operator(cls, audit: str) -> str | None:
+        """Who the audit trail names (WHO) in the entry of the command that created the data."""
+        match = cls.WHO.search(audit)
+        return match.group(1).strip() or None if match else None
 
     def _reference(self, folder: Path, direct: dict) -> dict[str, tuple]:
         """ReferencePPM: the chemical shift at the carrier SFO1 on the axis of the first
@@ -343,7 +355,7 @@ class TopSpinReader(Reader):
     # --- header ----------------------------------------------------------------------------------
 
     def _core(self, parameters: dict, name: str) -> dict[str, tuple]:
-        """Manufacturer and software version from the first lines of a parameter file."""
+        """Manufacturer, software version and owner from the first lines of a parameter file."""
         values = {}
         for line in parameters.get("_coreheader", []):
             if match := self.VERSION.match(line):
@@ -351,6 +363,8 @@ class TopSpinReader(Reader):
                 values["SoftwareVersions"] = (version, f"{name}/TITLE")
             elif match := self.ORIGIN.match(line):
                 values["Manufacturer"] = (match.group(1).strip(), f"{name}/ORIGIN")
+            elif match := self.OWNER.match(line):
+                values["DataOwner"] = (match.group(1), f"{name}/OWNER")
         return values
 
     def _vendor(self, folder: Path, dic: dict, names: tuple[str, ...]) -> dict[str, Any]:
