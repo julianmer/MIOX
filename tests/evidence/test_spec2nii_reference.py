@@ -1093,6 +1093,10 @@ def _compare_bruker(path: Path, tmp_path: Path) -> None:
             value, reference = d.meta.get(key), _stated(header_ext.get(key))
             if key == "EchoTime" and reconstruction and not reference:
                 reference = header["method"]["PVM_EchoTime"] * 1e-3
+            if key == "PatientName" and reference is None:  # spec2nii names it for 2dseq only
+                name = header.get("subject", {}).get("SUBJECT_name_string") or header.get(
+                    "visu_pars", {}).get("VisuSubjectName", "")
+                reference = str(name).strip("<>") or None
             if isinstance(reference, float):
                 assert value == pytest.approx(reference, abs=1e-12), key
             else:

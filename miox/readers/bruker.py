@@ -18,6 +18,7 @@
 #*************#
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +56,10 @@ from miox.sniffing import Format, Kind, Sniff, Sniffer
 # note. A rawdata file other than rawdata.job0 (rawdata.jobN, rawdata.Navigator) is read by its    #
 # own entry of ACQ_jobs: by BrukerRaw for an imaging method, by BrukerMrs for spectroscopy. Where  #
 # BrukerMrs turns a working offset back, it states ReferencePPM itself (PVM_FrqWorkPpm less that   #
-# offset).                                                                                         #
+# offset). The keys every kind of data set shares (subject, study, station, coils, scan time,      #
+# position, trigger, decoupling, water suppression) are read from the first parameter file that    #
+# states each, where the data set's own reading has set none; times are local, without the UTC     #
+# offset, the acquisition's from ACQ_abs_time (ACQ_time is zero in some ParaVision 360 scans).     #
 #                                                                                                  #
 #**************************************************************************************************#
 class BrukerReader(Reader):
@@ -96,11 +100,49 @@ class BrukerReader(Reader):
         "PhaseEncodingSteps": ("VisuAcqPhaseEncSteps", None),
     }
     LIST_KEYS = ("SpectrometerFrequency", "ResonantNucleus")
+    STATED_KEYS = {  # standard key: (file/parameter of which the first stated is read, type)
+        "PatientName": (("subject/SUBJECT_name_string", "visu_pars/VisuSubjectName"), str),
+        "PatientID": (("subject/SUBJECT_id", "visu_pars/VisuSubjectId"), str),
+        "PatientWeight": (("subject/SUBJECT_weight", "subject/SUBJECT_study_weight",
+                           "visu_pars/VisuSubjectWeight"), float),
+        "InstitutionName": (("acqp/ACQ_institution", "visu_pars/VisuInstitution"), str),
+        "ManufacturersModelName": (("acqp/ACQ_station", "visu_pars/VisuStation"), str),
+        "StationName": (("acqp/ACQ_station", "visu_pars/VisuStation"), str),
+        "DeviceSerialNumber": (("visu_pars/VisuSystemOrderNumber",), str),
+        "ProtocolName": (("acqp/ACQ_protocol_name",), str),
+        "PulseSequenceName": (("acqp/PULPROG",), str),
+        "NumberOfAverages": (("method/PVM_NAverages", "visu_pars/VisuAcqNumberOfAverages"), int),
+        "StudyID": (("subject/SUBJECT_study_name", "visu_pars/VisuStudyId"), str),
+        "StudyInstanceUID": (("subject/SUBJECT_study_instance_uid", "visu_pars/VisuStudyUid"),
+                             str),
+        "ReferringPhysicianName": (("subject/SUBJECT_referral",
+                                    "visu_pars/VisuStudyReferringPhysician"), str),
+        "FrameOfReferenceUID": (("visu_pars/VisuSeriesFrameOfReferenceUid",), str),
+        "TxCoil": (("visu_pars/VisuCoilTransmitName",), str),
+        "RxCoil": (("visu_pars/VisuCoilReceiveName",), str),
+        "ScanDuration": (("method/PVM_ScanTime", "visu_pars/VisuAcqScanTime"), float),
+        "MixingTime": (("method/StTM",), float),
+    }
+    MS_KEYS = ("ScanDuration", "MixingTime")  # stated in ms
+    FIELD = "visu_pars/VisuMagneticFieldStrength"  # replaces the field derived from the frequency
+    STATED_TIMES = {  # date and time key: the parameters that state it, the first stated read
+        "AcquisitionDateTime": ("acqp/ACQ_abs_time", "acqp/ACQ_time", "visu_pars/VisuAcqDate"),
+        "StudyDateTime": ("subject/SUBJECT_study_date", "subject/SUBJECT_date",
+                          "visu_pars/VisuStudyDate"),
+    }
+    SWITCHES = {  # standard key: (method parameter, value of On, value of Off)
+        "SequenceTriggered": ("PVM_TriggerModule", True, False),
+        "Decoupling": ("PVM_DecOnOff", "YES", "NO"),
+    }
+    NO_SUPPRESSION = "NO_SUPPRESSION"  # PVM_WsMode of a scan without water suppression
     SEX = {"MALE": "M", "FEMALE": "F"}  # DICOM PatientSex codes; UNKNOWN, UNDEFINED left out
     POSITIONS = {  # VisuSubjectPosition -> DICOM PatientPosition
         "Head_Supine": "HFS", "Head_Prone": "HFP", "Head_Left": "HFDL", "Head_Right": "HFDR",
         "Foot_Supine": "FFS", "Foot_Prone": "FFP", "Foot_Left": "FFDL", "Foot_Right": "FFDR",
     }
+    ENTRIES = {"SUBJ_ENTRY_HeadFirst": "HF", "SUBJ_ENTRY_FeetFirst": "FF"}  # subject file
+    LYING = {"SUBJ_POS_Supine": "S", "SUBJ_POS_Prone": "P", "SUBJ_POS_Left": "DL",
+             "SUBJ_POS_Right": "DR"}
     SPOILING = {
         "GradientSpoiled": "GRADIENT", "RFSpoiled": "RF", "RFandGradientSpoiled": "COMBINED"
     }
@@ -127,7 +169,10 @@ class BrukerReader(Reader):
             if (processed / "visu_pars").is_file():
                 visu = self._parameters(processed / "visu_pars")
                 geometry = Bruker2dseq(processed / "2dseq", visu)
-            return BrukerRaw(path, header, self.provenance(sniff), geometry).datasets()
+            datasets = BrukerRaw(path, header, self.provenance(sniff), geometry).datasets()
+            for d in datasets:
+                self._stated_keys(d.meta, header)
+            return datasets
         return self._spectroscopy(sniff)
 
     def _imaging_raw(self, path: Path, sniff: Sniff) -> bool:
@@ -162,6 +207,7 @@ class BrukerReader(Reader):
                          notes, self.SPECTROSCOPY_SOURCE, spectrum.affine, tags)
         if "ReferencePPM" not in d.meta:  # BrukerMrs states it where it turns an offset back
             self._reference(d)
+        self._stated_keys(d.meta, header)
         return [d]
 
     @staticmethod
@@ -288,6 +334,7 @@ class BrukerReader(Reader):
                  f"{self.SOURCE}: VisuCoreOrientation", "visu_pars/VisuCoreOrientation")
         self._field_strength(meta)
         self._coded_values(meta, visu, dataset, first)
+        self._stated_keys(meta, header)
         return meta
 
     def _coded_values(self, meta: Meta, visu: dict, dataset: Bruker2dseq, first: int) -> None:
@@ -310,12 +357,9 @@ class BrukerReader(Reader):
             value = f"ParaVision Acquisition {acquisition}\\ParaVision {creator or acquisition}"
             source = f"{self.SOURCE}: VisuAcqSoftwareVersion, VisuCreatorVersion"
             meta.set("SoftwareVersions", value, source, "visu_pars/VisuAcqSoftwareVersion")
-        stamp = text("VisuAcqDate")  # 2020-12-08T11:32:08,077+0100
-        if len(stamp) >= 19 and stamp[10] == "T":
-            fraction = stamp[20:23] if stamp[19:20] == "," else "000"
-            clock = stamp[11:19] + "." + fraction.ljust(6, "0")
-            set_text("AcquisitionTime", clock, "VisuAcqDate")
-            set_text("AcquisitionDateTime", stamp[:10] + "T" + clock, "VisuAcqDate")
+        if stamp := self.stamp(visu.get("VisuAcqDate")):
+            set_text("AcquisitionTime", stamp[11:], "VisuAcqDate")
+            set_text("AcquisitionDateTime", stamp, "VisuAcqDate")
         spatial = dataset.spatial_dims
         if spatial in (2, 3):
             set_text("MRAcquisitionType", f"{spatial}D", "VisuCoreDimDesc")
@@ -344,6 +388,75 @@ class BrukerReader(Reader):
                 set_text("SpoilingType", self.SPOILING[spoiling], "VisuAcqSpoiling")
         if transfer := text("VisuAcqMagnetizationTransfer"):
             set_text("MTState", transfer.lower() == "yes", "VisuAcqMagnetizationTransfer")
+
+    def _stated_keys(self, meta: Meta, header: dict) -> None:
+        """The keys the parameter files state for every kind of data set, where its own reading
+        has set none: STATED_KEYS, the times, the position, the method's switches and the water
+        suppression (PVM_WsMode names it; PVM_WsOnOff Off, as on a water reference, plays none)."""
+        def stated(field: str) -> Any:
+            file, name = field.split("/")
+            return header.get(file, {}).get(name)
+
+        def set_key(key: str, value: Any, field: str) -> None:
+            meta.set(key, value, f"{self.SPECTROSCOPY_SOURCE}: {field}", field)
+
+        for key, (fields, kind) in self.STATED_KEYS.items():
+            for field in fields if key not in meta else ():
+                value = stated(field)
+                if kind is str and isinstance(value, (str, int)):
+                    value = str(value).strip("<>").strip()
+                elif kind is not str and type(value) in (int, float):
+                    value = float(value) / 1e3 if key in self.MS_KEYS else kind(value)
+                else:
+                    continue
+                if value != "":
+                    set_key(key, value, field)
+                    break
+        field = stated(self.FIELD)
+        if type(field) in (int, float) and field > 0:
+            set_key("FieldStrength", float(field), self.FIELD)
+        for key, fields in self.STATED_TIMES.items():
+            found = ((self.stamp(stated(field)), field) for field in fields)
+            stamp, field = next((f for f in found if f[0]), (None, None))
+            if stamp and key not in meta:
+                set_key(key, stamp, field)
+                if key == "AcquisitionDateTime" and "AcquisitionTime" not in meta:
+                    set_key("AcquisitionTime", stamp[11:], field)
+        if "PatientPosition" not in meta:
+            entry = self.ENTRIES.get(stated("subject/SUBJECT_entry"))
+            lying = self.LYING.get(stated("subject/SUBJECT_position"))
+            field = "subject/SUBJECT_study_instrument_position"
+            if entry and lying:
+                set_key("PatientPosition", entry + lying, "subject/SUBJECT_position")
+            elif stated(field) in self.POSITIONS:
+                set_key("PatientPosition", self.POSITIONS[stated(field)], field)
+        method = header.get("method", {})
+        for key, (name, on, off) in self.SWITCHES.items():
+            if method.get(name) in ("On", "Off") and key not in meta:
+                set_key(key, on if method[name] == "On" else off, f"method/{name}")
+        mode = method.get("PVM_WsMode")
+        if isinstance(mode, str) and "WaterSuppressed" not in meta:
+            suppressed = mode != self.NO_SUPPRESSION and method.get("PVM_WsOnOff") != "Off"
+            set_key("WaterSuppressed", suppressed, "method/PVM_WsMode")
+            if suppressed:
+                set_key("WaterSuppressionType", mode, "method/PVM_WsMode")
+
+    @staticmethod
+    def stamp(value: Any) -> str | None:
+        """A ParaVision time as local ISO 8601 with microseconds, from its text
+        (2020-12-08T11:32:08,077+0100) or its numbers (seconds since 1970, milliseconds, minutes
+        east of UTC); None for another form and for the zero time of a parameter never set."""
+        if isinstance(value, list) and len(value) == 3 and all(type(v) is int for v in value):
+            seconds, ms, east = value
+            if seconds <= 0:
+                return None
+            local = datetime.fromtimestamp(seconds, UTC) + timedelta(minutes=east, milliseconds=ms)
+            return local.strftime("%Y-%m-%dT%H:%M:%S.%f")
+        text = str(value or "").strip("<>")
+        if len(text) < 19 or text[10] != "T" or text.startswith("1970-01-01T00:00:00"):
+            return None
+        fraction = text[20:23] if text[19:20] == "," else "000"
+        return text[:19] + "." + fraction.ljust(6, "0")
 
     @staticmethod
     def _field_strength(meta: Meta) -> None:

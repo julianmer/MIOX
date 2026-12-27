@@ -112,7 +112,7 @@ def test_bruker_imaging_raw(tmp_path, pv360):
     assert m["EncodedFieldOfView"] == [40.0, 40.0, 1.0] and m["SpacingBetweenSlices"] == 1.5
     assert m["EchoTrainLength"] == ECHOES and m["ProtocolName"] == "rare_qa"
     assert m["PulseSequenceName"] == "RARE.ppg"
-    assert m["AcquisitionDateTime"] == "2020-12-08T10:58:32.053+0100"
+    assert m["AcquisitionDateTime"] == "2020-12-08T10:58:32.053000"
     assert m["SpectrometerFrequency"] == [400.3] and m["ResonantNucleus"] == ["1H"]
     limits = m["EncodingLimits"]["kspace_encoding_step_1"]
     assert limits == {"minimum": 0, "maximum": 7, "center": 4}

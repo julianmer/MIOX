@@ -16,7 +16,7 @@
 #          show. The method file's axes against the images' (slice pack offsets), and the CSI grid #
 #          and the voxel centre against where the excited box lies in the data. EPSI and           #
 #          ParaVision 360 CSI voxel FIDs (fid_proc.64) against the scanner's magnitude spectra of  #
-#          the same scans.                                                                         #
+#          the same scans. The study, subject and position keys against the exports.               #
 #                                                                                                  #
 ####################################################################################################
 
@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pydicom
 import pytest
 
 # own
@@ -93,6 +94,28 @@ def test_2dseq_image_equals_dicom_export(pdata):
             if not same(key, ours, theirs):
                 differ.append(f"{key}: {ours!r} vs {theirs!r}")
         assert not differ, differ
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("pdata", EXPORTED)
+def test_study_keys_equal_dicom_export(pdata):
+    """The study and the position the subject file states are the export's, for the image and
+    for the raw data of the scan (the export cuts StudyID to DICOM's 16 characters)."""
+    file = next(p for p in sorted((BRUKER / pdata / "dicom").rglob("*")) if p.is_file())
+    export = pydicom.dcmread(file, stop_before_pixels=True)
+    scan = BRUKER / pdata.split("/pdata/")[0]
+    raw = next(scan / name for name in ("fid", "rawdata.job0") if (scan / name).is_file())
+    for d in (load(BRUKER / pdata / "2dseq")[0], load(raw)[0]):
+        m = d.meta
+        assert m["StudyInstanceUID"] == export.StudyInstanceUID
+        assert m["StudyID"][:16] == export.StudyID
+        assert m["ReferringPhysicianName"] == str(export.ReferringPhysicianName)
+        assert m["PatientPosition"] == export.PatientPosition
+        assert m["PatientID"] == export.PatientID and m["PatientWeight"] == export.PatientWeight
+        assert m["InstitutionName"] == export.InstitutionName
+        stamp = f"{export.StudyDate}T{export.StudyTime}"
+        assert m["StudyDateTime"][:19].replace("-", "").replace(":", "") == stamp[:15]
+        assert m["AcquisitionDateTime"][11:19].replace(":", "") == export.AcquisitionTime[:6]
 
 
 @pytest.mark.data

@@ -17,7 +17,6 @@
 #*************#
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -360,11 +359,6 @@ class BrukerRaw:
         if isinstance(separation, (int, float)):
             field = "acqp/ACQ_slice_sepn"
             meta.set("SpacingBetweenSlices", float(separation), f"{self.SOURCE}: {field}", field)
-        when = str(self.acqp.get("ACQ_time", "")).strip("<>")
-        if re.match(r"\d{4}-\d\d-\d\dT", when):
-            field = "acqp/ACQ_time"
-            when = when.replace(",", ".")
-            meta.set("AcquisitionDateTime", when, f"{self.SOURCE}: {field}", field)
         limits = {}
         steps1 = self._ints("PVM_EncSteps1")
         if steps1:
