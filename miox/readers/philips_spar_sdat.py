@@ -57,7 +57,9 @@ from miox.sniffing import Format, Sniff
 # mean with the lower NAA (2.01 ppm) per creatine (3.03 ppm) peak height. The rows become DIM_DYN  #
 # x DIM_EDIT (ON first) where the two differ, else they stay DIM_DYN, with a note either way. Keys #
 # and units as spec2nii writes them, with the inversion time in s and the patient position as a    #
-# DICOM code.                                                                                      #
+# DICOM code; and the averages, de_coupling, the examination name (StudyDescription) and           #
+# scan_date, the time the examination started (StudyDateTime: the scanner's DICOM of the same scan #
+# states it as the study's time).                                                                  #
 #                                                                                                  #
 #**************************************************************************************************#
 class PhilipsSparSdatReader(Reader):
@@ -83,6 +85,7 @@ class PhilipsSparSdatReader(Reader):
         "D": {"PulseOffset": 4.18, "PulseDuration": 0.02},
     }
     POSITIONS = {"head_first": "HF", "feet_first": "FF"}
+    SCAN_DATE = re.compile(r"(\d{4})\.(\d\d)\.(\d\d) (\d\d:\d\d:\d\d)")  # 2023.07.24 17:06:25
     ORIENTATIONS = {"supine": "S", "prone": "P"}
 
     def read(self, sniff: Sniff) -> list[MRSData]:
@@ -271,9 +274,17 @@ class PhilipsSparSdatReader(Reader):
             values["InversionTime"] = (float(inversion) * self.MS, "spectrum_inversion_time")
         for key, field in (("SoftwareVersions", "equipment_sw_verions"),
                            ("ProtocolName", "scan_id"), ("PatientName", "patient_name"),
-                           ("PatientDoB", "patient_birth_date")):
+                           ("PatientDoB", "patient_birth_date"),
+                           ("StudyDescription", "examination_name"),
+                           ("Decoupling", "de_coupling")):
             if header.get(field) is not None:
                 values[key] = (str(header[field]), field)
+        averages = header.get("averages")
+        if isinstance(averages, (int, float)) and averages > 0:
+            values["NumberOfAverages"] = (int(averages), "averages")
+        date = self.SCAN_DATE.fullmatch(str(header.get("scan_date", "")))
+        if date:  # of the examination: the DICOM of the same scan states it as the study's
+            values["StudyDateTime"] = ("{}-{}-{}T{}".format(*date.groups()), "scan_date")
         position = self._position(header, notes)
         if position:
             values["PatientPosition"] = position

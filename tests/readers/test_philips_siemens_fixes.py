@@ -8,7 +8,9 @@
 #                                                                                                  #
 # Purpose: Philips SPAR/SDAT and data/list, Siemens and UIH DICOM spectroscopy: SPAR texts kept as #
 #          written, a short SDAT, an inversion time of 0, a data/list read by itself, rows that    #
-#          are not the stated grid. Synthetic files, and the public HYPER sample.                  #
+#          are not the stated grid; DICOM study time, patient size and whole-body SAR, and what an #
+#          RDA header states of averages, age and study. Synthetic files, and the public HYPER     #
+#          sample.                                                                                 #
 #                                                                                                  #
 ####################################################################################################
 
@@ -21,15 +23,20 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pydicom
 import pytest
 
 # own
 import miox
+from miox.data import MRSData
 from miox.readers import PhilipsSparSdatReader
-from miox.readers.base import ReaderError
+from miox.readers.base import Reader, ReaderError
+from miox.readers.dicom_mrs import DicomMrsReader
 from miox.readers.siemens_dicom_mrs import SiemensDicomMrs
+from miox.readers.siemens_rda import SiemensRdaReader
 from miox.readers.uih_dicom_mrs import UihDicomMrs
+from miox.sniffing import Format, Sniff
 
 SPAR = {"samples": 8, "rows": 1, "synthesizer_frequency": 127748760, "nucleus": "1H",
         "echo_time": 30, "repetition_time": 2000, "offset_frequency": 0, "sample_frequency": 2000,
@@ -59,6 +66,17 @@ def test_spar_texts_stay_as_written(tmp_path):
     d = miox.load(sdat)[0]
     assert d.meta["PatientName"] == "1024_2" and d.meta["ProtocolName"] == "2020_01_15"
     assert d.meta["PatientDoB"] == "01011970" and d.meta["SoftwareVersions"] == "5_7"
+
+
+def test_spar_averages_examination_and_decoupling(tmp_path):
+    sdat = _pair(tmp_path, 64, averages=64, scan_date="2023.07.24 17:06:25",
+                 examination_name="Phantom", de_coupling='"NO"')
+    d = miox.load(sdat)[0]
+    assert d.meta["NumberOfAverages"] == 64 and d.meta["StudyDateTime"] == "2023-07-24T17:06:25"
+    assert d.meta["StudyDescription"] == "Phantom" and d.meta["Decoupling"] == "NO"
+    sdat = _pair(tmp_path, 64, averages=0, scan_date="1,5")
+    d = miox.load(sdat)[0]
+    assert not {"NumberOfAverages", "StudyDateTime", "StudyDescription", "Decoupling"} & set(d.meta)
 
 
 def test_spar_numbers_are_numbers():
@@ -153,4 +171,58 @@ def test_data_list_is_read_by_itself(public_data, tmp_path):
     given = {"SpectrometerFrequency": 127.76, "ResonantNucleus": "1H", "DwellTime": 5e-4}
     [*_, noise] = miox.load(tmp_path / "raw" / "raw_226.data", given=given, complete=True)
     assert noise.dwelltime == 5e-4 and noise.meta.source["DwellTime"] == "given"
+
+
+#**************************************************************************************************#
+#                                       keys a header states                                       #
+#**************************************************************************************************#
+WHOLE_BODY = {"SpecificAbsorptionRateDefinition": "IEC_WHOLE_BODY",
+              "SpecificAbsorptionRateValue": 0.04}
+HEAD = {"SpecificAbsorptionRateDefinition": "IEC_HEAD", "SpecificAbsorptionRateValue": 0.2}
+
+
+def _dicom_dataset(dicom: dict, **groups: dict) -> MRSData:
+    """A dataset with this DICOM header, after the keys of DicomMrsReader are set."""
+    sniff = Sniff(Path("x.dcm"), Format.DICOM_MRS)
+    d = Reader().dataset(sniff, np.ones((1, 1, 1, 16), complex), None, {},
+                         {"dicom": dicom} | groups, "", [], "test")
+    reader = DicomMrsReader()
+    reader._date_time(d, "Study")
+    reader._stated_keys(d)
+    return d
+
+
+def _shared(*rates: dict) -> dict:
+    """The shared functional groups with these SAR items."""
+    timing = {"SpecificAbsorptionRateSequence": list(rates)}
+    return {"SharedFunctionalGroupsSequence": [{"MRTimingAndRelatedParametersSequence": [timing]}]}
+
+
+def test_dicom_study_time_and_patient_size():
+    d = _dicom_dataset({"StudyDate": "20190117", "StudyTime": "090153.651000", "PatientSize": 1.93})
+    assert d.meta["StudyDateTime"] == "2019-01-17T09:01:53.651000"
+    assert d.meta["PatientHeight"] == 1.93 and d.meta.fields["PatientHeight"] == "dicom/PatientSize"
+    d = _dicom_dataset({"StudyDate": "20190117", "PatientSize": 0.0})
+    assert "StudyDateTime" not in d.meta and "PatientHeight" not in d.meta
+
+
+@pytest.mark.parametrize("dicom, csa, expected", [
+    (WHOLE_BODY, {}, 0.04), (HEAD, {}, None), (_shared(WHOLE_BODY, HEAD), {}, 0.04),
+    (_shared(HEAD, WHOLE_BODY), {}, 0.04), (_shared(HEAD), {}, None),
+    ({"SAR": 0.07}, {"SAR": 0.5}, 0.07),
+    ({}, {"SAR": 0.07}, 0.07), ({}, {}, None)])
+def test_dicom_sar_is_the_whole_body_value(dicom, csa, expected):
+    d = _dicom_dataset(dicom, csa_image=csa)
+    assert d.meta.get("SAR") == expected
+
+
+def test_rda_averages_age_comment_and_study_time():
+    header = {"NumberOfAverages": "16.000000", "PatientAge": "030Y", "InstanceComments": "_pwc_32 ",
+              "StudyDate": "20190117", "StudyTime": "090153.651000"}
+    values = SiemensRdaReader()._values(header, [])
+    assert values == {"NumberOfAverages": (16, "NumberOfAverages"),
+                      "PatientAge": ("030Y", "PatientAge"),
+                      "ImageComments": ("_pwc_32", "InstanceComments"),
+                      "StudyDateTime": ("2019-01-17T09:01:53.651000", "StudyTime")}
+    assert "StudyDateTime" not in SiemensRdaReader()._values({"StudyDate": "20190117"}, [])
 

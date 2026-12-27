@@ -77,6 +77,9 @@ class SiemensRdaReader(Reader):
         "FieldStrength": ("MagneticFieldStrength", float),
         "TxRefAmp": ("TransmitRefAmplitude[1H]", float),
         "SliceThickness": ("SliceThickness", float),
+        "NumberOfAverages": ("NumberOfAverages", int),
+        "PatientAge": ("PatientAge", str),
+        "ImageComments": ("InstanceComments", str),
     }
 
     def read(self, sniff: Sniff) -> list[MRSData]:
@@ -164,6 +167,10 @@ class SiemensRdaReader(Reader):
                 notes.append(f"{field} '{text}' is not a number: left out")
                 continue
             values[key] = (value, field)
+        date, time = (header.get(f, "").strip() for f in ("StudyDate", "StudyTime"))
+        if len(date) == 8 and len(time) >= 6:
+            values["StudyDateTime"] = (f"{date[:4]}-{date[4:6]}-{date[6:]}T{time[:2]}:{time[2:4]}:"
+                                       f"{time[4:]}", "StudyTime")
         return values
 
     # --- geometry --------------------------------------------------------------------------------

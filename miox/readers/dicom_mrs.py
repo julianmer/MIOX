@@ -48,9 +48,10 @@ from miox.sniffing import Format, Sniff, open_dicom, read_dicom
 # A folder is read series by series (SeriesInstanceUID), each by its vendor's reader:              #
 # PhilipsDicomMrs, SiemensDicomMrs or UihDicomMrs. The MR Spectroscopy module's Chemical Shift     #
 # Reference (ppm at the transmitter frequency) is ReferencePPM. Keys the file states in top-level  #
-# elements (series, station, acquisition date and duration, localisation technique, ...) are       #
-# added to every dataset of a DICOM file; the stated field strength replaces the one derived from  #
-# the frequency.                                                                                   #
+# elements (series, station, study and acquisition date, duration, localisation technique, ...),   #
+# in the shared functional groups (averages, whole-body SAR) or in the Siemens CSA image header    #
+# (averages, coil elements, transmitter reference amplitude, SAR) are added to every dataset of a  #
+# DICOM file; the stated field strength replaces the one derived from the frequency.               #
 #                                                                                                  #
 #**************************************************************************************************#
 class DicomMrsReader(Reader):
@@ -63,7 +64,8 @@ class DicomMrsReader(Reader):
     XA_SERIES_HEADER = (0x0021, 0x1019)  # Siemens XA: XProtocol text with the ASCCONV block
     BULK = 1024  # binary values longer than this are summarised by their size
 
-    HEADER_KEYS = {  # top-level elements
+    SHARED = "dicom/SharedFunctionalGroupsSequence/0"
+    HEADER_KEYS = {  # top-level elements, the shared functional groups, the Siemens CSA header
         "Modality": (("dicom/Modality",), str),
         "StationName": (("dicom/StationName",), str),
         "InstitutionalDepartmentName": (("dicom/InstitutionalDepartmentName",), str),
@@ -82,7 +84,26 @@ class DicomMrsReader(Reader):
         "VolumeLocalizationTechnique": (("dicom/VolumeLocalizationTechnique",), str),
         "MRSpectroscopyAcquisitionType": (("dicom/MRSpectroscopyAcquisitionType",), str),
         "Decoupling": (("dicom/Decoupling",), str),
+        "PatientAge": (("dicom/PatientAge",), str),
+        "StudyID": (("dicom/StudyID",), str),
+        "StudyInstanceUID": (("dicom/StudyInstanceUID",), str),
+        "FrameOfReferenceUID": (("dicom/FrameOfReferenceUID",), str),
+        "AccessionNumber": (("dicom/AccessionNumber",), str),
+        "ReferringPhysicianName": (("dicom/ReferringPhysicianName",), str),
+        "ImageComments": (("dicom/ImageComments",), str),
+        "NumberOfAverages": ((f"{SHARED}/MRAveragesSequence/0/NumberOfAverages",
+                              "csa_image/NumberOfAverages"), int),
+        "ReceiveCoilActiveElements": (("csa_image/ImaCoilString",), str),
+        "TxRefAmp": (("csa_image/TransmitterReferenceAmplitude",), float),
+        "SliceThickness": (("dicom/SliceThickness",), float),
+        "PercentPhaseFOV": (("dicom/PercentPhaseFieldOfView",), float),
+        "PercentSampling": (("dicom/PercentSampling",), float),
+        "ParallelReductionFactorInPlane": (("dicom/ParallelReductionFactorInPlane",), float),
+        "ParallelReductionFactorOutOfPlane": (("dicom/ParallelReductionFactorOutOfPlane",), float),
+        "NumberOfKSpaceTrajectories": (("dicom/NumberOfKSpaceTrajectories",), int),
     }
+    WHOLE_BODY = "IEC_WHOLE_BODY"
+    RATE = "SpecificAbsorptionRate"  # ...Definition and ...Value, top level or functional groups
 
     def read(self, sniff: Sniff) -> list[MRSData]:
         if sniff.vendor not in self.VENDORS:
@@ -92,7 +113,9 @@ class DicomMrsReader(Reader):
             dataclasses.replace(sniff, companions=tuple(files)) for files in series.values()]
         datasets = [d for part in parts for d in self._one_series(part)]
         for d in datasets:
-            self._acquisition_time(d)
+            self._date_time(d, "Acquisition")
+            self._date_time(d, "Study")
+            self._stated_keys(d)
         return datasets
 
     def _one_series(self, sniff: Sniff) -> list[MRSData]:
@@ -116,18 +139,32 @@ class DicomMrsReader(Reader):
         return datasets
 
     @staticmethod
-    def _acquisition_time(d: MRSData) -> None:
-        """AcquisitionDateTime in ISO 8601, from the element or from AcquisitionDate and Time."""
+    def _date_time(d: MRSData, event: str) -> None:
+        """<event>DateTime in ISO 8601, from the element or from <event>Date and <event>Time."""
         dicom = d.meta.vendor["dicom"]
-        stamp = str(dicom.get("AcquisitionDateTime") or "")
-        source, field = "AcquisitionDateTime", "dicom/AcquisitionDateTime"
-        if not stamp and dicom.get("AcquisitionDate") and dicom.get("AcquisitionTime"):
-            stamp = f"{dicom['AcquisitionDate']}{dicom['AcquisitionTime']}"
-            source, field = "AcquisitionDate + AcquisitionTime", "dicom/AcquisitionTime"
-        if len(stamp) >= 14 and "AcquisitionDateTime" not in d.meta:
+        key = f"{event}DateTime"
+        stamp = str(dicom.get(key) or "")
+        source, field = key, f"dicom/{key}"
+        if not stamp and dicom.get(f"{event}Date") and dicom.get(f"{event}Time"):
+            stamp = f"{dicom[f'{event}Date']}{dicom[f'{event}Time']}"
+            source, field = f"{event}Date + {event}Time", f"dicom/{event}Time"
+        if len(stamp) >= 14 and key not in d.meta:
             clock = re.split(r"[+-]", stamp[8:])[0]  # without a UTC offset
             value = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}T{clock[:2]}:{clock[2:4]}:{clock[4:]}"
-            d.meta.set("AcquisitionDateTime", value, f"DICOM: {source}", field)
+            d.meta.set(key, value, f"DICOM: {source}", field)
+
+    def _stated_keys(self, d: MRSData) -> None:
+        """PatientHeight where a size is stated (0: not stated), and the whole-body SAR."""
+        fields = d.meta.vendor_fields()
+        size = fields.get("dicom/PatientSize")
+        if isinstance(size, (int, float)) and size > 0:
+            d.meta.set("PatientHeight", float(size), "DICOM: PatientSize", "dicom/PatientSize")
+        rates = [f.removesuffix("Definition") + "Value" for f, definition in fields.items()
+                 if f.endswith(f"{self.RATE}Definition") and definition == self.WHOLE_BODY]
+        for field in ("dicom/SAR", *rates, "csa_image/SAR"):  # SAR: whole body by definition
+            if isinstance(fields.get(field), (int, float)):
+                d.meta.set("SAR", float(fields[field]), f"DICOM: {field.split('/')[-1]}", field)
+                break
 
     def _series(self, sniff: Sniff) -> dict[str, list[Path]]:
         """The DICOM files of a folder grouped by SeriesInstanceUID, in folder order."""

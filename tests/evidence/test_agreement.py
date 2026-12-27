@@ -39,6 +39,12 @@ SIEMENS_KEYS = (  # values twix, DICOM and RDA of one Siemens scan must share
     "ExcitationFlipAngle",
 )
 AVERAGED_KEYS = ("DwellTime", "NumberOfPoints")  # twix keeps readout oversampling, so not twix
+TWIX_RDA = (".dat", ".rda")  # a group with one of these holds more than DICOM
+STATED_KEYS = (  # values two Siemens formats of one scan share where both state them
+    "NumberOfAverages", "TxCoil", "TxRefAmp", "PatientID", "PatientHeight", "ImageComments",
+    "ReceiveCoilActiveElements", "FrameOfReferenceUID", "StudyInstanceUID", "StudyDescription",
+    "StudyDateTime",
+)
 ABSOLUTE = {"DwellTime": 5e-7}  # RDA writes the dwell time in whole µs
 
 
@@ -89,6 +95,8 @@ def test_philips_spar_classic_enhanced_agree(rotation):
         assert np.allclose(d.affine, datasets[0].affine, atol=1e-6)
         x, y = (v.data.ravel() / np.linalg.norm(v.data) for v in (datasets[0], d))
         assert abs(np.vdot(x, y)) > 1 - 1e-5
+        assert _same(datasets[0], d, ("StudyDescription", "StudyDateTime")) == []
+    assert _same(datasets[0], datasets[2], ("NumberOfAverages", "Decoupling")) == []  # enhanced
 
 
 @pytest.mark.data
@@ -109,6 +117,28 @@ def test_siemens_formats_agree(relpaths):
         if not any(note.startswith(KSPACE) for x in (d, reference) for note in x.provenance.notes):
             assert d.shape[:3] == reference.shape[:3]  # a grid, not k-space left as stored
         assert np.allclose(d.affine, reference.affine, atol=0.05), f"{formats[0]} vs {fmt}"
+
+
+@pytest.mark.data
+@pytest.mark.parametrize("relpaths", [g for g in _siemens_groups() if g[-1].endswith(TWIX_RDA)],
+                         ids=lambda paths: paths[0].split("/")[-1])
+def test_siemens_formats_state_the_same_scan_and_patient(relpaths):
+    datasets = {}
+    for relpath in relpaths:
+        d = load(PUBLIC_DATA / relpath)[0]
+        datasets.setdefault(d.provenance.format, d)
+    formats = list(datasets)
+    reference = datasets[formats[0]]
+    for fmt in formats[1:]:
+        d = datasets[fmt]
+        shared = tuple(k for k in STATED_KEYS if k in d.meta and k in reference.meta)
+        assert "NumberOfAverages" in shared, f"{formats[0]} vs {fmt}"
+        assert _same(reference, d, shared) == [], f"{formats[0]} vs {fmt}"
+        ages = [x.meta["PatientAge"] for x in (reference, d)]  # twix: years; DICOM, RDA: 030Y
+        assert len({int(a[:3]) if isinstance(a, str) else int(a) for a in ages}) == 1
+    twix, dicom = datasets.get(Format.SIEMENS_TWIX), datasets.get(Format.DICOM_MRS)
+    if twix is not None and dicom is not None and "/VEData/" in relpaths[0]:
+        assert dicom.meta["AcquisitionDateTime"].endswith("T" + twix.meta["AcquisitionTime"])
 
 
 @pytest.mark.data
