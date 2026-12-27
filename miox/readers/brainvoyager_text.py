@@ -398,6 +398,8 @@ class BrainVoyagerFmrReader(Reader):
         if float(h.get("SliceThickness", 0)) > 0:
             meta.set("SliceThickness", float(h["SliceThickness"]),
                      "FMR header: SliceThickness (mm)", "SliceThickness")
+        if "SliceGap" in h:
+            meta.set("SliceGap", float(h["SliceGap"]), "FMR header: SliceGap (mm)", "SliceGap")
         provenance = self.provenance(sniff, notes)
         return MRImage(data, affine, meta, provenance, str(h.get("Prefix") or fmr.stem),
                        ("time",))

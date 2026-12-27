@@ -76,6 +76,7 @@ class GeRdbHeader:
         ("PulseSequenceName", "rhi_psdname"), ("ReceiveCoilName", "rhi_cname"),
         ("AccessionNumber", "rhe_reqnum"), ("ReferringPhysicianName", "rhe_refphy"),
         ("RxCoil", "rhi_cname"), ("InternalPulseSequenceName", "rhi_psdiname"),
+        ("OperatorsName", "rhe_op"),
     )
     SEX = {1: "M", 2: "F"}  # rhe_patsex; 0: not entered
     UID_DIGITS = "0123456789."  # a packed UID: one character per half byte, from 1; 0 ends it
@@ -313,6 +314,9 @@ class GeRdbHeader:
         uid = self.uid(getattr(self.hdr, "rhe_study_uid", b""))
         if uid:
             self._set(meta, "StudyInstanceUID", uid, "rhe_study_uid")
+        uid = self.uid(getattr(self.hdr, "rhs_series_uid", b""))
+        if uid:
+            self._set(meta, "SeriesInstanceUID", uid, "rhs_series_uid")
         meta.set("NumberOfReceiveChannels", self.coils, f"{self.SOURCE}: rhr_rh_dab", "rhr_rh_dab")
         samples, frames = v.get("rhr_rh_frame_size"), v.get("rhr_rh_nframes")
         if samples:

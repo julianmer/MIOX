@@ -162,6 +162,8 @@ class BrainVoyagerVolumeReader(Reader):
         if header.get("PosInfosVerified") == 1 and header["SliceThickness"] > 0:
             meta.set("SliceThickness", float(header["SliceThickness"]),
                      "VMR header: SliceThickness (mm) of the verified PosInfos", "SliceThickness")
+            meta.set("SliceGap", float(header["GapThickness"]),
+                     "VMR header: GapThickness (mm) of the verified PosInfos", "GapThickness")
         return MRImage(data, bv_affine(offsets, 1.0, cube, voxel, convention), meta,
                        self.provenance(sniff, tuple(notes)), name)
 

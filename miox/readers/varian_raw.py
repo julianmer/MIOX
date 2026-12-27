@@ -84,9 +84,12 @@ class VarianRaw:
         "RxCoil": ("rfcoil", None),
         "SampleID": ("samplename", None),
         "H1ResonanceFrequency": ("H1reffrq", None),
+        "OperatorsName": ("operator_", None),
+        "ReceiverGain": ("gain", None),
     }
     TEXT = {"PulseSequenceName", "SeriesDescription", "PatientName", "PatientID", "StudyID",
-            "ManufacturersModelName", "SoftwareVersions", "TxCoil", "RxCoil", "SampleID"}
+            "ManufacturersModelName", "SoftwareVersions", "TxCoil", "RxCoil", "SampleID",
+            "OperatorsName"}
     STAMP = re.compile(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})")
     GAMMA_H1 = 42.577478518  # MHz/T
     GAUSS_PER_T = 1e4
@@ -349,6 +352,8 @@ class VarianRaw:
             spacing = self._number(self.procpar, "thk") + self._number(self.procpar, "gap") * 10
             meta.set("SpacingBetweenSlices", spacing, f"{self.SOURCE}: thk + gap (cm)",
                      "procpar/gap")
+            meta.set("SliceGap", self._number(self.procpar, "gap") * 10,
+                     f"{self.SOURCE}: gap (cm)", "procpar/gap")
         if encoding["apptype"] in ("im2D", "im3D", "im2Dfse"):
             meta.set("KSpaceTrajectory", "cartesian", f"{self.SOURCE}: apptype", "procpar/apptype")
         if encoding.get("limits"):

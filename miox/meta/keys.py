@@ -259,6 +259,25 @@ class KeyTable(dict):
             "Names of the RF pulses the sequence plays, in the order the protocol lists them.",
             "miox",
         ),
+        Key("SeriesInstanceUID", None, (str,), "DICOM UID of the series.", "miox"),
+        Key(
+            "OperatorsName", None, (str,),
+            "Operator who ran the scan, as the file names them: a name, initials or the login "
+            "of the console.",
+            "miox",
+        ),
+        Key(
+            "ReceiverGain", None, (float,),
+            "Receiver gain on the instrument's own scale: a factor on Bruker spectrometers, dB "
+            "on Varian and Magritek.",
+            "miox",
+        ),
+        Key(
+            "SliceGap", "mm", (float,),
+            "Gap between adjacent slices: SpacingBetweenSlices less SliceThickness (negative "
+            "where the slices overlap).",
+            "miox",
+        ),
     )
 
     # BIDS MRI sidecar fields without a NIfTI-MRS or MIOX counterpart: name, unit, types, meaning

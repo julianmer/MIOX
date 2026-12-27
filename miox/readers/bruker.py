@@ -122,9 +122,13 @@ class BrukerReader(Reader):
         "RxCoil": (("visu_pars/VisuCoilReceiveName",), str),
         "ScanDuration": (("method/PVM_ScanTime", "visu_pars/VisuAcqScanTime"), float),
         "MixingTime": (("method/StTM",), float),
+        "OperatorsName": (("acqp/ACQ_operator", "subject/SUBJECT_study_operator"), str),
+        "ReceiverGain": (("acqp/RG",), float),
     }
     MS_KEYS = ("ScanDuration", "MixingTime")  # stated in ms
     FIELD = "visu_pars/VisuMagneticFieldStrength"  # replaces the field derived from the frequency
+    GAP = "method/PVM_SPackArrSliceGap"  # mm, one value per slice package
+    SERIES = "visu_pars/VisuUid"  # the UID of one reconstruction: of its 2dseq, not of the raw data
     STATED_TIMES = {  # date and time key: the parameters that state it, the first stated read
         "AcquisitionDateTime": ("acqp/ACQ_abs_time", "acqp/ACQ_time", "visu_pars/VisuAcqDate"),
         "StudyDateTime": ("subject/SUBJECT_study_date", "subject/SUBJECT_date",
@@ -207,7 +211,7 @@ class BrukerReader(Reader):
                          notes, self.SPECTROSCOPY_SOURCE, spectrum.affine, tags)
         if "ReferencePPM" not in d.meta:  # BrukerMrs states it where it turns an offset back
             self._reference(d)
-        self._stated_keys(d.meta, header)
+        self._stated_keys(d.meta, header, processed=path.name == "2dseq")
         return [d]
 
     @staticmethod
@@ -334,7 +338,7 @@ class BrukerReader(Reader):
                  f"{self.SOURCE}: VisuCoreOrientation", "visu_pars/VisuCoreOrientation")
         self._field_strength(meta)
         self._coded_values(meta, visu, dataset, first)
-        self._stated_keys(meta, header)
+        self._stated_keys(meta, header, processed=True)
         return meta
 
     def _coded_values(self, meta: Meta, visu: dict, dataset: Bruker2dseq, first: int) -> None:
@@ -389,7 +393,7 @@ class BrukerReader(Reader):
         if transfer := text("VisuAcqMagnetizationTransfer"):
             set_text("MTState", transfer.lower() == "yes", "VisuAcqMagnetizationTransfer")
 
-    def _stated_keys(self, meta: Meta, header: dict) -> None:
+    def _stated_keys(self, meta: Meta, header: dict, processed: bool = False) -> None:
         """The keys the parameter files state for every kind of data set, where its own reading
         has set none: STATED_KEYS, the times, the position, the method's switches and the water
         suppression (PVM_WsMode names it; PVM_WsOnOff Off, as on a water reference, plays none)."""
@@ -415,6 +419,12 @@ class BrukerReader(Reader):
         field = stated(self.FIELD)
         if type(field) in (int, float) and field > 0:
             set_key("FieldStrength", float(field), self.FIELD)
+        if processed and isinstance(stated(self.SERIES), str):
+            set_key("SeriesInstanceUID", stated(self.SERIES).strip("<>"), self.SERIES)
+        gaps = stated(self.GAP)
+        gaps = set(gaps) if isinstance(gaps, list) else {gaps}
+        if len(gaps) == 1 and type(gap := gaps.pop()) in (int, float):  # of every slice package
+            set_key("SliceGap", float(gap), self.GAP)
         for key, fields in self.STATED_TIMES.items():
             found = ((self.stamp(stated(field)), field) for field in fields)
             stamp, field = next((f for f in found if f[0]), (None, None))

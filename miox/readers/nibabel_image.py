@@ -274,6 +274,9 @@ class NibabelImageReader(Reader):
                 "image_defs/slice gap",
                 f"{source}: slice thickness + slice gap",
             )
+        gap = np.unique(defs["slice gap"])
+        if len(gap) == 1:
+            values["SliceGap"] = (float(gap[0]), "image_defs/slice gap", f"{source}: slice gap")
         averages = np.unique(defs["number of averages"])
         if len(averages) == 1 and averages[0] > 0:  # 0: not stated
             values["NumberOfAverages"] = (

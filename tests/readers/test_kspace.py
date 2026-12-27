@@ -277,6 +277,8 @@ def test_fastmri_elements_beside_the_ismrmrd_ones(tmp_path):
       </encoding>
       <sequenceParameters><TR>5500.0</TR><echo_train_length>15</echo_train_length>
         <echo_spacing>{spacing}</echo_spacing></sequenceParameters>
+      <measurementInformation><seriesInstanceUID>1.2.156.1</seriesInstanceUID>
+      </measurementInformation>
     </ismrmrdHeader>"""
     for name, averages, spacing in (("a", "1.0", "16.0ms"), ("b", "1.5", "16.0"), ("c", "", "x")):
         with h5py.File(tmp_path / f"{name}.h5", "w") as fh:
@@ -292,6 +294,7 @@ def test_fastmri_elements_beside_the_ismrmrd_ones(tmp_path):
         assert {key: d.meta[key] for key in expected} == expected
         assert type(d.meta["NumberOfAverages"]) is int and "SpacingBetweenSlices" not in d.meta
         assert d.meta.fields["PatientID"] == "file_attributes/patient_id"
+        assert d.meta["SeriesInstanceUID"] == "1.2.156.1"
         assert d.meta.fields["VendorReportedEchoSpacing"] == "sequenceParameters/echo_spacing"
     b, c = miox.load(tmp_path / "b.h5")[0], miox.load(tmp_path / "c.h5")[0]
     assert "NumberOfAverages" not in b.meta and b.meta["VendorReportedEchoSpacing"] == 0.016

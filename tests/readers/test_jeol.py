@@ -86,7 +86,8 @@ def jdf(path: Path, sections, points, kept, axes, types, unit, parameters,
 
 
 PARAMETERS = {"x_freq": 400e6, "x_domain": "Proton", "x_offset": 5.0, "x_sweep": 1000.0,
-              "scans": 4.0, "temp_get": 25.0, "solvent": "CDCl3", "experiment": "single_pulse"}
+              "scans": 4.0, "temp_get": 25.0, "solvent": "CDCl3", "experiment": "single_pulse",
+              "recvr_gain": 46.0}
 FID = np.exp(1j * 2 * np.pi * 100.0 * np.arange(16) / 1000.0 - 0.05 * np.arange(16))
 
 
@@ -103,6 +104,7 @@ def test_one_dimensional_fid(tmp_path):
     assert d.meta["ResonantNucleus"] == ["1H"] and d.meta["ReferencePPM"] == 5.0
     assert d.meta["NumberOfAverages"] == 4 and d.meta["Solvent"] == "CDCl3"
     assert d.meta["SampleTemperature"] == pytest.approx(298.15)
+    assert d.meta["ReceiverGain"] == 46.0 and d.meta.fields["ReceiverGain"] == "recvr_gain"
 
 
 def test_spectrum_is_cut_to_the_points_kept(tmp_path):

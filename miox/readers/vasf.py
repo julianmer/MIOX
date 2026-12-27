@@ -91,6 +91,8 @@ class VasfReader(Reader):
             section, name = path.split("/")
             if header.get(section, {}).get(name):
                 keys[key] = (header[section][name], path)
+        if m.get("receiver_gain"):
+            keys["ReceiverGain"] = (float(m["receiver_gain"]), field + "receiver_gain")
         patient = header.get(self.PATIENT, {})
         if patient.get("patient_sex") in self.SEXES:
             keys["PatientSex"] = (patient["patient_sex"], f"{self.PATIENT}/patient_sex")

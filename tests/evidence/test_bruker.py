@@ -116,6 +116,11 @@ def test_study_keys_equal_dicom_export(pdata):
         stamp = f"{export.StudyDate}T{export.StudyTime}"
         assert m["StudyDateTime"][:19].replace("-", "").replace(":", "") == stamp[:15]
         assert m["AcquisitionDateTime"][11:19].replace(":", "") == export.AcquisitionTime[:6]
+    image = load(BRUKER / pdata / "2dseq")[0].meta  # the series is the reconstruction's
+    assert image["SeriesInstanceUID"] == export.SeriesInstanceUID
+    if "SpacingBetweenSlices" in export:
+        gap = float(export.SpacingBetweenSlices) - float(export.SliceThickness)
+        assert image["SliceGap"] == pytest.approx(gap)
 
 
 @pytest.mark.data

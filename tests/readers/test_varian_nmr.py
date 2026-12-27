@@ -50,7 +50,7 @@ def test_spectrometer_fid(tmp_path):
     fid = (np.arange(64) - 1j * np.arange(64)).astype(complex)
     folder = spectrometer(tmp_path / "proton.fid", fid, samplename="FAM013", studyid_="s_1",
                           time_submitted="20091023T095752", time_run="20091023T110048",
-                          mix="0.1", B0="140964")
+                          mix="0.1", B0="140964", operator_="kgroup", gain="40")
     [d] = miox.load(folder)
     assert isinstance(d, miox.MRSData) and d.provenance.reader == "VarianReader"
     assert d.shape == (1, 1, 1, 64) and np.array_equal(d.data[0, 0, 0], fid)
@@ -63,6 +63,7 @@ def test_spectrometer_fid(tmp_path):
     assert d.meta["SampleID"] == "FAM013" and d.meta["StudyID"] == "s_1"
     assert d.meta["AcquisitionDateTime"] == "2009-10-23T11:00:48"  # started, not queued
     assert d.meta["MixingTime"] == 0.1 and d.meta.fields["MixingTime"] == "procpar/mix"
+    assert d.meta["OperatorsName"] == "kgroup" and d.meta["ReceiverGain"] == 40.0  # dB
     # a spectrometer's B0 is a configured value (here a 600 MHz magnet's): not read
     assert d.meta["FieldStrength"] == pytest.approx(599.8311617 / 42.577, rel=1e-4)
     assert "FieldStrength" not in d.meta.fields

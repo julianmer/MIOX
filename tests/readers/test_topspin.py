@@ -31,7 +31,7 @@ ACQUS = {
     "TD": 200, "SW_h": 5000.0, "SW": 12.5, "SFO1": 400.1325, "BF1": 400.13, "NUC1": "<1H>",
     "AQ_mod": 3, "DTYPA": 0, "BYTORDA": 0, "DSPFVS": 20, "DECIM": 16, "GRPDLY": 67.98,
     "NS": 16, "PULPROG": "<zg30>", "SOLVENT": "<D2O>", "TE": 298.1, "FnMODE": 0,
-    "PROBHD": "<5 mm BBO>", "NC": 0,
+    "PROBHD": "<5 mm BBO>", "NC": 0, "RG": 90.5,
 }
 PROCS = {
     "SI": 8, "XDIM": 8, "SF": 400.13, "OFFSET": 10.0, "SW_p": 4000.0, "NC_proc": 1,
@@ -84,6 +84,7 @@ def test_fid_conjugated_and_cut_to_td(tmp_path):
     assert d.meta["GroupDelay"] == 67.98 and d.meta["SequenceName"] == "zg30"
     assert d.meta["NumberOfAverages"] == 16 and d.meta["Solvent"] == "D2O"
     assert d.meta["SampleTemperature"] == 298.1 and d.meta["RxCoil"] == "5 mm BBO"
+    assert d.meta["ReceiverGain"] == 90.5 and d.meta.fields["ReceiverGain"] == "acqus/RG"
     assert d.meta["SoftwareVersions"] == "TopSpin 4.1.4"
     assert d.meta["Manufacturer"] == "Bruker BioSpin GmbH"
     # carrier 400.1325 MHz on the axis of pdata/1, whose 0 ppm lies at SF 400.13 MHz

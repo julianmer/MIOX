@@ -33,13 +33,13 @@ STUDY_UID = bytes.fromhex("2b3b951b22472ab3")  # 1.2.840.113619.2, a digit or do
 EXAM = {
     "exam_number": 6451, "patient_age": 24, "patient_age_notation": 0, "exam_datetime": 891890978,
     "referring_physician": b"B692", "requisition_number": b"R123", "exam_type": b"MR",
-    "unique_system_id": b"000000319356UMR1", "study_uid": STUDY_UID,
+    "unique_system_id": b"000000319356UMR1", "study_uid": STUDY_UID, "operator": b"TB",
 }
 IMAGE = {
     "actual_datetime": 891892464, "scan_duration_us": 342.5e6, "slice_thickness": 5.0,
     "matrix_x": 2, "matrix_y": 2, "pixel_size_x": 1.0, "pixel_size_y": 1.0, "tlhc_r": 1.0,
     "tlhc_a": 1.0, "trhc_r": -1.0, "trhc_a": 1.0, "brhc_r": -1.0, "brhc_a": -1.0,
-    "frequency_direction": 2,
+    "frequency_direction": 2, "scan_spacing": 1.5,
 }
 
 
@@ -75,6 +75,7 @@ def test_genesis_exam_block_keys(tmp_path):
     assert m["StudyInstanceUID"] == "1.2.840.113619.2"
     assert m.vendor["exam"]["study_uid"] == m["StudyInstanceUID"]
     assert m["DeviceSerialNumber"] == "000000319356UMR1"
+    assert m["OperatorsName"] == "TB" and m.fields["OperatorsName"] == "exam/operator"
 
 
 def test_genesis_image_block_keys(tmp_path):
@@ -85,6 +86,7 @@ def test_genesis_image_block_keys(tmp_path):
     assert m.fields["ScanDuration"] == "image/scan_duration_us"
     assert m["InPlanePhaseEncodingDirectionDICOM"] == "ROW"
     assert m.fields["InPlanePhaseEncodingDirectionDICOM"] == "image/frequency_direction"
+    assert m["SliceGap"] == 1.5 and m.fields["SliceGap"] == "image/scan_spacing"
 
 
 @pytest.mark.parametrize("exam,image,absent", [
@@ -205,6 +207,8 @@ def test_parrec_patient_examination_duration_and_averages(tmp_path):
     assert m["WaterFatShift"] == pytest.approx(11.05)
     assert m["NumberOfAverages"] == 2
     assert m.fields["NumberOfAverages"] == "image_defs/number of averages"
+    assert m["SliceGap"] == m.vendor["image_defs"]["slice gap"][0]
+    assert m["SpacingBetweenSlices"] == m["SliceThickness"] + m["SliceGap"]
 
 
 def test_parrec_fields_that_state_nothing_set_no_key(tmp_path):

@@ -234,6 +234,7 @@ class JeolReader(Reader):
             ("Solvent", "solvent", str),
             ("SequenceName", "experiment", str),
             ("FieldStrength", "field_strength", float),
+            ("ReceiverGain", "recvr_gain", float),
             ("ManufacturersModelName", "inst_model_number", str),
             ("DeviceSerialNumber", "inst_serial_number", str),
         ):

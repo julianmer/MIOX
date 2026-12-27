@@ -86,6 +86,8 @@ class TecmagReader(Reader):
             values["SampleTemperature"] = (float(dic["actual_temperature"]), "actual_temperature")
         if int(dic["elapsed_time"]) > 0:
             values["ScanDuration"] = (float(dic["elapsed_time"]), "elapsed_time")
+        if dic["receiver_gain"] > 0:
+            values["ReceiverGain"] = (float(dic["receiver_gain"]), "receiver_gain")
         for key, field in (("Solvent", "lock_solvent"), ("SequenceName", "sequence")):
             if text := self._text(dic[field]):
                 values[key] = (text, field)

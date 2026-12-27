@@ -87,6 +87,8 @@ class DicomMrsReader(Reader):
         "PatientAge": (("dicom/PatientAge",), str),
         "StudyID": (("dicom/StudyID",), str),
         "StudyInstanceUID": (("dicom/StudyInstanceUID",), str),
+        "SeriesInstanceUID": (("dicom/SeriesInstanceUID",), str),
+        "OperatorsName": (("dicom/OperatorsName",), str),
         "FrameOfReferenceUID": (("dicom/FrameOfReferenceUID",), str),
         "AccessionNumber": (("dicom/AccessionNumber",), str),
         "ReferringPhysicianName": (("dicom/ReferringPhysicianName",), str),

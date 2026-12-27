@@ -546,6 +546,9 @@ class GeSignaReader(Reader):
         put("SliceThickness", h.thickness, "image", "slice_thickness")
         put("SpacingBetweenSlices", step if nslices > 1 else h.thickness + h.gap, "image",
             "slice positions" if nslices > 1 else "slice_thickness + scan_spacing")
+        gap = next((name for name in ("scan_spacing", "slice_spacing") if name in image), None)
+        if gap:
+            put("SliceGap", float(image[gap]), "image", gap)
         stamp = image.get("actual_datetime") or image.get("image_datetime")
         put("AcquisitionDateTime", stamp, "image", "actual_datetime")
         put("AcquisitionTime", stamp and stamp[11:] + ".000000", "image", "actual_datetime")
@@ -609,6 +612,7 @@ class GeSignaReader(Reader):
             put("StudyDateTime", stamp, block, field)
         put("ReferringPhysicianName", exam.get("referring_physician"), block,
             "referring_physician")
+        put("OperatorsName", exam.get("operator"), block, "operator")
         if block == "exam":
             put("AccessionNumber", exam.get("requisition_number"), block, "requisition_number")
             put("StudyInstanceUID", exam.get("study_uid"), block, "study_uid")

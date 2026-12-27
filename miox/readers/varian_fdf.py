@@ -235,6 +235,8 @@ class VarianFdfReader(Reader):
                 gap = float(header.get("gap", 0.0)) * 10
                 meta.set("SpacingBetweenSlices", thickness + gap, f"{self.SOURCE}: roi[2] + gap",
                          "header/gap")
+                if "gap" in header:
+                    meta.set("SliceGap", gap, f"{self.SOURCE}: gap in cm", "header/gap")
         entry = str(header.get("position1", "")).lower()
         posture = str(header.get("position2", "")).lower()
         code = self.POSITIONS.get(entry, "") + next(

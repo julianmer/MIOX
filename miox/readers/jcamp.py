@@ -95,6 +95,7 @@ class JcampReader(Reader):
         ("TxCoil", "$PROBHD", str),
         ("RxCoil", "$PROBHD", str),
         ("FieldStrength", ".FIELD", float),
+        ("ReceiverGain", "$RG", float),
     )
     TIME_PER_SCAN = re.compile(r"([\d.]+) sec")  # $EXPERIMENT_SETTING_Time Per Scan
 

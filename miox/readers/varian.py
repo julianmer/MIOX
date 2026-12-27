@@ -101,9 +101,12 @@ class VarianReader(Reader):
         for key, name in (("SequenceName", "seqfil"), ("Solvent", "solvent"),
                           ("SoftwareVersions", "parver"), ("ManufacturersModelName", "console"),
                           ("TxCoil", "probe_"), ("RxCoil", "probe_"),
-                          ("SampleID", "samplename"), ("StudyID", "studyid_")):
+                          ("SampleID", "samplename"), ("StudyID", "studyid_"),
+                          ("OperatorsName", "operator_")):
             if (text := (procpar.get(name) or [""])[0].strip()):
                 values[key] = (text, f"procpar/{name}")
+        if "gain" in procpar:
+            values["ReceiverGain"] = (number("gain"), "procpar/gain")
         if (started := VarianRaw.started(procpar)):
             values["AcquisitionDateTime"] = (started, "procpar/time_run")
         if "mix" in procpar:
@@ -199,7 +202,9 @@ class VarianReader(Reader):
                                 ("RxCoil", "rfcoil", str), ("InversionTime", "ti", float),
                                 ("ExcitationFlipAngle", "flip1", float),
                                 ("StudyID", "studyid_", str), ("SampleID", "samplename", str),
-                                ("H1ResonanceFrequency", "H1reffrq", float)):
+                                ("H1ResonanceFrequency", "H1reffrq", float),
+                                ("OperatorsName", "operator_", str),
+                                ("ReceiverGain", "gain", float)):
             if name in procpar:
                 values[key] = (kind(procpar[name][0]), f"procpar/{name}")
         if (started := VarianRaw.started(procpar)):

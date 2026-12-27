@@ -46,7 +46,7 @@ class GePfileReader(Reader):
         "StudyID", "StudyDescription", "StationName", "SeriesDescription", "SeriesNumber",
         "PulseSequenceName", "ScanDuration", "AcquisitionDateTime", "PatientID", "PatientAge",
         "PatientWeight", "PatientPosition", "FieldStrength", "StudyDateTime", "StudyInstanceUID",
-        "AccessionNumber", "ReferringPhysicianName",
+        "AccessionNumber", "ReferringPhysicianName", "SeriesInstanceUID", "OperatorsName",
     )
 
     def read(self, sniff: Sniff) -> list[MRSData | RawData]:

@@ -198,6 +198,8 @@ class TopSpinReader(Reader):
             values["RxCoil"] = (probe, "acqus/PROBHD")
         if "NS" in direct:
             values["NumberOfAverages"] = (int(direct["NS"]), "acqus/NS")
+        if "RG" in direct:
+            values["ReceiverGain"] = (float(direct["RG"]), "acqus/RG")
         if float(direct.get("TE", 0)) > 0:
             values["SampleTemperature"] = (float(direct["TE"]), "acqus/TE")
         if started := self.started("\n".join(vendor.get("audita.txt", []))):

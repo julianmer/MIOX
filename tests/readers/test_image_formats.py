@@ -190,6 +190,7 @@ def test_fdf_folder_assembles_slices(tmp_path):
     assert im.meta["PatientPosition"] == "HFS" and im.meta["ResonantNucleus"] == ["1H"]
     assert im.meta["SliceThickness"] == pytest.approx(2.0)
     assert im.meta["SpacingBetweenSlices"] == pytest.approx(3.0)
+    assert im.meta["SliceGap"] == pytest.approx(1.0) and im.meta.fields["SliceGap"] == "header/gap"
     assert im.meta["StudyID"] == "s_2015103001" and im.meta.fields["StudyID"] == "header/studyid"
     [single] = miox.load(folder / "slice002image001echo001.fdf")
     assert single.shape == (2, 3, 1) and np.all(single.data == 2)

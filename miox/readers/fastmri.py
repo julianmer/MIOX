@@ -57,6 +57,7 @@ class FastMriReader(Reader):
         "SliceThickness": ("encoding/sliceThickness", float),
         "EchoTrainLength": ("sequenceParameters/echo_train_length", int),
         "PatientID": ("file_attributes/patient_id", str),
+        "SeriesInstanceUID": ("measurementInformation/seriesInstanceUID", str),
     }
     ECHO_SPACING = "sequenceParameters/echo_spacing"
     MILLISECONDS = re.compile(r"(\d+(?:\.\d+)?) ?ms")

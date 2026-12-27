@@ -181,6 +181,7 @@ class Rs2dReader(Reader):
             ("ManufacturersModelName", "MODEL_NAME", str),
             ("SoftwareVersions", "SOFTWARE_VERSION", str),
             ("StationName", "STATION_NAME", str),
+            ("ReceiverGain", "RECEIVER_GAIN", float),
         ):
             text = self._first(header, field, None)
             if text not in (None, ""):

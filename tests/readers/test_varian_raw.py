@@ -73,7 +73,7 @@ BASE = {"sfrq": 400.29, "tn": "H1", "sw": 100000.0, "tr": 1.5, "flip1": 90.0, "n
         "seqfil": "test", "comment": "scan", "name": "subject", "ident": "id7",
         "time_submitted": "20220824T101500", "time_run": "20220824T112048", "array": "",
         "petable": "n", "ne": 1.0, "ns": 1.0, "nv": 1.0, "nv2": 0.0, "samplename": "berry",
-        "H1reffrq": 400.313, "B0": 94020.8}
+        "H1reffrq": 400.313, "B0": 94020.8, "operator_": "vnmr1", "gain": 30.0}
 
 
 #**************************************************************************************************#
@@ -112,6 +112,8 @@ def test_varian_2d_multi_echo_multi_slice(tmp_path):
     assert m.fields["AcquisitionDateTime"] == "procpar/time_run"  # not when it was queued
     assert m["SeriesDescription"] == "scan" and m["PulseSequenceName"] == "test"
     assert m["SampleID"] == "berry" and m["H1ResonanceFrequency"] == 400.313
+    assert m["OperatorsName"] == "vnmr1" and m["ReceiverGain"] == 30.0
+    assert round(m["SliceGap"], 9) == 0.5 and m.fields["SliceGap"] == "procpar/gap"
     assert round(m["FieldStrength"], 9) == 9.40208 and m.fields["FieldStrength"] == "procpar/B0"
     assert m.vendor["fid_header"]["nblocks"] == nv and m.vendor["block_headers"]["index"][1] == 2
     assert raw.headers["sample_time_us"][0] == 10.0

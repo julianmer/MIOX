@@ -62,6 +62,7 @@ class SpinsolveReader(Reader):
         ("DeviceSerialNumber", ("Spectrometer", "specID")),
         ("ManufacturersModelName", ("InstrumentType", "specType")),
         ("SequenceName", ("Protocol", "experiment")),
+        ("OperatorsName", ("UserName", "User")),
     )
     NUMBER_KEYS = (  # (standard key, parameters, their units in one unit of the key)
         ("RepetitionTime", ("repTime",), 1e3),
@@ -192,6 +193,8 @@ class SpinsolveReader(Reader):
             field = next((f for f in fields if type(acqu.get(f)) in (int, float)), None)
             if field and acqu[field] > 0:
                 values[key] = (acqu[field] / units, field)
+        if type(acqu.get("rxGain")) in (int, float):  # dB; 0 is a gain
+            values["ReceiverGain"] = (float(acqu["rxGain"]), "rxGain")
         if acqu.get("decouple") in self.DECOUPLING:
             values["Decoupling"] = (self.DECOUPLING[acqu["decouple"]], "decouple")
         return values

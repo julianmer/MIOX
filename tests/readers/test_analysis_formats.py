@@ -83,6 +83,7 @@ def test_vasf_patient_and_receiver_coil(tmp_path, patient, expected):
         f"[PATIENT INFORMATION]\n{patient}\n"
         "[MEASUREMENT INFORMATION]\nfrequency=  123200000.\nnucleus=1H  \n"
         "receiver_coil=CP Head          \nsweep_width=  4000.0\nmeasure_size_spectral=  64\n"
+        "receiver_gain= 115.77\n"
     )
     rsd.write_bytes(np.zeros(128, ">f4").tobytes())
     [d] = miox.load(rsp)
@@ -90,6 +91,7 @@ def test_vasf_patient_and_receiver_coil(tmp_path, patient, expected):
     assert {key: d.meta[key] for key in keys if key in d.meta} == expected
     assert d.meta["RxCoil"] == "CP Head"
     assert d.meta.fields["RxCoil"] == "MEASUREMENT INFORMATION/receiver_coil"
+    assert d.meta["ReceiverGain"] == 115.77
     assert all(d.meta.fields[key] == f"PATIENT INFORMATION/patient_{key[7:].lower()}"
                for key in expected)
 

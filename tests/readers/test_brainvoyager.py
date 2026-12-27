@@ -72,6 +72,8 @@ def test_vmr_slice_thickness_only_of_verified_posinfos(tmp_path):
     assert "SliceThickness" not in default.meta and default.meta.vendor["SliceThickness"] == 1.0
     assert scan.meta["SliceThickness"] == 2.5
     assert scan.meta.fields["SliceThickness"] == "SliceThickness"
+    assert scan.meta["SliceGap"] == scan.meta.vendor["GapThickness"]
+    assert "SliceGap" not in default.meta
 
 
 def test_fmr_times_and_slice_thickness(tmp_path):
@@ -89,6 +91,7 @@ def test_fmr_times_and_slice_thickness(tmp_path):
     assert a.meta["RepetitionTime"] == 2.0 and a.meta["EchoTime"] == 0.03
     assert a.meta["SliceThickness"] == 2.5 and a.voxel_sizes[2] == 3.0
     assert a.meta.fields["SliceThickness"] == "SliceThickness"
+    assert a.meta["SliceGap"] == 0.5 and a.meta.fields["SliceGap"] == "SliceGap"
     assert "EchoTime" not in b.meta and "SpacingBetweenSlices" not in a.meta
 
 

@@ -108,6 +108,8 @@ nrScans = 1
 repTime = 1000
 rxChannel = "1H"
 softwareVersion = "1.40.9"
+rxGain = 31
+UserName = "bs-flowlab"
 specID = "SPA1903"
 specType = "C60Ultra"
 """
@@ -123,6 +125,7 @@ specType = "C60Ultra"
     assert d.meta["ManufacturersModelName"] == "43 PROTON"
     assert d.meta["SoftwareVersions"] == "1.18.1.3062"
     assert "H1ResonanceFrequency" not in d.meta
+    assert not {"ReceiverGain", "OperatorsName"} & set(d.meta)
     [d] = miox.load(tmp_path / "b" / "data.1d")
     assert d.meta["RepetitionTime"] == 1.0 and d.meta["ScanDuration"] == 2.75107
     assert d.meta["H1ResonanceFrequency"] == 61.589 and d.meta["SequenceName"] == "Proton"
@@ -130,3 +133,4 @@ specType = "C60Ultra"
     assert d.meta["ManufacturersModelName"] == "C60Ultra"
     assert d.meta["SoftwareVersions"] == "1.40.9"
     assert d.meta.fields["ScanDuration"] == "duration" and "Decoupling" not in d.meta
+    assert d.meta["ReceiverGain"] == 31.0 and d.meta["OperatorsName"] == "bs-flowlab"

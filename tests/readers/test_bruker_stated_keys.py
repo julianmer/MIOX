@@ -44,7 +44,7 @@ PV360 = {  # the parameters ParaVision 360 states differently
                   "VisuCoilReceiveName": "<RF ARR 300 1H>", "VisuSystemOrderNumber": "<406455>",
                   "VisuSeriesFrameOfReferenceUid": "<2.16.756.5.5.200.7>",
                   "VisuAcqScanTime": 81920, "VisuAcqDate": "<2024-05-14T20:28:41,035+0200>",
-                  "VisuMagneticFieldStrength": 7.0537},
+                  "VisuMagneticFieldStrength": 7.0537, "VisuUid": "<2.16.756.5.5.200.9>"},
 }
 
 
@@ -91,6 +91,22 @@ def test_paravision_360_parameters():
     assert m["TxCoil"] == "RF RES 300 1H" and m["RxCoil"] == "RF ARR 300 1H"
     assert m["FrameOfReferenceUID"] == "2.16.756.5.5.200.7" and m["ScanDuration"] == 81.92
     assert "WaterSuppressed" not in m and "Decoupling" not in m and "PatientName" not in m
+
+
+def test_operator_receiver_gain_series_uid_and_slice_gap():
+    header = {"acqp": {"ACQ_operator": "<nmrsu>", "RG": 101},
+              "subject": {"SUBJECT_study_operator": "<other>"},
+              "method": {"PVM_SPackArrSliceGap": [0.5, 0.5]}, "visu_pars": PV360["visu_pars"]}
+    m = _keys(header)
+    assert m["OperatorsName"] == "nmrsu" and m.fields["OperatorsName"] == "acqp/ACQ_operator"
+    assert m["ReceiverGain"] == 101.0 and m["SliceGap"] == 0.5
+    assert "SeriesInstanceUID" not in m  # the UID of a reconstruction is not the raw data's
+    meta = Meta(header)
+    BrukerReader()._stated_keys(meta, header, processed=True)
+    assert meta["SeriesInstanceUID"] == "2.16.756.5.5.200.9"
+    header["method"]["PVM_SPackArrSliceGap"] = [0.5, 1.0]  # slice packages that differ
+    assert "SliceGap" not in _keys(header)
+    assert _keys({"method": {"PVM_SPackArrSliceGap": 0}})["SliceGap"] == 0.0
 
 
 def test_stated_field_strength_replaces_the_derived_one():

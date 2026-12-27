@@ -91,6 +91,7 @@ def _header(slice_table: bool = True, psd: bytes = b"2dfast") -> bytes:
     h.rhe_dateofbirth = b"19800909"
     h.rhe_ex_datetime, h.rhe_reqnum, h.rhe_refphy = 1523436948, b"A1656", b"Who^Dr"
     h.rhe_study_uid = bytes.fromhex("2b3b951b22472ab7b519")  # 1.2.840.113619.6.408 in half bytes
+    h.rhs_series_uid = bytes.fromhex("2b3b951b22472ab7b519b3")  # 1.2.840.113619.6.408.2
     h.rhs_position, h.rhs_entry, h.rhs_se_no, h.rhs_se_desc = 1, 1, 2, b"Basic GRE scan"
     h.rhi_dfov, h.rhi_scanspacing, h.rhi_freq_dir = 256.0, 15.0, 2
     h.rhi_tr, h.rhi_te, h.rhi_ti, h.rhi_mr_flip, h.rhi_nex = 250000, 5100, 0, 10, 1.0
@@ -210,6 +211,7 @@ def test_pfile_imaging(tmp_path):
     assert m["StudyDateTime"] == "2018-04-11T08:55:48" and m["AccessionNumber"] == "A1656"
     assert m["StudyInstanceUID"] == "1.2.840.113619.6.408"
     assert m["ReferringPhysicianName"] == "Who^Dr"
+    assert m["SeriesInstanceUID"] == "1.2.840.113619.6.408.2"
     assert m["NumberOfReceiveChannels"] == COILS and m["NumberOfPoints"] == SAMPLES
     assert m["EncodedMatrixSize"] == [SAMPLES, VIEWS, 1] and m["ReconMatrixSize"] == [16, 16, 1]
     assert m["EncodedFieldOfView"] == [256.0, 256.0, 3.0]
@@ -347,7 +349,7 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     receive coil, internal sequence name and patient's sex (1, 2; 0 is not entered) are keys."""
     header = bytearray(_header())
     offsets = {name: (offset, fmt) for name, offset, fmt in ge_rdb_fields.layout(VERSION)}
-    for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST")):
+    for name, value in (("rhe_patsex", sex), ("rhi_psdiname", b"2DFAST"), ("rhe_op", b"R^V")):
         struct.pack_into("<" + offsets[name][1], header, offsets[name][0], value)
     frames = _frames()
     packets = [_packet(1, 0, 1, view=1), _packet(3072, 1, 2)]
@@ -359,5 +361,7 @@ def test_scanarchive_time_of_day_coil_internal_name_and_sex(tmp_path, sex, code)
     assert m["RxCoil"] == "8HRBRAIN" and m.fields["RxCoil"] == "rdb/rhi_cname"
     assert m["InternalPulseSequenceName"] == "2DFAST" and m["PulseSequenceName"] == "2dfast"
     assert m.fields["InternalPulseSequenceName"] == "rdb/rhi_psdiname"
+    assert m["OperatorsName"] == "R^V" and m.fields["OperatorsName"] == "rdb/rhe_op"
+    assert m["SeriesInstanceUID"] == "1.2.840.113619.6.408.2"
     assert m.get("PatientSex") == code
     assert code is None or m.fields["PatientSex"] == "rdb/rhe_patsex"
