@@ -1,0 +1,64 @@
+# Builds the MIOX installer for Windows: a standalone Python with MIOX, the preview handler of
+# Explorer's preview pane (PreviewHandler, .NET Framework 4.8 with WebView2) and the test program
+# (Tests), packed by Inno Setup into windows\build\MIOX-<version>-setup.exe. Run on Windows with
+# uv, the .NET SDK and Inno Setup 6 installed. Usage: pwsh windows\build.ps1
+$ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $true
+
+$root = Split-Path -Parent $PSScriptRoot
+$build = Join-Path $PSScriptRoot "build"
+$app = Join-Path $build "app"
+$pythonVersion = "3.12"
+$version = (Select-String -Path "$root\miox\__init__.py" -Pattern '^__version__ = "(.*)"'
+           ).Matches[0].Groups[1].Value
+if (Test-Path $build) { Remove-Item -Recurse -Force $build }
+New-Item -ItemType Directory -Force $app | Out-Null
+
+Write-Host "== Python $pythonVersion with MIOX"
+uv python install $pythonVersion --install-dir "$build\pythons" | Out-Null
+$installed = Get-ChildItem "$build\pythons" -Directory -Filter "cpython-$pythonVersion*" |
+    Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+    Select-Object -First 1
+Copy-Item -Recurse $installed.FullName "$app\python"
+$python = "$app\python\python.exe"
+# built from a copy, so that the build leaves nothing in the repository
+New-Item -ItemType Directory "$build\source" | Out-Null
+foreach ($item in "miox", "pyproject.toml", "README.md", "LICENSE", "THIRD_PARTY_LICENSES",
+                  "MANIFEST.in") {
+    Copy-Item -Recurse "$root\$item" "$build\source"
+}
+uv pip install --quiet --python $python --break-system-packages "$build\source"
+Remove-Item -Recurse -Force "$build\source", "$build\pythons"
+# what a preview never runs: test suites, installers, Tk and IDLE, C headers
+$lib = "$app\python\Lib"
+Get-ChildItem "$lib\site-packages" -Recurse -Directory |
+    Where-Object { $_.Name -in "tests", "test" } | Sort-Object { $_.FullName.Length } -Descending |
+    Remove-Item -Recurse -Force
+foreach ($path in "$lib\test", "$lib\idlelib", "$lib\tkinter", "$lib\turtledemo",
+                  "$lib\ensurepip", "$app\python\tcl", "$app\python\include") {
+    if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+}
+Get-ChildItem "$lib\site-packages" -Directory -Filter "pip*" | Remove-Item -Recurse -Force
+& $python -I -m compileall -q -j 0 --invalidation-mode unchecked-hash $lib
+
+Write-Host "== Preview handler and its test"
+dotnet build "$PSScriptRoot\PreviewHandler" -c Release -o "$app\preview" --nologo -v quiet
+dotnet build "$PSScriptRoot\Tests" -c Release -o "$build\tests" --nologo -v quiet
+
+Write-Host "== Installer"
+# the file extensions MIOX claims on every system: the list of the macOS build
+$list = [regex]::Match((Get-Content -Raw "$root\macos\build.sh"), '(?s)\nEXTENSIONS=\((.*?)\)')
+$extensions = $list.Groups[1].Value -split '\s+' | Where-Object { $_ }
+$handlers = "{{8895b1c6-b41f-4c1c-a562-0d564250836f}"  # the preview handler of a file type
+$lines = foreach ($extension in $extensions) {
+    $key = "Software\Classes\.$extension"
+    "Root: HKA; Subkey: `"$key`"; Flags: uninsdeletekeyifempty"
+    "Root: HKA; Subkey: `"$key\shellex`"; Flags: uninsdeletekeyifempty"
+    "Root: HKA; Subkey: `"$key\shellex\$handlers`"; ValueType: string; " +
+        "ValueData: `"{#Clsid}`"; Flags: uninsdeletekey"
+}
+Set-Content "$build\extensions.iss" $lines
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" "$PSScriptRoot\miox.iss"
+Get-Item "$build\MIOX-$version-setup.exe" | ForEach-Object {
+    "{0}  {1:N0} MB" -f $_.FullName, ($_.Length / 1MB)
+}

@@ -1,0 +1,69 @@
+; The installer of MIOX for Windows (Inno Setup), made by windows/build.ps1: a standalone Python
+; with MIOX and the preview handler that shows MR data in Explorer's preview pane, for the user
+; who installs it (no administrator rights; /ALLUSERS on the command line installs for everyone,
+; which programs run as administrator need: they do not see classes registered for one user).
+; The handler is a .NET Framework class: it is registered here the way regasm /codebase would,
+; to run in Explorer's preview host, and named as the preview handler of every claimed file
+; extension (build\extensions.iss, written by build.ps1 from the list of the macOS build).
+
+#define Clsid "{{bb64d488-3ae1-46f4-badb-be075220336c}"
+#define ClassKey "Software\Classes\CLSID\" + Clsid
+#define HandlerAssembly "MioxPreviewHandler, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+
+[Setup]
+AppId={{308ADB03-85F0-42F3-BC7D-D325D70FED61}
+AppName=MIOX
+AppVersion={#Version}
+AppPublisher=J. P. Merkofer
+AppPublisherURL=https://github.com/julianmer/MIOX
+DefaultDirName={autopf}\MIOX
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+ChangesAssociations=yes
+Compression=lzma2
+SolidCompression=yes
+OutputDir=build
+OutputBaseFilename=MIOX-{#Version}-setup
+UninstallDisplayName=MIOX
+WizardStyle=modern
+
+[Messages]
+FinishedLabelNoIcons=MIOX is installed. In Explorer, switch on the preview pane (View, Preview pane, or Alt+P) and select an MR data file.
+
+[Files]
+Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Registry]
+Root: HKA; Subkey: "{#ClassKey}"; ValueType: string; ValueData: "MIOX preview"; Flags: uninsdeletekey
+Root: HKA; Subkey: "{#ClassKey}"; ValueType: string; ValueName: "DisplayName"; ValueData: "MIOX preview"
+; Explorer's preview host for 64-bit handlers
+Root: HKA; Subkey: "{#ClassKey}"; ValueType: string; ValueName: "AppID"; ValueData: "{{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}"
+; the host otherwise runs at low integrity, where Python and the browser control cannot write
+Root: HKA; Subkey: "{#ClassKey}"; ValueType: dword; ValueName: "DisableLowILProcessIsolation"; ValueData: 1
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueData: "mscoree.dll"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "Miox.PreviewHandler"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "{#HandlerAssembly}"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:HandlerUrl}"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32\1.0.0.0"; ValueType: string; ValueName: "Class"; ValueData: "Miox.PreviewHandler"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32\1.0.0.0"; ValueType: string; ValueName: "Assembly"; ValueData: "{#HandlerAssembly}"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32\1.0.0.0"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKA; Subkey: "{#ClassKey}\InprocServer32\1.0.0.0"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:HandlerUrl}"
+; the category of .NET classes
+Root: HKA; Subkey: "{#ClassKey}\Implemented Categories\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}"
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"; ValueType: string; ValueName: "{#Clsid}"; ValueData: "MIOX preview"; Flags: uninsdeletevalue
+#include "build\extensions.iss"
+
+[Code]
+// The handler's library as the file URL the .NET runtime loads it from.
+function HandlerUrl(Param: String): String;
+begin
+  Result := ExpandConstant('{app}\preview\MioxPreviewHandler.dll');
+  StringChangeEx(Result, '\', '/', True);
+  Result := 'file:///' + Result;
+end;

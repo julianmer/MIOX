@@ -1,0 +1,93 @@
+name: Installers
+
+# Builds and tests the installers: the package for Debian and Ubuntu, the Windows setup and the
+# macOS disk image. Runs when one of them changes, when started by hand, and for a version tag
+# (v0.2.6), whose release gets the files.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: ["linux/**", "windows/**", "macos/**", ".github/workflows/installers.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: linux/build.sh
+      # in a fresh system, privileged for the sandbox GNOME's thumbnailer runs in
+      - run: >
+          docker run --rm --privileged -v "$PWD/linux:/linux" ubuntu:24.04
+          bash -c 'bash /linux/test.sh /linux/build/miox_*.deb /linux/build/pictures'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-${{ matrix.os }}
+          path: |
+            linux/build/*.deb
+            linux/build/pictures/*.png
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Microsoft Edge WebView2 Runtime (Windows 11 has it; a server image may not)
+        shell: pwsh
+        run: |
+          $key = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          if (-not (Test-Path $key)) {
+            Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$env:RUNNER_TEMP\webview2.exe"
+            Start-Process "$env:RUNNER_TEMP\webview2.exe" -ArgumentList "/silent", "/install" -Wait
+          }
+          (Get-ItemProperty $key).pv
+      - run: pwsh windows/build.ps1
+      - run: pwsh windows/test.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            windows/build/*-setup.exe
+            windows/build/pictures/*.png
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the app's build number is the number of commits
+      - uses: astral-sh/setup-uv@v5
+      - run: macos/build.sh --dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: macos/build/*.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          files=$(find files -name "*.deb" -o -name "*-setup.exe" -o -name "*.dmg")
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "MIOX ${TAG#v}" --generate-notes
+          gh release upload "$TAG" $files --repo "$GITHUB_REPOSITORY" --clobber

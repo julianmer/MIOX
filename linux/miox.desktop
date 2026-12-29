@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MIOX Preview
+Comment=Preview of MR data files
+Exec=miox preview --browser %f
+Icon=miox
+Terminal=false
+NoDisplay=true
+Categories=Science;MedicalSoftware;
+MimeType=__TYPES__

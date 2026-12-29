@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/lib/miox/thumbnail
+Exec=/usr/lib/miox/thumbnail %i %o %s
+MimeType=__TYPES__

@@ -1,9 +1,11 @@
 #!/bin/bash
 # Builds MIOX.app: a small host app carrying the Quick Look extension, which holds a standalone
 # Python with MIOX installed and runs it inside its own process (a sandboxed extension may not
-# start other programs). Signed for this Mac only (ad hoc). Usage: macos/build.sh [--quick] [--install]
+# start other programs). Signed ad hoc, not notarized.
+# Usage: macos/build.sh [--quick] [--install] [--dmg]
 #   --quick    keep the bundled Python of the last build (Swift and Info.plist changes only)
 #   --install  copy the app to ~/Applications, register the extension and reset Quick Look.
+#   --dmg      pack the app into a disk image for other Macs (drag to Applications, open once).
 # Before installing, macos/Tests/CancellationTest.swift tests the extension's cancellation.
 set -euo pipefail
 
@@ -33,11 +35,12 @@ EXTENSIONS=(dat 7 rda sdat spar ima basis coord table print mrui dpt ddf cmplx r
 TYPES=(io.github.julianmer.miox.mr-data org.nema.dicom gov.nih.nifti-1 org.gnu.gnu-zip-archive
        org.napari.napari.h5 com.mathworks.workspace public.data)
 
-QUICK=0 INSTALL=0
+QUICK=0 INSTALL=0 DMG=0
 for arg in "$@"; do
     case "$arg" in
         --quick) QUICK=1 ;;
         --install) INSTALL=1 ;;
+        --dmg) DMG=1 ;;
         *) echo "unknown option $arg" >&2; exit 1 ;;
     esac
 done
@@ -123,4 +126,16 @@ if [[ $INSTALL == 1 ]]; then
     pluginkit -e use -i io.github.julianmer.miox.quicklook
     qlmanage -r >/dev/null && qlmanage -r cache >/dev/null
     echo "Installed. Select a spectroscopy file in Finder and press space."
+fi
+
+if [[ $DMG == 1 ]]; then
+    echo "== Disk image"
+    STAGE="$BUILD/dmg"
+    rm -rf "$STAGE" && mkdir -p "$STAGE"
+    ditto "$APP" "$STAGE/MIOX.app"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -quiet -ov -volname "MIOX $VERSION" -srcfolder "$STAGE" -format UDZO \
+        "$BUILD/MIOX-$VERSION-arm64.dmg"
+    rm -rf "$STAGE"
+    ls -lh "$BUILD/MIOX-$VERSION-arm64.dmg"
 fi
