@@ -25,8 +25,8 @@ import numpy as np
 from matplotlib.figure import Figure
 
 # own
-from miox.data import BasisSet, MRSData
-from miox.quicklook import METABOLITE_SCALE, BasisPage, Page, Plot
+from miox.data import BasisSet, MRImage, MRSData
+from miox.quicklook import METABOLITE_SCALE, BasisPage, ImagePage, Page, Plot
 
 COLOURS = ("#1f4e79", "#c0392b", "#2e7d32", "#6a1b9a")
 TRANSFORM = "spectrum: first point halved, zero-filled twice, real part"
@@ -228,3 +228,30 @@ def preview(path_or_datasets, save: str | Path | None = None, dpi: int = 100,
     if save is not None:
         shown.figure.savefig(save, dpi=dpi)
     return shown.figure
+
+
+def thumbnail(datasets: list, title: str = "", source: Path | None = None,
+              notes: tuple[str, ...] = ()) -> Figure | None:
+    """The small picture a file manager shows for a file: of spectroscopy data the quick-look
+    picture without its title (the file manager names the file, and a sandboxed thumbnailer is
+    handed the file under another name), of an image the first plane of its Quick Look page (in
+    the window of that page); None for everything else. Saved with as many dots per inch as
+    give the wanted pixels."""
+    if any(isinstance(d, MRSData) for d in datasets):
+        figure = Preview(datasets, title, None, source, notes).figure
+        figure.texts[0].set_visible(False)
+        return figure
+    image = next((d for d in datasets if isinstance(d, MRImage) and "frequency" not in d.dims),
+                 None)
+    if image is None:
+        return None
+    page = ImagePage(image, title)
+    planes = page.planes()
+    plane, across, down = planes[0][1:4] if planes else (page.volume.reshape(1, -1), 1.0, 1.0)
+    wide, high = plane.shape[1] * across, plane.shape[0] * down
+    figure = Figure(figsize=(wide / max(wide, high), high / max(wide, high)))
+    axes = figure.add_axes((0, 0, 1, 1))
+    axes.imshow(page.shown(plane), cmap="gray", vmin=page.window[0], vmax=page.window[1],
+                aspect="auto")
+    axes.set_axis_off()
+    return figure

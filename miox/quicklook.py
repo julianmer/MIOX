@@ -912,18 +912,23 @@ class ImagePage:
         return (f'<img src="{Plot.grey(self.shown(plane[::step, ::step]), self.window)}" '
                 f'style="aspect-ratio:{ratio:.4f}">')
 
-    def planes_pane(self) -> str:
+    def planes(self) -> list[tuple]:
+        """The planes through the middle of the volume that are more than one voxel wide and
+        high: name, pixels, their sizes across and down in mm, the side labels, the position."""
         v, (si, sj, sk) = self.volume, self.sizes
         i, j, k = (n // 2 for n in v.shape)
         planes = [("axial", v[:, :, k].T[::-1], si, sj, ("L", "R"), f"z {k + 1}/{v.shape[2]}"),
                   ("coronal", v[:, j, :].T[::-1], si, sk, ("L", "R"), f"y {j + 1}/{v.shape[1]}"),
                   ("sagittal", v[i, :, :].T[::-1], sj, sk, ("P", "A"), f"x {i + 1}/{v.shape[0]}")]
+        return [plane for plane in planes if min(plane[1].shape) > 1]
+
+    def planes_pane(self) -> str:
         figures = [f'<figure>{self.picture(plane, across, down)}<span class="side left">{a}</span>'
                    f'<span class="side right">{b}</span><figcaption><span>{name}</span>'
                    f"<span>{where}</span></figcaption></figure>"
-                   for name, plane, across, down, (a, b), where in planes if min(plane.shape) > 1]
+                   for name, plane, across, down, (a, b), where in self.planes()]
         if not figures:  # a single line of voxels
-            figures = [f"<figure>{self.picture(v.reshape(1, -1), 1.0, 1.0)}</figure>"]
+            figures = [f"<figure>{self.picture(self.volume.reshape(1, -1), 1.0, 1.0)}</figure>"]
         return f"<div class=planes>{''.join(figures)}</div>"
 
     def slices_pane(self) -> str:
@@ -1189,7 +1194,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
            --fit:#ff6961; }} }}
 * {{ box-sizing:border-box; }}
 body {{ margin:0; padding:22px 26px; background:var(--bg); color:var(--ink);
-        font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+        font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
         -webkit-font-smoothing:antialiased; }}
 h1 {{ font-size:15px; font-weight:600; margin:0; letter-spacing:-.01em; }}
 .facts {{ color:var(--soft); font-size:12px; margin-top:2px; font-variant-numeric:tabular-nums; }}

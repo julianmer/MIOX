@@ -19,6 +19,10 @@
 #*************#
 from __future__ import annotations
 
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+
 import numpy as np
 import pytest
 
@@ -122,6 +126,58 @@ def test_command_line_writes_pdf_and_declines_other_files(tmp_path, capsysbinary
     other = tmp_path / "notes.dat"
     other.write_bytes(b"\x00\x01" * 100)
     assert main(["preview", str(other), "--to", "-"]) == 2
+
+
+def mrs_file(folder):
+    import nibabel as nib
+
+    fid = peak(2.01) + peak(3.03, 0.8)
+    image = nib.Nifti2Image(fid.astype(np.complex64).reshape(1, 1, 1, -1), np.eye(4))
+    image.header.set_intent(0, name="mrs_v0_9")
+    image.header["pixdim"][4] = DWELL
+    extension = b'{"SpectrometerFrequency": [123.2], "ResonantNucleus": ["1H"]}'
+    image.header.extensions.append(nib.nifti1.Nifti1Extension(44, extension))
+    image.to_filename(folder / "svs.nii.gz")
+    return folder / "svs.nii.gz"
+
+
+def png_size(path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data.startswith(b"\x89PNG")
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def test_thumbnail_of_spectroscopy_data_an_image_and_nothing_else(tmp_path, capsys):
+    import nibabel as nib
+
+    out = tmp_path / "thumbnail.png"
+    assert main(["thumbnail", str(mrs_file(tmp_path)), str(out), "--size", "256"]) == 0
+    assert png_size(out) == (256, 144)  # the quick-look picture, 16:9
+    volume = np.arange(20 * 10 * 4, dtype=np.float32).reshape(20, 10, 4)
+    image = tmp_path / "image.nii"
+    nib.Nifti1Image(volume, np.diag([1.0, 3.0, 5.0, 1.0])).to_filename(image)
+    assert main(["thumbnail", str(image), str(out), "--size", "128"]) == 0
+    assert png_size(out) == (85, 128)  # the axial plane: 20 mm across, 30 mm down
+    other = tmp_path / "notes.dat"
+    other.write_bytes(b"\x00\x01" * 100)
+    out.unlink()
+    assert main(["thumbnail", str(other), str(out)]) == 2
+    assert not out.exists() and "no known format" in capsys.readouterr().err
+
+
+def test_browser_opens_the_page_or_one_saying_why_there_is_none(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    assert main(["preview", str(mrs_file(tmp_path)), "--browser"]) == 0
+    page = Path(url2pathname(urlparse(opened[-1]).path))
+    assert page.name == "svs.nii.gz.html" and ">Spectrum</label>" in page.read_text("utf-8")
+    other = tmp_path / "notes.dat"
+    other.write_bytes(b"\x00\x01" * 100)
+    assert main(["preview", str(other), "--browser"]) == 2
+    page = Path(url2pathname(urlparse(opened[-1]).path))
+    assert "<h1>notes.dat</h1>" in page.read_text("utf-8")
+    assert "notes.dat has no page" in page.read_text("utf-8")
 
 
 @pytest.mark.parametrize("tags", [("DIM_COIL", "DIM_DYN", None), (None, None, None)])

@@ -9,8 +9,9 @@
 # Purpose: Console entry point for the ``miox`` command: ``info`` (what a file holds: data         #
 #          shape, standard keys and their sources), ``sniff`` (format of files or directories),    #
 #          ``audit`` (metadata coverage tables of a file), ``view`` (a quick look at what a file   #
-#          holds, in a window or saved to a file) and ``preview`` (one picture of a spectroscopy   #
-#          file, or the Quick Look page of a file of any kind).                                    #
+#          holds, in a window or saved to a file), ``preview`` (one picture of a spectroscopy      #
+#          file, or the Quick Look page of a file of any kind) and ``thumbnail`` (the small        #
+#          picture of a file for a file manager).                                                  #
 #                                                                                                  #
 ####################################################################################################
 
@@ -93,7 +94,16 @@ class CLI:
         preview.add_argument("--to", default=None, help="file to write (format by suffix: html "
                              "for the Quick Look page, pdf, png, svg), or - for PDF on standard "
                              "output; default: a window")
+        preview.add_argument("--browser", action="store_true", help="open the Quick Look page "
+                             "of the file in the web browser")
         preview.set_defaults(func=self.preview)
+
+        thumbnail = commands.add_parser("thumbnail", help="the small picture of a file for a "
+                                        "file manager (PNG): spectroscopy data and images")
+        thumbnail.add_argument("path", type=Path)
+        thumbnail.add_argument("to", type=Path)
+        thumbnail.add_argument("--size", type=int, default=256, help="pixels of its longer side")
+        thumbnail.set_defaults(func=self.thumbnail)
 
     def run(self, argv: list[str] | None = None) -> int:
         args = self.parser.parse_args(argv)
@@ -273,6 +283,8 @@ class CLI:
         from miox.preview import Preview  # matplotlib only when previewing
         from miox.quicklook import Oversize, load, write
 
+        if args.browser:
+            return self._browse(args.path)
         sniffed = Sniffer().sniff(args.path)
         page = bool(args.to) and str(args.to).endswith(".html")  # the Quick Look page: every kind
         declined = set() if page else set(self.NOT_SPECTROSCOPY)
@@ -314,6 +326,48 @@ class CLI:
             sys.stdout.buffer.write(buffer.getvalue())
         else:
             figure.savefig(args.to, dpi=150)
+        return 0
+
+    def _browse(self, path: Path) -> int:
+        """The Quick Look page of the file in the web browser, for opening a file from a file
+        manager: a file without a page gets one that says why, so there is always an answer."""
+        import contextlib
+        import tempfile
+        import webbrowser
+
+        from miox.quicklook import document
+
+        out = Path(tempfile.mkdtemp(prefix="miox-")) / f"{path.name}.html"
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            status = self.preview(argparse.Namespace(path=path, to=str(out), browser=False))
+        if status:
+            sys.stderr.write(said.getvalue())
+            out.write_text(document(path.name, said.getvalue().strip(), []), encoding="utf-8")
+        webbrowser.open(out.as_uri())
+        return status
+
+    def thumbnail(self, args: argparse.Namespace) -> int:
+        """Status 2 when the file has no thumbnail (neither spectroscopy data nor an image, or
+        too large for a preview), 1 when it cannot be read."""
+        from miox.preview import thumbnail  # matplotlib only when drawing
+        from miox.quicklook import Oversize, load
+
+        if Sniffer().sniff(args.path).format == Format.UNKNOWN:
+            print(f"miox thumbnail: {args.path.name} is of no known format", file=sys.stderr)
+            return 2
+        try:
+            datasets, notes = load(args.path)
+        except ReaderError as e:
+            print(f"miox thumbnail: {e}", file=sys.stderr)
+            return 1
+        figure = None
+        if not any(isinstance(d, Oversize) for d in datasets):
+            figure = thumbnail(datasets, args.path.name, args.path, notes)
+        if figure is None:
+            print(f"miox thumbnail: {args.path.name} has no thumbnail", file=sys.stderr)
+            return 2
+        figure.savefig(args.to, dpi=args.size / max(figure.get_size_inches()), format="png")
         return 0
 
 
