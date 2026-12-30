@@ -72,9 +72,10 @@ class LcmodelRawReader(Reader):
         if not ends:
             raise ReaderError(f"no namelist ($NMID ... $END) in {sniff.path.name}")
         end = ends[-1].end()
+        start = re.search(r"[$&]\w", text).start()  # the lines before are free text, any letters
         header = {
             "text": [line for line in text[: text.find("$")].splitlines() if line.strip()],
-            "namelists": self._namelists(text[:end]),
+            "namelists": self._namelists(text[start:end]),
         }
         side = self._side_file(sniff.path, header["namelists"])
         if side is not None:
