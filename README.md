@@ -21,6 +21,9 @@ d.meta["EchoTime"], d.meta.source["EchoTime"], d.meta.vendor
 miox.view(d)                     # quick look in a window
 ```
 
+The standard keys of `d.meta`, with their units, are listed in
+[docs/keys.md](https://github.com/julianmer/MIOX/blob/main/docs/keys.md).
+
 From the command line:
 
 ```
