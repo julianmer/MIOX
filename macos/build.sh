@@ -2,7 +2,7 @@
 # Builds MIOX.app: a small host app carrying the Quick Look extension, which holds a standalone
 # Python with MIOX installed and runs it inside its own process (a sandboxed extension may not
 # start other programs), and the thumbnail extension, which gives Finder the pictures of MR data
-# files with that same Python. Signed ad hoc, not notarized.
+# files with that same Python. Built for the processor it runs on. Signed ad hoc, not notarized.
 # Usage: macos/build.sh [--quick] [--install] [--dmg]
 #   --quick    keep the bundled Python of the last build (Swift and Info.plist changes only)
 #   --install  copy the app to ~/Applications, register the extension and reset Quick Look.
@@ -20,7 +20,8 @@ PYTHON_VERSION="3.12"
 version() { sed -n 's/^__version__ = "\(.*\)"/\1/p' "$1"; }  # __version__ of a miox/__init__.py
 VERSION="$(version "$ROOT/miox/__init__.py")"
 BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD)"  # CFBundleVersion: rises with every commit
-TARGET="arm64-apple-macos12.0"
+ARCH="$(uname -m)"  # of the Mac it runs on: arm64 (Apple silicon) or x86_64 (Intel)
+TARGET="$ARCH-apple-macos12.0"
 
 # file extensions claimed for MR data that macOS has no type for, and the system's own types;
 # public.data catches files without an extension (Philips XX_0001, Bruker fid/2dseq/ser), which
@@ -66,7 +67,8 @@ mkdir -p "$APP/Contents/MacOS" "$APPEX/Contents/MacOS" "$APPEX/Contents/Resource
 PY="$APPEX/Contents/Resources/python/bin/python3"
 if [[ $QUICK == 0 ]]; then
 echo "== Python $PYTHON_VERSION with MIOX"
-uv python install "$PYTHON_VERSION" --install-dir "$BUILD/pythons" >/dev/null
+uv python install "cpython-$PYTHON_VERSION-macos-${ARCH/arm64/aarch64}" \
+    --install-dir "$BUILD/pythons" >/dev/null
 cp -R "$(ls -d "$BUILD"/pythons/cpython-"$PYTHON_VERSION"*/ | head -1)" "$APPEX/Contents/Resources/python"
 uv pip install --quiet --python "$PY" --break-system-packages "$ROOT"
 rm -rf "$BUILD/pythons"
@@ -154,7 +156,7 @@ if [[ $DMG == 1 ]]; then
     ditto "$APP" "$STAGE/MIOX.app"
     ln -s /Applications "$STAGE/Applications"
     hdiutil create -quiet -ov -volname "MIOX $VERSION" -srcfolder "$STAGE" -format UDZO \
-        "$BUILD/MIOX-$VERSION-arm64.dmg"
+        "$BUILD/MIOX-$VERSION-$ARCH.dmg"
     rm -rf "$STAGE"
-    ls -lh "$BUILD/MIOX-$VERSION-arm64.dmg"
+    ls -lh "$BUILD/MIOX-$VERSION-$ARCH.dmg"
 fi
