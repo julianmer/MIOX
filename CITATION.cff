@@ -1,8 +1,0 @@
-cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
-title: "MIOX: A general-purpose loader for magnetic resonance data"
-authors:
-  - family-names: Merkofer
-    given-names: Julian P.
-repository-code: "https://github.com/julianmer/MIOX"
-license: BSD-3-Clause
