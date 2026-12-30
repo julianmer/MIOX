@@ -92,13 +92,13 @@ class ReadRecords:
         for path in sorted(q for top in PUBLIC_DATA.iterdir() for q in top.rglob("*")):
             if ".git" in path.parts or "augmentrum_reference" in path.parts:  # derived arrays
                 continue
+            if any(part.endswith(".part") for part in path.parts):  # a download in progress
+                continue
             if path.is_dir():
                 if self.sniffer.sniff(path).format in self.FOLDER_FORMATS:
                     yield path
                 continue
             if not path.is_file() or self.is_lfs_pointer(path):
-                continue
-            if path.suffix == ".part":  # a download in progress
                 continue
             fmt = self.sniffer.sniff(path).format
             if fmt not in self.loader.readers:
