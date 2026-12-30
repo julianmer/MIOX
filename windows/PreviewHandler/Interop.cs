@@ -1,7 +1,9 @@
-// The COM interfaces between Explorer and a preview handler, as the Windows SDK declares them.
+// The COM interfaces between Explorer and a preview handler or a thumbnail handler, as the
+// Windows SDK declares them.
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 
 namespace Miox
 {
@@ -54,5 +56,19 @@ namespace Miox
     {
         void GetWindow(out IntPtr phwnd);
         void ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool fEnterMode);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("b824b49d-22ac-4161-ac8a-9916e8fa3f7f")]
+    public interface IInitializeWithStream
+    {
+        void Initialize(IStream pstream, uint grfMode);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("e357fccd-a995-4576-b01f-234630154e96")]
+    public interface IThumbnailProvider
+    {
+        void GetThumbnail(uint cx, out IntPtr phbmp, out uint pdwAlpha);
     }
 }

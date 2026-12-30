@@ -348,7 +348,7 @@ namespace Miox
             }
         }
 
-        private static string Data(string name)
+        internal static string Data(string name)
         {
             string folder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MIOX",

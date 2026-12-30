@@ -3,6 +3,7 @@
 // names the file, hands over a window and waits. Then it says what the window holds (a page: the
 // browser control is there; a message: it is not), saves a picture of the window and compares
 // with what was expected. Usage: PreviewTest <file> <picture.png> page|message [seconds]
+// (and PreviewTest thumbnail ...: ThumbnailTest.cs)
 
 using System;
 using System.Drawing;
@@ -41,6 +42,10 @@ namespace Miox
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args[0] == "thumbnail")
+            {
+                return ThumbnailTest.Run(args);
+            }
             string file = Path.GetFullPath(args[0]), picture = Path.GetFullPath(args[1]);
             string expected = args[2];
             int seconds = args.Length > 3 ? int.Parse(args[3]) : 60;

@@ -1,7 +1,8 @@
-# Builds the MIOX installer for Windows: a standalone Python with MIOX, the preview handler of
-# Explorer's preview pane (PreviewHandler, .NET Framework 4.8 with WebView2) and the test program
-# (Tests), packed by Inno Setup into windows\build\MIOX-<version>-setup.exe. Run on Windows with
-# uv, the .NET SDK and Inno Setup 6 installed. Usage: pwsh windows\build.ps1
+# Builds the MIOX installer for Windows: a standalone Python with MIOX, the miox command, the
+# handlers of Explorer's preview pane and thumbnails (PreviewHandler, .NET Framework 4.8 with
+# WebView2) and the test program (Tests), packed by Inno Setup into
+# windows\build\MIOX-<version>-setup.exe. Run on Windows with uv, the .NET SDK and Inno Setup 6
+# installed. Usage: pwsh windows\build.ps1
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 
@@ -40,8 +41,11 @@ foreach ($path in "$lib\test", "$lib\idlelib", "$lib\tkinter", "$lib\turtledemo"
 }
 Get-ChildItem "$lib\site-packages" -Directory -Filter "pip*" | Remove-Item -Recurse -Force
 & $python -I -m compileall -q -j 0 --invalidation-mode unchecked-hash $lib
+# the miox command of a terminal
+New-Item -ItemType Directory "$app\bin" | Out-Null
+Set-Content "$app\bin\miox.cmd" '@"%~dp0..\python\python.exe" -I -m miox %*'
 
-Write-Host "== Preview handler and its test"
+Write-Host "== Preview and thumbnail handlers and their test"
 dotnet build "$PSScriptRoot\PreviewHandler" -c Release -o "$app\preview" --nologo -v quiet
 dotnet build "$PSScriptRoot\Tests" -c Release -o "$build\tests" --nologo -v quiet
 
@@ -50,12 +54,17 @@ Write-Host "== Installer"
 $list = [regex]::Match((Get-Content -Raw "$root\macos\build.sh"), '(?s)\nEXTENSIONS=\((.*?)\)')
 $extensions = $list.Groups[1].Value -split '\s+' | Where-Object { $_ }
 $handlers = "{{8895b1c6-b41f-4c1c-a562-0d564250836f}"  # the preview handler of a file type
+$thumbnails = "{{e357fccd-a995-4576-b01f-234630154e96}"  # its thumbnail handler
 $lines = foreach ($extension in $extensions) {
     $key = "Software\Classes\.$extension"
     "Root: HKA; Subkey: `"$key`"; Flags: uninsdeletekeyifempty"
     "Root: HKA; Subkey: `"$key\shellex`"; Flags: uninsdeletekeyifempty"
     "Root: HKA; Subkey: `"$key\shellex\$handlers`"; ValueType: string; " +
         "ValueData: `"{#Clsid}`"; Flags: uninsdeletekey"
+    "Root: HKA; Subkey: `"$key\shellex\$thumbnails`"; ValueType: string; " +
+        "ValueData: `"{#ThumbnailClsid}`"; Flags: uninsdeletekey"
+    "Root: HKA; Subkey: `"$key\OpenWithProgids`"; ValueType: string; ValueName: " +
+        "`"MIOX.Preview`"; ValueData: `"`"; Flags: uninsdeletevalue uninsdeletekeyifempty"
 }
 Set-Content "$build\extensions.iss" $lines
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$version" "$PSScriptRoot\miox.iss"
