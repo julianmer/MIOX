@@ -51,7 +51,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --extra dev
       - run: uv pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: uv pip install jax tensorflow
+      - run: uv pip install jax tensorflow "numpy<2.6"  # TensorFlow 2.22 fails to import with NumPy 2.6
       - run: uv run --no-sync pytest -m backends
 
   data:
