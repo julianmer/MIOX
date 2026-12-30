@@ -51,15 +51,19 @@ done
 [[ "$(xdg-mime query default application/x-miox)" == miox.desktop ]]
 desktop-file-validate /usr/share/applications/miox.desktop
 
-echo "== Open with MIOX Preview (a stand-in browser notes the page it is given)"
-printf '#!/bin/sh\necho "$1" > %s/opened\n' "$OUT" > /usr/local/bin/miox-test-browser
+echo "== Open with MIOX Preview (a stand-in browser keeps the page it is given the address of)"
+cat > /usr/local/bin/miox-test-browser <<SH
+#!/bin/sh
+exec /usr/lib/miox/python/bin/python3 -I -c 'import sys, urllib.request
+open(sys.argv[2], "wb").write(urllib.request.urlopen(sys.argv[1], timeout=30).read())' "\$1" $OUT/page.html
+SH
 chmod 755 /usr/local/bin/miox-test-browser
 run="$(sed -n 's/^Exec=\(.*\) %f$/\1/p' /usr/share/applications/miox.desktop)"
 su miox-test -c "BROWSER=miox-test-browser $run $FILES/spectrum.nii.gz"
-page="$(sed 's|^file://||' "$OUT/opened")"
-grep -q ">Spectrum</label>" "$page"
+grep -q ">Spectrum</label>" "$OUT/page.html"
 su miox-test -c "BROWSER=miox-test-browser $run $FILES/notes.dat" 2>/dev/null && exit 1
-grep -q "notes.dat has no page" "$(sed 's|^file://||' "$OUT/opened")"
+grep -q "notes.dat has no page" "$OUT/page.html"
+[[ -z "$(find /tmp -maxdepth 1 -name 'miox-*')" ]] || { echo "pages left in /tmp" >&2; exit 1; }
 echo "pages opened"
 
 echo "== Thumbnails by GNOME's thumbnailer"

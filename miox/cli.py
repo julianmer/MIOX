@@ -332,20 +332,65 @@ class CLI:
         """The Quick Look page of the file in the web browser, for opening a file from a file
         manager: a file without a page gets one that says why, so there is always an answer."""
         import contextlib
+        import shutil
         import tempfile
+        import time
         import webbrowser
 
         from miox.quicklook import document
 
+        for page in Path(tempfile.gettempdir()).glob("miox-*/*.html"):  # pages of earlier days
+            if time.time() - page.stat().st_mtime > 86400:
+                shutil.rmtree(page.parent, ignore_errors=True)
         out = Path(tempfile.mkdtemp(prefix="miox-")) / f"{path.name}.html"
         said = io.StringIO()
         with contextlib.redirect_stderr(said):
             status = self.preview(argparse.Namespace(path=path, to=str(out), browser=False))
         if status:
-            sys.stderr.write(said.getvalue())
+            if sys.stderr:  # none when Windows starts the command without a console
+                sys.stderr.write(said.getvalue())
             out.write_text(document(path.name, said.getvalue().strip(), []), encoding="utf-8")
-        webbrowser.open(out.as_uri())
+        if sys.platform.startswith("linux"):
+            self._serve(out)
+            shutil.rmtree(out.parent, ignore_errors=True)
+        else:
+            webbrowser.open(out.as_uri())
         return status
+
+    @staticmethod
+    def _serve(page: Path, patience: float = 60.0) -> None:
+        """Opens the page in the web browser from an address of this computer, which answers
+        once: a browser installed as a snap or Flatpak cannot read a file in the temporary
+        folder. The address holds a secret, so no other user of the computer gets the page."""
+        import http.server
+        import secrets
+        import threading
+        import webbrowser
+        from urllib.parse import quote
+
+        body = page.read_bytes()
+        address = f"/{secrets.token_urlsafe(16)}/{quote(page.name)}"
+        served = threading.Event()
+
+        class Once(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != address:
+                    return self.send_error(404)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                served.set()
+
+            def log_message(self, *args):
+                pass
+
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Once) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            if webbrowser.open(f"http://127.0.0.1:{server.server_port}{address}"):
+                served.wait(patience)
+            server.shutdown()
 
     def thumbnail(self, args: argparse.Namespace) -> int:
         """Status 2 when the file has no thumbnail (neither spectroscopy data nor an image, or

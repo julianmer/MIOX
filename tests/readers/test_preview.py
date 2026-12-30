@@ -19,9 +19,10 @@
 #*************#
 from __future__ import annotations
 
-from pathlib import Path
-from urllib.parse import urlparse
-from urllib.request import url2pathname
+import os
+import sys
+import urllib.error
+import urllib.request
 
 import numpy as np
 import pytest
@@ -179,19 +180,45 @@ def test_thumbnail_of_spectroscopy_data_is_its_lines_alone():
     assert [line.get_linewidth() * large.dpi / 72 for line in large.axes[0].lines] == [8.0]
 
 
-def test_browser_opens_the_page_or_one_saying_why_there_is_none(tmp_path, monkeypatch):
+@pytest.mark.parametrize("platform", sorted({sys.platform, "linux"}))
+def test_browser_opens_the_page_or_one_saying_why_there_is_none(tmp_path, monkeypatch, platform):
     opened = []
-    monkeypatch.setattr("webbrowser.open", opened.append)
+
+    def browser(url):  # reads the page as a web browser would: a file, or what is served once
+        reader = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opened.append((url, reader.open(url, timeout=30).read().decode("utf-8")))
+        return True
+
+    monkeypatch.setattr("webbrowser.open", browser)
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr("sys.platform", platform)
     assert main(["preview", str(mrs_file(tmp_path)), "--browser"]) == 0
-    page = Path(url2pathname(urlparse(opened[-1]).path))
-    assert page.name == "svs.nii.gz.html" and ">Spectrum</label>" in page.read_text("utf-8")
+    url, page = opened[-1]
+    assert url.endswith("/svs.nii.gz.html") and ">Spectrum</label>" in page
+    assert url.startswith("http://127.0.0.1:" if platform == "linux" else "file:")
     other = tmp_path / "notes.dat"
     other.write_bytes(b"\x00\x01" * 100)
+    monkeypatch.setattr("sys.stderr", None)  # as when Windows starts it without a console
     assert main(["preview", str(other), "--browser"]) == 2
-    page = Path(url2pathname(urlparse(opened[-1]).path))
-    assert "<h1>notes.dat</h1>" in page.read_text("utf-8")
-    assert "notes.dat has no page" in page.read_text("utf-8")
+    url, page = opened[-1]
+    assert "<h1>notes.dat</h1>" in page and "notes.dat has no page" in page
+    if platform == "linux":  # nothing stays behind, and the address answers no second time
+        assert not list(tmp_path.glob("miox-*"))
+        with pytest.raises(urllib.error.URLError):
+            browser(url)
+
+
+def test_browser_clears_the_pages_of_earlier_days(tmp_path, monkeypatch):
+    monkeypatch.setattr("webbrowser.open", lambda url: None)
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    old, new, other = (tmp_path / name / "file.html" for name in ("miox-old", "miox-new", "x"))
+    for page in (old, new, other):
+        page.parent.mkdir()
+        page.write_text("page")
+    for page in (old, other):
+        os.utime(page, (0, 0))
+    main(["preview", str(mrs_file(tmp_path)), "--browser"])
+    assert not old.parent.exists() and new.exists() and other.exists()
 
 
 @pytest.mark.parametrize("tags", [("DIM_COIL", "DIM_DYN", None), (None, None, None)])
