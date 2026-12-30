@@ -63,6 +63,8 @@ grep -q "notes.dat has no page" "$(sed 's|^file://||' "$OUT/opened")"
 echo "pages opened"
 
 echo "== Thumbnails by GNOME's thumbnailer"
+# its sandbox needs user namespaces: where they are not allowed, this says so
+su miox-test -c "bwrap --ro-bind / / true"
 cat > "$OUT/factory.py" <<'PY'
 import sys
 

@@ -28,6 +28,20 @@ namespace Miox
         private string file;
         private object site;
 
+        // The preview host calls from any of its threads; the window and the browser control
+        // belong to the thread that made them, so everything that touches them runs there.
+        private void OnWindow(Action action)
+        {
+            if (form.InvokeRequired)
+            {
+                form.Invoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
         public void Initialize(string pszFilePath, uint grfMode)
         {
             file = pszFilePath;
@@ -37,37 +51,45 @@ namespace Miox
         {
             parent = hwnd;
             bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-            form.Place(parent, bounds);
+            OnWindow(() => form.Place(parent, bounds));
         }
 
         public void SetRect(ref RECT rect)
         {
             bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-            form.Place(parent, bounds);
+            OnWindow(() => form.Place(parent, bounds));
         }
 
         public void DoPreview()
         {
-            form.Place(parent, bounds);
-            form.Visible = true;
-            form.Preview(file);
+            OnWindow(() =>
+            {
+                form.Place(parent, bounds);
+                form.Visible = true;
+                form.Preview(file);
+            });
         }
 
         public void Unload()
         {
-            form.Clear();
-            form.Visible = false;
+            OnWindow(() =>
+            {
+                form.Clear();
+                form.Visible = false;
+            });
             file = null;
         }
 
         public void SetFocus()
         {
-            form.Focus();
+            OnWindow(() => form.Focus());
         }
 
         public void QueryFocus(out IntPtr phwnd)
         {
-            phwnd = PreviewForm.GetFocus();
+            IntPtr focus = IntPtr.Zero;
+            OnWindow(() => focus = PreviewForm.GetFocus());
+            phwnd = focus;
         }
 
         public uint TranslateAccelerator(ref MSG pmsg)
@@ -87,7 +109,9 @@ namespace Miox
 
         public void GetWindow(out IntPtr phwnd)
         {
-            phwnd = form.Handle;
+            IntPtr window = IntPtr.Zero;
+            OnWindow(() => window = form.Handle);
+            phwnd = window;
         }
 
         public void ContextSensitiveHelp(bool fEnterMode)
