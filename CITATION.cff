@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use MIOX, please cite it as below."
+type: software
+title: "MIOX"
+abstract: "Open any MR file from any vendor into one object: data, geometry, all metadata."
+authors:
+  - family-names: Merkofer
+    given-names: Julian P.
+    email: j.p.merkofer@tue.nl
+license: BSD-3-Clause
+repository-code: "https://github.com/julianmer/MIOX"
+url: "https://github.com/julianmer/MIOX"
+keywords:
+  - MRS
+  - MRI
+  - spectroscopy
+  - NIfTI-MRS
+  - DICOM
