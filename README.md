@@ -46,9 +46,9 @@ Python, so nothing else has to be installed.
 
 | System | File | After installing |
 |---|---|---|
-| macOS 12 or later (Apple silicon) | `.dmg` | Drag MIOX to Applications and open it once. Then select a file in Finder and press the space bar. |
-| Windows 10 and 11 (64-bit Intel/AMD) | `-setup.exe` | Select a file in Explorer and switch on the preview pane (Alt+P). |
-| Linux (Debian, Ubuntu) | `.deb` | Install with `sudo apt install ./miox_*.deb`. Files get thumbnails and "Open with MIOX Preview". |
+| macOS 12 or later | `.dmg`: `arm64` for Apple silicon, `x86_64` for Intel | Drag MIOX to Applications and open it once. Then select a file in Finder and press the space bar. Files also get thumbnails. |
+| Windows 10 and 11 (64-bit Intel/AMD) | `-setup.exe` | Select a file in Explorer and switch on the preview pane (Alt+P). Files also get thumbnails, "Open with MIOX Preview" and the `miox` command in a terminal. |
+| Linux (Debian, Ubuntu) | `.deb`: `amd64` or `arm64` | Install with `sudo apt install ./miox_*.deb`. Files get thumbnails, "Open with MIOX Preview" and the `miox` command in a terminal. |
 
 The Mac app is not notarized and the Windows setup is not signed: macOS asks you to allow the app
 once under System Settings → Privacy & Security → Open Anyway, and Windows may ask before the
