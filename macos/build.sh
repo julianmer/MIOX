@@ -80,6 +80,18 @@ rm -rf "$LIB/python$PYTHON_VERSION"/{test,idlelib,tkinter,turtledemo,ensurepip} 
     "$LIB/python$PYTHON_VERSION/site-packages"/pip "$LIB/python$PYTHON_VERSION/site-packages"/pip-* \
     "$LIB"/tcl9* "$LIB"/tk9* "$LIB"/itcl* "$LIB"/thread* "$LIB"/libtcl* \
     "$APPEX/Contents/Resources/python/include"
+# matplotlib's font list, of the fonts it brings itself: handed to matplotlib by the extensions,
+# whose first picture would otherwise wait many seconds while it lists the fonts of the Mac
+MPLCONFIGDIR="$BUILD/fonts" "$PY" -I -c '
+import glob, json, os, sys
+import matplotlib.font_manager
+[made] = glob.glob(os.environ["MPLCONFIGDIR"] + "/fontlist-*.json")
+fonts = json.load(open(made))
+for kind in ("ttflist", "afmlist"):
+    fonts[kind] = [font for font in fonts[kind] if not os.path.isabs(font["fname"])]
+json.dump(fonts, open(os.path.join(sys.argv[1], os.path.basename(made)), "w"))
+' "$APPEX/Contents/Resources/python"
+rm -rf "$BUILD/fonts"
 # the sandbox cannot write bytecode into the bundle: compile it now, valid whatever the file times
 "$PY" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$APPEX/Contents/Resources/python/lib"
 fi

@@ -39,7 +39,16 @@ final class EmbeddedPython {
         setenv("PYTHONHOME", home.path, 1)
         setenv("PYTHONNOUSERSITE", "1", 1)
         setenv("PYTHONDONTWRITEBYTECODE", "1", 1)
-        setenv("MPLCONFIGDIR", caches.appendingPathComponent("matplotlib").path, 1)
+        // matplotlib's font list as the bundle brings it, unless one is there: without a list
+        // the first picture waits many seconds while matplotlib lists the fonts of the Mac
+        let fonts = caches.appendingPathComponent("matplotlib")
+        try? FileManager.default.createDirectory(at: fonts, withIntermediateDirectories: true)
+        let brought = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
+        for list in brought where list.hasPrefix("fontlist-") {
+            try? FileManager.default.copyItem(at: home.appendingPathComponent(list),
+                                              to: fonts.appendingPathComponent(list))
+        }
+        setenv("MPLCONFIGDIR", fonts.path, 1)
         setenv("MPLBACKEND", "Agg", 1)
         let initialize = try symbol("Py_InitializeEx", (@convention(c) (Int32) -> Void).self)
         let saveThread = try symbol("PyEval_SaveThread", (@convention(c) () -> OpaquePointer?).self)
