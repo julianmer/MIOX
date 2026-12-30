@@ -31,7 +31,7 @@ import miox
 from miox.cli import main
 from miox.data import MRSData, Provenance
 from miox.meta import Meta
-from miox.preview import Preview
+from miox.preview import Preview, thumbnail
 from miox.quicklook import Page
 
 FREQUENCY = 123.2  # MHz, 3 T
@@ -147,12 +147,13 @@ def png_size(path) -> tuple[int, int]:
     return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
 
 
-def test_thumbnail_of_spectroscopy_data_an_image_and_nothing_else(tmp_path, capsys):
+def test_thumbnail_of_spectroscopy_data_an_image_and_nothing_else(tmp_path, capsys,
+                                                                  monkeypatch):
     import nibabel as nib
 
     out = tmp_path / "thumbnail.png"
     assert main(["thumbnail", str(mrs_file(tmp_path)), str(out), "--size", "256"]) == 0
-    assert png_size(out) == (256, 144)  # the quick-look picture, 16:9
+    assert png_size(out) == (256, 192)  # the lines of the quick-look picture, 4:3
     volume = np.arange(20 * 10 * 4, dtype=np.float32).reshape(20, 10, 4)
     image = tmp_path / "image.nii"
     nib.Nifti1Image(volume, np.diag([1.0, 3.0, 5.0, 1.0])).to_filename(image)
@@ -163,6 +164,19 @@ def test_thumbnail_of_spectroscopy_data_an_image_and_nothing_else(tmp_path, caps
     out.unlink()
     assert main(["thumbnail", str(other), str(out)]) == 2
     assert not out.exists() and "no known format" in capsys.readouterr().err
+    monkeypatch.setattr("miox.preview.THUMBNAIL_LIMIT", 100)
+    assert main(["thumbnail", str(image), str(out)]) == 2
+    assert not out.exists() and "too large for a thumbnail" in capsys.readouterr().err
+
+
+def test_thumbnail_of_spectroscopy_data_is_its_lines_alone():
+    figure = thumbnail([dataset(peak(2.01) + peak(3.03, 0.8), name="x")], 256)
+    axes = figure.axes[0]
+    assert not axes.axison and axes.lines and not any(t.get_visible() for t in figure.texts)
+    assert [line.get_linewidth() * figure.dpi / 72 for line in axes.lines] == [2.0]  # pixels
+    assert tuple(figure.get_size_inches() * figure.dpi) == (256, 192)
+    large = thumbnail([dataset(peak(2.01), name="x")], 1024)
+    assert [line.get_linewidth() * large.dpi / 72 for line in large.axes[0].lines] == [8.0]
 
 
 def test_browser_opens_the_page_or_one_saying_why_there_is_none(tmp_path, monkeypatch):

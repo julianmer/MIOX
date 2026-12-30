@@ -29,6 +29,8 @@ from miox.data import BasisSet, MRImage, MRSData
 from miox.quicklook import METABOLITE_SCALE, BasisPage, ImagePage, Page, Plot
 
 COLOURS = ("#1f4e79", "#c0392b", "#2e7d32", "#6a1b9a")
+THUMBNAIL = (12.0, 9.0)  # inches of a spectroscopy thumbnail before it is scaled: 4:3
+THUMBNAIL_LIMIT = 64 * 2 ** 20  # bytes of a file (or folder) read for a thumbnail
 TRANSFORM = "spectrum: first point halved, zero-filled twice, real part"
 
 
@@ -230,16 +232,25 @@ def preview(path_or_datasets, save: str | Path | None = None, dpi: int = 100,
     return shown.figure
 
 
-def thumbnail(datasets: list, title: str = "", source: Path | None = None,
+def thumbnail(datasets: list, size: int = 256, title: str = "", source: Path | None = None,
               notes: tuple[str, ...] = ()) -> Figure | None:
-    """The small picture a file manager shows for a file: of spectroscopy data the quick-look
-    picture without its title (the file manager names the file, and a sandboxed thumbnailer is
-    handed the file under another name), of an image the first plane of its Quick Look page (in
-    the window of that page); None for everything else. Saved with as many dots per inch as
-    give the wanted pixels."""
+    """The small picture a file manager shows for a file, ``size`` pixels on its longer side
+    (saved at the figure's own dpi): of spectroscopy data the lines of the main panel of the
+    quick-look picture alone, drawn thick, without axis or text; of an image the first plane of
+    its Quick Look page (in the window of that page); None for everything else."""
     if any(isinstance(d, MRSData) for d in datasets):
         figure = Preview(datasets, title, None, source, notes).figure
-        figure.texts[0].set_visible(False)
+        main, *beside = figure.axes
+        for artist in (*figure.texts, *main.texts, *beside, main.get_legend()):
+            if artist is not None:
+                artist.set_visible(False)
+        main.set_title("")
+        main.set_axis_off()
+        main.set_position((0.04, 0.06, 0.92, 0.88))
+        figure.set_size_inches(*THUMBNAIL)
+        figure.set_dpi(size / max(THUMBNAIL))
+        for line in main.lines:  # two pixels wide, more on large thumbnails
+            line.set_linewidth(max(2.0, size / 128) * 72 / figure.dpi)
         return figure
     image = next((d for d in datasets if isinstance(d, MRImage) and "frequency" not in d.dims),
                  None)
@@ -249,7 +260,7 @@ def thumbnail(datasets: list, title: str = "", source: Path | None = None,
     planes = page.planes()
     plane, across, down = planes[0][1:4] if planes else (page.volume.reshape(1, -1), 1.0, 1.0)
     wide, high = plane.shape[1] * across, plane.shape[0] * down
-    figure = Figure(figsize=(wide / max(wide, high), high / max(wide, high)))
+    figure = Figure(figsize=(wide / max(wide, high), high / max(wide, high)), dpi=size)
     axes = figure.add_axes((0, 0, 1, 1))
     axes.imshow(page.shown(plane), cmap="gray", vmin=page.window[0], vmax=page.window[1],
                 aspect="auto")

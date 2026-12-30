@@ -349,25 +349,28 @@ class CLI:
 
     def thumbnail(self, args: argparse.Namespace) -> int:
         """Status 2 when the file has no thumbnail (neither spectroscopy data nor an image, or
-        too large for a preview), 1 when it cannot be read."""
-        from miox.preview import thumbnail  # matplotlib only when drawing
+        larger than THUMBNAIL_LIMIT, which a file manager would read for every file it lists),
+        1 when it cannot be read."""
+        from miox.preview import THUMBNAIL_LIMIT, thumbnail  # matplotlib only when drawing
         from miox.quicklook import Oversize, load
 
         if Sniffer().sniff(args.path).format == Format.UNKNOWN:
             print(f"miox thumbnail: {args.path.name} is of no known format", file=sys.stderr)
+            return 2
+        if Oversize.bytes(args.path) > THUMBNAIL_LIMIT:
+            print(f"miox thumbnail: {args.path.name} is too large for a thumbnail",
+                  file=sys.stderr)
             return 2
         try:
             datasets, notes = load(args.path)
         except ReaderError as e:
             print(f"miox thumbnail: {e}", file=sys.stderr)
             return 1
-        figure = None
-        if not any(isinstance(d, Oversize) for d in datasets):
-            figure = thumbnail(datasets, args.path.name, args.path, notes)
+        figure = thumbnail(datasets, args.size, args.path.name, args.path, notes)
         if figure is None:
             print(f"miox thumbnail: {args.path.name} has no thumbnail", file=sys.stderr)
             return 2
-        figure.savefig(args.to, dpi=args.size / max(figure.get_size_inches()), format="png")
+        figure.savefig(args.to, dpi=figure.dpi, format="png")
         return 0
 
 

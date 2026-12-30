@@ -87,7 +87,7 @@ for name in ("spectrum.nii.gz", "image.nii", "notes.dat"):
     picture.savev(f"{out}/{name}.png", "png", [], [])
     sizes[name] = (picture.get_width(), picture.get_height())
     print(f"{name}: {sizes[name][0]} x {sizes[name][1]}")
-assert sizes == {"spectrum.nii.gz": (256, 144), "image.nii": (256, 192), "notes.dat": None}, sizes
+assert sizes == {"spectrum.nii.gz": (256, 192), "image.nii": (256, 192), "notes.dat": None}, sizes
 PY
 su miox-test -c "python3 $OUT/factory.py $OUT $FILES"
 
