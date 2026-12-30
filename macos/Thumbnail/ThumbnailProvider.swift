@@ -59,6 +59,12 @@ final class ThumbnailProvider: QLThumbnailProvider {
         guard status == "0", let data = try? Data(contentsOf: out),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            if status != "2" {  // 2: a kind of file without a thumbnail, nothing went wrong
+                let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                try? "\(file.path)\n\(message)".write(
+                    to: caches.appendingPathComponent("last-error.log"), atomically: true,
+                    encoding: .utf8)
+            }
             throw PreviewError.failed("status \(status): \(message)")
         }
         return picture
