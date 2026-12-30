@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds MIOX.app: a small host app carrying the Quick Look extension, which holds a standalone
 # Python with MIOX installed and runs it inside its own process (a sandboxed extension may not
-# start other programs). Signed ad hoc, not notarized.
+# start other programs), and the thumbnail extension, which gives Finder the pictures of MR data
+# files with that same Python. Signed ad hoc, not notarized.
 # Usage: macos/build.sh [--quick] [--install] [--dmg]
 #   --quick    keep the bundled Python of the last build (Swift and Info.plist changes only)
 #   --install  copy the app to ~/Applications, register the extension and reset Quick Look.
@@ -14,6 +15,7 @@ SRC="$ROOT/macos"
 BUILD="$SRC/build"
 APP="$BUILD/MIOX.app"
 APPEX="$APP/Contents/PlugIns/MIOXQuickLook.appex"
+THUMBNAILS="$APP/Contents/PlugIns/MIOXThumbnail.appex"
 PYTHON_VERSION="3.12"
 version() { sed -n 's/^__version__ = "\(.*\)"/\1/p' "$1"; }  # __version__ of a miox/__init__.py
 VERSION="$(version "$ROOT/miox/__init__.py")"
@@ -34,6 +36,10 @@ EXTENSIONS=(dat 7 rda sdat spar ima basis coord table print mrui dpt ddf cmplx r
             exar1 examcard pro mode ymf phantom fts v mod con src)
 TYPES=(io.github.julianmer.miox.mr-data org.nema.dicom gov.nih.nifti-1 org.gnu.gnu-zip-archive
        org.napari.napari.h5 com.mathworks.workspace public.data)
+# thumbnails not of files without an extension (Finder would ask about every such file it lists)
+# and not of DICOM, where macOS uses its own thumbnail whatever is claimed here
+THUMBNAIL_TYPES=(io.github.julianmer.miox.mr-data gov.nih.nifti-1 org.gnu.gnu-zip-archive
+                 org.napari.napari.h5 com.mathworks.workspace)
 
 QUICK=0 INSTALL=0 DMG=0
 for arg in "$@"; do
@@ -54,7 +60,8 @@ else
     rm -rf "$BUILD"
 fi
 [[ -n $VERSION ]] || { echo "no __version__ found for the app's version" >&2; exit 1; }
-mkdir -p "$APP/Contents/MacOS" "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources" \
+    "$THUMBNAILS/Contents/MacOS"
 
 PY="$APPEX/Contents/Resources/python/bin/python3"
 if [[ $QUICK == 0 ]]; then
@@ -88,21 +95,31 @@ plist "$SRC/App/Info.plist" "${EXTENSIONS[*]}" "                    " "__EXTENSI
     > "$APP/Contents/Info.plist"
 plist "$SRC/QuickLook/Info.plist" "${TYPES[*]}" "                " "__TYPES__" \
     > "$APPEX/Contents/Info.plist"
+plist "$SRC/Thumbnail/Info.plist" "${THUMBNAIL_TYPES[*]}" "                " "__TYPES__" \
+    > "$THUMBNAILS/Contents/Info.plist"
 swiftc -O -target "$TARGET" -o "$APP/Contents/MacOS/MIOX" "$SRC/App/main.swift"
 swiftc -O -target "$TARGET" -parse-as-library -application-extension \
     -module-name MIOXQuickLook -framework QuickLookUI \
     -Xlinker -e -Xlinker _NSExtensionMain \
-    -o "$APPEX/Contents/MacOS/MIOXQuickLook" "$SRC/QuickLook/PreviewProvider.swift"
+    -o "$APPEX/Contents/MacOS/MIOXQuickLook" \
+    "$SRC/QuickLook/EmbeddedPython.swift" "$SRC/QuickLook/PreviewProvider.swift"
+swiftc -O -target "$TARGET" -parse-as-library -application-extension \
+    -module-name MIOXThumbnail -framework QuickLookThumbnailing \
+    -Xlinker -e -Xlinker _NSExtensionMain \
+    -o "$THUMBNAILS/Contents/MacOS/MIOXThumbnail" \
+    "$SRC/QuickLook/EmbeddedPython.swift" "$SRC/Thumbnail/ThumbnailProvider.swift"
 
 echo "== Signing (ad hoc, this Mac only)"
 codesign --force --sign - --entitlements "$SRC/QuickLook/QuickLook.entitlements" "$APPEX"
+codesign --force --sign - --entitlements "$SRC/QuickLook/QuickLook.entitlements" "$THUMBNAILS"
 codesign --force --sign - "$APP"
 du -sh "$APP"
 
 echo "== Cancellation test (the extension's code without Quick Look, ten synthetic tracts)"
 TEST="$BUILD/cancellation"
 rm -rf "$TEST" && mkdir -p "$TEST/files" "$TEST/tmp"
-cat "$SRC/QuickLook/PreviewProvider.swift" "$SRC/Tests/CancellationTest.swift" > "$TEST/main.swift"
+cat "$SRC/QuickLook/EmbeddedPython.swift" "$SRC/QuickLook/PreviewProvider.swift" \
+    "$SRC/Tests/CancellationTest.swift" > "$TEST/main.swift"
 swiftc -O -target "$TARGET" -framework QuickLookUI -o "$TEST/test" "$TEST/main.swift"
 ln -s "$APPEX/Contents/Resources/python" "$TEST/python"  # where the extension looks for it
 PYTHONDONTWRITEBYTECODE=1 "$PY" -I -c '
@@ -123,7 +140,9 @@ if [[ $INSTALL == 1 ]]; then
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
         -f "$HOME/Applications/MIOX.app"
     pluginkit -a "$HOME/Applications/MIOX.app/Contents/PlugIns/MIOXQuickLook.appex"
+    pluginkit -a "$HOME/Applications/MIOX.app/Contents/PlugIns/MIOXThumbnail.appex"
     pluginkit -e use -i io.github.julianmer.miox.quicklook
+    pluginkit -e use -i io.github.julianmer.miox.thumbnail
     qlmanage -r >/dev/null && qlmanage -r cache >/dev/null
     echo "Installed. Select a spectroscopy file in Finder and press space."
 fi
