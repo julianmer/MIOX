@@ -5,8 +5,8 @@
 ; /ALLUSERS on the command line installs for everyone, which programs run as administrator need:
 ; they do not see classes registered for one user). The handlers are .NET Framework classes: they
 ; are registered here the way regasm /codebase would, the preview handler to run in Explorer's
-; preview host, and named for every claimed file extension (build\extensions.iss, written by
-; build.ps1 from the list of the macOS build).
+; preview host, and named for every claimed file extension that has no handler of another program
+; (build\extensions.iss, written by build.ps1 from the list of the macOS build).
 
 #define Clsid "{{bb64d488-3ae1-46f4-badb-be075220336c}"
 #define ClassKey "Software\Classes\CLSID\" + Clsid
@@ -42,6 +42,10 @@ FinishedLabelNoIcons=MIOX is installed. In Explorer, switch on the preview pane 
 
 [Files]
 Source: "build\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[UninstallDelete]
+; what the handlers keep: the font list, the browser control's data, the last error
+Type: filesandordirs; Name: "{localappdata}\MIOX"
 
 [Registry]
 Root: HKA; Subkey: "{#ClassKey}"; ValueType: string; ValueData: "MIOX preview"; Flags: uninsdeletekey
@@ -91,6 +95,26 @@ begin
   Result := ExpandConstant('{app}\preview\MioxPreviewHandler.dll');
   StringChangeEx(Result, '\', '/', True);
   Result := 'file:///' + Result;
+end;
+
+// Whether MIOX may name its handler (Kind: preview or thumbnail) for the extension: when no
+// handler is named for it yet, or MIOX's own of an earlier installation.
+function Unclaimed(Extension, Kind: String): Boolean;
+var
+  Key, Named, Own: String;
+begin
+  if Kind = 'preview' then
+  begin
+    Key := '{8895b1c6-b41f-4c1c-a562-0d564250836f}';
+    Own := '{bb64d488-3ae1-46f4-badb-be075220336c}';
+  end
+  else
+  begin
+    Key := '{e357fccd-a995-4576-b01f-234630154e96}';
+    Own := '{3a0000e8-cc57-422c-b9d6-5b0d13848a3f}';
+  end;
+  Result := not RegQueryStringValue(HKEY_CLASSES_ROOT, '.' + Extension + '\shellex\' + Key, '', Named)
+    or (Named = '') or (CompareText(Named, Own) = 0);
 end;
 
 // Where the search path is kept: of everyone, or of the user who installs.

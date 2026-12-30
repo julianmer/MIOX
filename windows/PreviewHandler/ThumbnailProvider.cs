@@ -1,8 +1,8 @@
 // The thumbnail handler: Explorer, in a host process it keeps for thumbnails, hands the file over
 // as a stream. The stream is copied to a temporary file under the file's own name, the installed
 // Python writes the picture (miox thumbnail) and the picture goes back as a bitmap. A file MIOX
-// has no picture for, one over the size limit, a file that needs another one beside it and a
-// failure leave the icon Explorer shows anyway.
+// has no picture for, one over the size limit, a compressed file that is no NIfTI file, a file
+// that needs another one beside it and a failure leave the icon Explorer shows anyway.
 
 using System;
 using System.Diagnostics;
@@ -34,7 +34,10 @@ namespace Miox
             phbmp = IntPtr.Zero;
             pdwAlpha = Opaque;
             stream.Stat(out var about, 0);
-            if (about.cbSize > Limit || string.IsNullOrEmpty(about.pwcsName))
+            string name = about.pwcsName ?? "";
+            const StringComparison plain = StringComparison.OrdinalIgnoreCase;
+            if (about.cbSize > Limit || name == ""
+                || (name.EndsWith(".gz", plain) && !name.EndsWith(".nii.gz", plain)))
             {
                 throw new COMException("no thumbnail", Failure);
             }
@@ -43,7 +46,7 @@ namespace Miox
             Directory.CreateDirectory(folder);
             try
             {
-                string file = Path.Combine(folder, Path.GetFileName(about.pwcsName));
+                string file = Path.Combine(folder, Path.GetFileName(name));
                 Copy(file);
                 string picture = Path.Combine(folder, "thumbnail.png");
                 if (!Draw(file, picture, cx))
@@ -107,7 +110,7 @@ namespace Miox
                 CreateNoWindow = true,
             };
             start.EnvironmentVariables["MPLBACKEND"] = "Agg";
-            start.EnvironmentVariables["MPLCONFIGDIR"] = PreviewForm.Data("matplotlib");
+            start.EnvironmentVariables["MPLCONFIGDIR"] = PreviewForm.Fonts();
             using (Process python = Process.Start(start))
             {
                 if (!python.WaitForExit(Deadline))

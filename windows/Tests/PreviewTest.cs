@@ -1,8 +1,9 @@
 // Asks the installed preview handler for the preview of a file the way Explorer does: finds the
 // handler registered for the file's extension, has it created in the preview host (prevhost.exe),
 // names the file, hands over a window and waits. Then it says what the window holds (a page: the
-// browser control is there; a message: it is not), saves a picture of the window and compares
-// with what was expected. Usage: PreviewTest <file> <picture.png> page|message [seconds]
+// browser control is there; a message: it is not), saves a picture of the window, compares with
+// what was expected and checks that unloading takes the browser control away again.
+// Usage: PreviewTest <file> <picture.png> page|message [seconds]
 // (and PreviewTest thumbnail ...: ThumbnailTest.cs)
 
 using System;
@@ -79,7 +80,7 @@ namespace Miox
             {
                 Application.DoEvents();
                 Thread.Sleep(50);
-                if (!browser && Browser(window.Handle))
+                if (!browser && Browser(window.Handle, true))
                 {
                     browser = true;
                     settled = DateTime.Now.AddSeconds(5);  // time to draw the page
@@ -99,24 +100,35 @@ namespace Miox
                 shot.Save(picture, ImageFormat.Png);
             }
             preview.Unload();
+            for (int turn = 0; turn < 20; turn++)
+            {
+                Application.DoEvents();
+                Thread.Sleep(50);
+            }
+            bool left = Browser(window.Handle, false);
             Marshal.FinalReleaseComObject(handler);
             window.Close();
 
             string found = browser ? "page" : "message";
             Console.WriteLine(Path.GetFileName(file) + ": " + found + " (expected " + expected
                               + "), picture " + picture);
-            return found == expected ? 0 : 1;
+            if (left)
+            {
+                Console.WriteLine("the browser control is still there after unloading");
+            }
+            return found == expected && !left ? 0 : 1;
         }
 
-        // Whether a visible window of the browser control lies inside the window.
-        private static bool Browser(IntPtr window)
+        // Whether a window of the browser control lies inside the window (a visible one only).
+        private static bool Browser(IntPtr window, bool visible)
         {
             bool found = false;
             EnumChildWindows(window, (hwnd, lParam) =>
             {
                 var name = new StringBuilder(256);
                 GetClassName(hwnd, name, name.Capacity);
-                if (name.ToString().StartsWith("Chrome_WidgetWin") && IsWindowVisible(hwnd))
+                if (name.ToString().StartsWith("Chrome_WidgetWin")
+                    && (!visible || IsWindowVisible(hwnd)))
                 {
                     found = true;
                 }

@@ -3,8 +3,9 @@
 # installed Python write sample files, asks the registered preview handler for their previews the
 # way Explorer does (Tests\PreviewTest.cs; a picture of each is saved) and Windows for their
 # thumbnails (Tests\ThumbnailTest.cs), runs the miox command and the Open with command, then
-# uninstalls and checks that the registration and the search path entry are gone. Needs the
-# Microsoft Edge WebView2 Runtime and a desktop session.
+# uninstalls and checks that the registration and the search path entry are gone, and that a
+# handler another program had named for an extension is as it was. Needs the Microsoft Edge
+# WebView2 Runtime and a desktop session.
 # Usage: pwsh windows\test.ps1 [folder for pictures]
 param([string]$Out = (Join-Path $PSScriptRoot "build\pictures"))
 $ErrorActionPreference = "Stop"
@@ -26,6 +27,10 @@ function SearchPath {  # as stored, variables not expanded
 }
 $before = SearchPath
 New-Item -ItemType Directory -Force $Out | Out-Null
+# the handler of another program, named for one extension: the installer is to leave it alone
+$foreign = "$classes\.mha\shellex\$handlers"
+$other = "{11111111-2222-3333-4444-555555555555}"
+New-Item -Force $foreign -Value $other | Out-Null
 
 Write-Host "== Install ($(if ($admin) { 'for everyone' } else { 'for the current user' }))"
 $mode = if ($admin) { "/ALLUSERS" } else { "/CURRENTUSER" }
@@ -35,15 +40,18 @@ $python = "$app\python\python.exe"
 if (-not (Test-Path "$class\InprocServer32")) { throw "the preview handler is not registered" }
 $named = (Get-ItemProperty "$classes\.rda\shellex\$handlers").'(default)'
 if ($named -ne (Split-Path -Leaf $class)) { throw ".rda does not name the handler: $named" }
+$named = (Get-ItemProperty $foreign).'(default)'
+if ($named -ne $other) { throw "the handler of another program was replaced: $named" }
 
 Write-Host "== The miox command on the search path"
 if ((SearchPath) -ne "$before;$app\bin") { throw "search path: $(SearchPath)" }
 & "$app\bin\miox.cmd" --version
 
-Write-Host "== Sample files: a spectrum, an image, a file that is no MR data"
+Write-Host "== Sample files: a spectrum (also compressed), an image, files that are no MR data"
 $files = Join-Path ([IO.Path]::GetTempPath()) "miox test files"  # a space, as in real folders
 New-Item -ItemType Directory -Force $files | Out-Null
 @'
+import gzip
 import sys
 import nibabel as nib
 import numpy as np
@@ -58,6 +66,8 @@ spectrum.header["pixdim"][4] = 2.5e-4
 extension = b'{"SpectrometerFrequency": [123.2], "ResonantNucleus": ["1H"]}'
 spectrum.header.extensions.append(nib.nifti1.Nifti1Extension(44, extension))
 spectrum.to_filename(f"{folder}/spectrum.nii")
+spectrum.to_filename(f"{folder}/spectrum.nii.gz")
+gzip.open(f"{folder}/archive.gz", "wb").write(b"no MR data")
 x, y, z = np.meshgrid(*(np.linspace(-1, 1, n) for n in (64, 48, 16)), indexing="ij")
 ball = (x ** 2 + y ** 2 + z ** 2 < 0.6).astype(np.float32) * (2 + x)
 nib.Nifti1Image(ball, np.diag([2.0, 2.0, 4.0, 1.0])).to_filename(f"{folder}/image.nii")
@@ -66,15 +76,24 @@ open(f"{folder}/notes.dat", "wb").write(b"\x00\x01" * 100)
 
 Write-Host "== Previews by the handler, in Explorer's preview host"
 $failed = @()
-foreach ($case in @("spectrum.nii", "page"), @("image.nii", "page"), @("notes.dat", "message")) {
+foreach ($case in @("spectrum.nii", "page"), @("spectrum.nii.gz", "page"), @("image.nii", "page"),
+                  @("notes.dat", "message")) {
     $PSNativeCommandUseErrorActionPreference = $false
     & "$build\tests\PreviewTest.exe" "$files\$($case[0])" "$Out\$($case[0]).png" $case[1]
     if ($LASTEXITCODE -ne 0) { $failed += $case[0] }
     $PSNativeCommandUseErrorActionPreference = $true
 }
 
+Write-Host "== The font list the installer brought is the one matplotlib uses"
+$shipped = Get-ChildItem "$app\python\fontlist-*.json"
+$used = "$env:LOCALAPPDATA\MIOX\matplotlib\$($shipped.Name)"
+if ((Get-FileHash $shipped).Hash -ne (Get-FileHash $used).Hash) {
+    throw "matplotlib made a font list of its own: $used"
+}
+
 Write-Host "== Thumbnails, as Explorer's folder views ask for them"
-foreach ($case in @("spectrum.nii", "picture"), @("image.nii", "picture"), @("notes.dat", "none")) {
+foreach ($case in @("spectrum.nii", "picture"), @("spectrum.nii.gz", "picture"),
+                  @("image.nii", "picture"), @("notes.dat", "none"), @("archive.gz", "none")) {
     $PSNativeCommandUseErrorActionPreference = $false
     & "$build\tests\PreviewTest.exe" thumbnail "$files\$($case[0])" `
         "$Out\$($case[0]).thumbnail.png" $case[1]
@@ -88,12 +107,18 @@ if ($offered -notcontains "MIOX.Preview") { throw ".rda does not offer MIOX Prev
 $command = (Get-ItemProperty "$classes\MIOX.Preview\shell\open\command").'(default)'
 Set-Content "$files\browser.cmd" '@echo %1> "%~dp0opened.txt"'
 $env:BROWSER = "$files\browser.cmd"
-$line = $command.Replace("%1", "$files\spectrum.nii")
-Start-Process cmd -ArgumentList "/c `"$line`"" -Wait -WindowStyle Hidden
+# a file MIOX has no page for gets one that says so
+foreach ($case in @("spectrum.nii", ">Spectrum</label>"), @("notes.dat", "notes.dat has no page")) {
+    Remove-Item -Force -ErrorAction Ignore "$files\opened.txt"
+    $line = $command.Replace("%1", "$files\$($case[0])")
+    Start-Process cmd -ArgumentList "/c `"$line`"" -Wait -WindowStyle Hidden
+    if (-not (Test-Path "$files\opened.txt")) { throw "Open with gave the browser no page: $line" }
+    $opened = (Get-Content "$files\opened.txt").Trim().Trim('"')
+    if ($opened -notlike "*$($case[0]).html*") { throw "Open with opened: $opened" }
+    $page = Get-Content -Raw ([Uri]$opened).LocalPath
+    if (-not $page.Contains($case[1])) { throw "the page of $($case[0]) lacks: $($case[1])" }
+}
 $env:BROWSER = $null
-if (-not (Test-Path "$files\opened.txt")) { throw "Open with gave the browser no page: $line" }
-$opened = Get-Content "$files\opened.txt"
-if ($opened -notlike "*spectrum.nii.html*") { throw "Open with opened: $opened" }
 
 $log = "$env:LOCALAPPDATA\MIOX\last-error.log"
 if (Test-Path $log) { Write-Host "-- last-error.log"; Get-Content $log }
@@ -106,6 +131,11 @@ if (Test-Path "$classes\.rda\shellex\$handlers") { throw ".rda still names it" }
 if (Test-Path $python) { throw "the files are still installed" }
 if (Test-Path "$classes\MIOX.Preview") { throw "Open with is still registered" }
 if ((SearchPath) -ne $before) { throw "search path after uninstalling: $(SearchPath)" }
+if ((Get-ItemProperty $foreign).'(default)' -ne $other) {
+    throw "the handler of another program is gone"
+}
+Remove-Item -Force $foreign
+if (Test-Path "$env:LOCALAPPDATA\MIOX\matplotlib") { throw "the font list is still there" }
 
 if ($failed) { throw "no preview as expected of: $failed (pictures in $Out)" }
 Write-Host "All checks passed. Pictures: $Out"

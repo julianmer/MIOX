@@ -74,7 +74,7 @@ namespace Miox
         {
             OnWindow(() =>
             {
-                form.Clear();
+                form.Release();
                 form.Visible = false;
             });
             file = null;
@@ -198,7 +198,7 @@ namespace Miox
                 RedirectStandardError = true,
             };
             start.EnvironmentVariables["MPLBACKEND"] = "Agg";
-            start.EnvironmentVariables["MPLCONFIGDIR"] = Data("matplotlib");
+            start.EnvironmentVariables["MPLCONFIGDIR"] = Fonts();
             Process process;
             try
             {
@@ -261,9 +261,17 @@ namespace Miox
                     }
                     var environment = await CoreWebView2Environment.CreateAsync(
                         null, Data("WebView2"));
+                    if (mine != request)
+                    {
+                        return;  // unloaded meanwhile, or another file was selected
+                    }
                     var created = new WebView2 { Dock = DockStyle.Fill, Visible = false };
                     Controls.Add(created);
                     await created.EnsureCoreWebView2Async(environment);
+                    if (created.IsDisposed)
+                    {
+                        return;  // unloaded meanwhile
+                    }
                     created.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                     created.CoreWebView2.Settings.AreDevToolsEnabled = false;
                     created.CoreWebView2.Settings.IsStatusBarEnabled = false;
@@ -279,6 +287,10 @@ namespace Miox
             }
             catch (Exception e)
             {
+                if (mine != request)
+                {
+                    return;  // unloaded meanwhile, or another file was selected
+                }
                 Failed(made, "MIOX could not show the preview: the Microsoft Edge WebView2 Runtime "
                              + "is missing or did not start.\n\n" + e.Message);
             }
@@ -328,6 +340,22 @@ namespace Miox
             Say("");
         }
 
+        // Clears, and ends the browser control with its processes: Explorer makes a handler for
+        // every file it shows, and a control that is only hidden stays as long as the preview host.
+        internal void Release()
+        {
+            Clear();
+            view = null;
+            for (int at = Controls.Count - 1; at >= 0; at--)
+            {
+                if (Controls[at] is WebView2 browser)
+                {
+                    Controls.RemoveAt(at);
+                    browser.Dispose();
+                }
+            }
+        }
+
         private void Say(string text)
         {
             message.Text = text;
@@ -354,6 +382,31 @@ namespace Miox
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MIOX",
                 name);
             Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        // The folder matplotlib keeps its font list in, holding the list the installer brought:
+        // matplotlib would otherwise list the fonts of the computer before its first picture.
+        internal static string Fonts()
+        {
+            string folder = Data("matplotlib");
+            string here = Path.GetDirectoryName(typeof(PreviewForm).Assembly.Location);
+            string home = Path.Combine(Path.GetDirectoryName(here), "python");
+            try
+            {
+                foreach (string list in Directory.GetFiles(home, "fontlist-*.json"))
+                {
+                    string copy = Path.Combine(folder, Path.GetFileName(list));
+                    if (!File.Exists(copy))
+                    {
+                        File.Copy(list, copy);
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // matplotlib then makes the list itself
+            }
             return folder;
         }
     }
