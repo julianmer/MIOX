@@ -70,10 +70,15 @@ echo "== Python $PYTHON_VERSION with MIOX"
 uv python install "cpython-$PYTHON_VERSION-macos-${ARCH/arm64/aarch64}" \
     --install-dir "$BUILD/pythons" >/dev/null
 cp -R "$(ls -d "$BUILD"/pythons/cpython-"$PYTHON_VERSION"*/ | head -1)" "$APPEX/Contents/Resources/python"
-uv pip install --quiet --python "$PY" --break-system-packages "$ROOT"
+# the packages as built for the macOS the app asks for, not for that of the Mac it is built on
+MACOSX_DEPLOYMENT_TARGET=12.0 uv pip install --quiet --python "$PY" --break-system-packages \
+    --python-platform "${ARCH/arm64/aarch64}-apple-darwin" "$ROOT"
 rm -rf "$BUILD/pythons"
-# what a preview never runs: test suites, installers, Tk and IDLE, C headers
 LIB="$APPEX/Contents/Resources/python/lib"
+newest="$(grep -h "^Tag:.*macosx_" "$LIB/python$PYTHON_VERSION/site-packages"/*.dist-info/WHEEL \
+    | sed 's/.*macosx_\([0-9]*\)_.*/\1/' | sort -n | tail -1)"
+[[ $newest -le 12 ]] || { echo "a package asks for macOS $newest, the app for 12" >&2; exit 1; }
+# what a preview never runs: test suites, installers, Tk and IDLE, C headers
 find "$LIB/python$PYTHON_VERSION/site-packages" -type d \( -name tests -o -name test \) -prune \
     -exec rm -rf {} +
 rm -rf "$LIB/python$PYTHON_VERSION"/{test,idlelib,tkinter,turtledemo,ensurepip} \
