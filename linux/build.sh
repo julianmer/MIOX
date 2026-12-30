@@ -65,10 +65,11 @@ trap 'rm -rf "$dir"' EXIT
 cp /usr/lib/miox/fontlist-*.json "$dir"
 # a sandbox hands the file over under a name with its last extension only: of the claimed
 # extensions, .gz is then a compressed NIfTI file, which is read by its full extension (a copy:
-# a link would be followed back to the other name)
+# a link would be followed back to the other name), unless it is larger than what gets a thumbnail
 case "$1" in
     *.nii.gz) ;;
-    *.gz) cp "$1" "$dir/file.nii.gz" && set -- "$dir/file.nii.gz" "$2" "$3" ;;
+    *.gz) [ "$(stat -c %s "$1")" -le 67108864 ] || exit 2
+          cp "$1" "$dir/file.nii.gz" && set -- "$dir/file.nii.gz" "$2" "$3" ;;
 esac
 MPLCONFIGDIR="$dir" /usr/lib/miox/python/bin/python3 -I -m miox thumbnail "$1" "$2" --size "$3"
 SH
