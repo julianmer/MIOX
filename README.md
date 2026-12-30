@@ -21,13 +21,37 @@ d.meta["EchoTime"], d.meta.source["EchoTime"], d.meta.vendor
 miox.view(d)                     # quick look in a window
 ```
 
+From the command line:
+
+```
+miox info meas.dat                 # data shape, standard keys and where each came from
+miox view meas.dat                 # quick look in a window
+miox preview meas.dat --browser    # the preview page in the web browser
+```
+
 ## Installation
+
+As a Python package:
 
 ```
 pip install pymiox
 ```
 
-or, for development,
+To see MR files in the file manager, download the installer for your system from the
+[latest release](https://github.com/julianmer/MIOX/releases/latest). Each one brings its own
+Python, so nothing else has to be installed.
+
+| System | File | After installing |
+|---|---|---|
+| macOS 12 or later (Apple silicon) | `.dmg` | Drag MIOX to Applications and open it once. Then select a file in Finder and press the space bar. |
+| Windows 10 and 11 (64-bit Intel/AMD) | `-setup.exe` | Select a file in Explorer and switch on the preview pane (Alt+P). |
+| Linux (Debian, Ubuntu) | `.deb` | Install with `sudo apt install ./miox_*.deb`. Files get thumbnails and "Open with MIOX Preview". |
+
+The Mac app is not notarized and the Windows setup is not signed: macOS asks you to allow the app
+once under System Settings → Privacy & Security → Open Anyway, and Windows may ask before the
+setup runs.
+
+For development:
 
 ```
 git clone https://github.com/julianmer/MIOX.git
