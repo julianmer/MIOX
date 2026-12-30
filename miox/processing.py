@@ -76,22 +76,6 @@ class Backend:
         return ops.namespace(a).maximum(a, b)
 
     @staticmethod
-    def at_least(x, low):
-        """*x* with every value below *low* raised to it."""
-        if ops.is_tf(x):
-            import tensorflow as tf
-            return tf.maximum(x, low)  # its clip takes no open bound
-        return ops.clip(x, low, None)
-
-    @staticmethod
-    def take_along(x, indices, axis):
-        """numpy.take_along_axis on the backend of *x*."""
-        if ops.is_tf(x):
-            import tensorflow as tf
-            return tf.experimental.numpy.take_along_axis(x, indices, axis)  # any axis
-        return ops.take_along(x, indices, axis)
-
-    @staticmethod
     def sign(x):
         return ops.namespace(x).sign(x)
 
@@ -226,7 +210,7 @@ class CoilCombination:
         if c == 1:
             return ops.cast_like(ops.full_like_shape(gram, ops.shape(gram)[:-1], 1.0), gram)
         values, vectors = ops.eigh(cov)
-        root = ops.sqrt(Backend.at_least(ops.real(values), 1e-300))
+        root = ops.sqrt(ops.clip(ops.real(values), 1e-300, None))
         eye = ops.cast_like(Backend.const(cov, np.broadcast_to(np.eye(c), ops.shape(cov))), cov)
         vectors = ops.where(ops.reshape(whiten, (-1, 1, 1)), vectors, eye)
         root = ops.where(ops.reshape(whiten, (-1, 1)), root, root * 0 + 1.0)
@@ -354,7 +338,7 @@ class ShiftProfile:
 
     def cost(self, phi, k, e):
         norm = ops.reshape(self.norm, (-1,) + (1,) * (len(ops.shape(k)) - 1))
-        return ops.sqrt(Backend.at_least(self.locked(phi, k, e), 0.0)) / norm
+        return ops.sqrt(ops.clip(self.locked(phi, k, e), 0.0, None)) / norm
 
 
 #**************************************************************************************************#
@@ -387,7 +371,7 @@ class Registration:
         # the first of the transients nearest the mean (ties within rounding, as with two)
         near = dist <= -ops.amax(-dist, axis=-1, keepdims=True) * (1 + 1e-9)
         nearest = ops.argmax(ops.cast(near, "int32"), axis=-1)
-        target = Backend.take_along(x, ops.reshape(nearest, (b, 1, 1)) * ops.cast(
+        target = ops.take_along(x, ops.reshape(nearest, (b, 1, 1)) * ops.cast(
             ops.full_like_shape(dist, (b, 1, n), 1.0), "int64"), axis=1)[:, 0]
         profile = ShiftProfile(x, target, first, last)
         nu = Backend.zeros(dist, (b, d))
@@ -399,7 +383,7 @@ class Registration:
             valid = ((((fb < fc) & (fb <= fa)) | ((fb < fa) & (fb <= fc)))
                      & (((xa < xb) & (xb < xc)) | ((xc < xb) & (xb < xa))))
             points, costs = ops.stack([xa, xb, xc]), ops.stack([fa, fb, fc])
-            best = Backend.take_along(points, Backend.argmin(costs, 0)[None], axis=0)[0]
+            best = ops.take_along(points, Backend.argmin(costs, 0)[None], axis=0)[0]
             offset = nu if step else Backend.zeros(dist, (b, d))
             usable = valid | expanding
             start = offset + ops.where(usable, xb, best) / sw_hz
@@ -535,7 +519,7 @@ class Registration:
         """Newton descent with the phase optimal at every shift (E + |Y|^2 - 2 |K|)."""
         for _ in range(steps):
             (k, k1, k2), (_, e1, e2) = profile.at(nu, derivatives=True)
-            mag = Backend.at_least(ops.abs(k), 1e-300)
+            mag = ops.clip(ops.abs(k), 1e-300, None)
             slope = ops.real(ops.conj(k) * k1) / mag
             curve = ((ops.abs(k1) ** 2 + ops.real(ops.conj(k) * k2)) - slope ** 2) / mag
             grad, hess = e1 - 2 * slope, e2 - 2 * curve
@@ -573,8 +557,7 @@ class Unlike:
         low = ops.reshape((count - 1) // 2, (-1, 1, 1)) * ops.cast(parts[:, :1] * 0 + 1, "int64")
         high = ops.reshape(count // 2, (-1, 1, 1)) * ops.cast(parts[:, :1] * 0 + 1, "int64")
         del d
-        return 0.5 * (Backend.take_along(ordered, low, axis=1)
-                      + Backend.take_along(ordered, high, axis=1))
+        return 0.5 * (ops.take_along(ordered, low, axis=1) + ops.take_along(ordered, high, axis=1))
 
     @classmethod
     def keep(cls, fids, sdlimit=1.96, niter=2):
@@ -591,7 +574,7 @@ class Unlike:
             cross = ops.sum(ops.real(halved * ops.conj(target_h)), axis=-1)
             distance = energy - 2 * cross + ops.sum(ops.real(target_h * ops.conj(target_h)),
                                                     axis=-1)
-            metric = ops.sqrt(Backend.at_least(distance, 0.0))
+            metric = ops.sqrt(ops.clip(distance, 0.0, None))
             avg = ops.mean(metric, axis=-1, keepdims=True)
             std = ops.sqrt(ops.mean((metric - avg) ** 2, axis=-1, keepdims=True))
             keep = ops.abs(metric - avg) <= sdlimit * std
@@ -648,7 +631,7 @@ class Corrections:
     def phase(cls, fids, sw_hz, sf_mhz, limits, reference):
         spec, _ = cls.peak(fids, sw_hz, sf_mhz, limits, reference)
         index = ops.argmax(ops.abs(spec), axis=-1)[..., None]
-        return -ops.angle(Backend.take_along(spec, index, axis=-1))[..., 0]
+        return -ops.angle(ops.take_along(spec, index, axis=-1))[..., 0]
 
     @classmethod
     def shift_hz(cls, fids, sw_hz, sf_mhz, limits, target_ppm, reference):
