@@ -55,13 +55,38 @@ jobs:
           (Get-ItemProperty $key).pv
       - run: pwsh windows/build.ps1
       - run: pwsh windows/test.ps1
+      # the runner is an administrator, for whom the test installs for everyone; most people
+      # install for themselves, and Windows keeps what is registered for one user apart
+      - name: The same test as a user without administrator rights
+        shell: pwsh
+        run: |
+          $name = "mioxuser"
+          $password = "Mx-" + [guid]::NewGuid().ToString("N") + "-A1"
+          net user $name $password /add | Out-Null
+          icacls windows /grant "${name}:(OI)(CI)M" /Q | Out-Null
+          $secret = ConvertTo-SecureString $password -AsPlainText -Force
+          $folder = "C:\Users\$name"  # the user's own folders, not the runner's
+          $own = @{
+            USERNAME = $name; USERPROFILE = $folder; APPDATA = "$folder\AppData\Roaming"
+            LOCALAPPDATA = "$folder\AppData\Local"; TEMP = "$folder\AppData\Local\Temp"
+            TMP = "$folder\AppData\Local\Temp"
+          }
+          $line = "/c pwsh -NoProfile -File windows\test.ps1 windows\build\pictures\user " +
+                  "> windows\build\user.txt 2>&1"
+          $credential = [pscredential]::new($name, $secret)
+          $test = Start-Process cmd -ArgumentList $line -Credential $credential -LoadUserProfile `
+              -Environment $own -WorkingDirectory $PWD -PassThru
+          $null = $test.Handle  # keeps the exit code readable
+          $test.WaitForExit()
+          Get-Content windows\build\user.txt
+          exit $test.ExitCode
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
             windows/build/*-setup.exe
-            windows/build/pictures/*.png
+            windows/build/pictures/**/*.png
 
   macos:
     strategy:
