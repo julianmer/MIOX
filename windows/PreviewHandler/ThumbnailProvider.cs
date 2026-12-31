@@ -20,7 +20,7 @@ namespace Miox
         private const long Limit = 64L << 20;  // bytes: larger files get no thumbnail from MIOX
         private const int Deadline = 30000;    // milliseconds for Python to write the picture
         private const int Failure = unchecked((int)0x80004005);  // E_FAIL
-        private const uint Opaque = 1;         // WTSAT_RGB: a picture without transparency
+        private const uint Transparency = 2;   // WTSAT_ARGB: the picture brings its transparency
 
         private IStream stream;
 
@@ -32,7 +32,7 @@ namespace Miox
         public void GetThumbnail(uint cx, out IntPtr phbmp, out uint pdwAlpha)
         {
             phbmp = IntPtr.Zero;
-            pdwAlpha = Opaque;
+            pdwAlpha = Transparency;
             stream.Stat(out var about, 0);
             string name = about.pwcsName ?? "";
             const StringComparison plain = StringComparison.OrdinalIgnoreCase;
@@ -55,7 +55,8 @@ namespace Miox
                 }
                 using (var image = new Bitmap(picture))
                 {
-                    phbmp = image.GetHbitmap();  // Explorer frees it
+                    // on a transparent ground, so that the picture's own transparency stays
+                    phbmp = image.GetHbitmap(Color.FromArgb(0));  // Explorer frees it
                 }
             }
             finally

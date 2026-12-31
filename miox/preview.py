@@ -30,6 +30,7 @@ from miox.quicklook import METABOLITE_SCALE, BasisPage, ImagePage, Page, Plot
 
 COLOURS = ("#1f4e79", "#c0392b", "#2e7d32", "#6a1b9a")
 THUMBNAIL = (12.0, 9.0)  # inches of a spectroscopy thumbnail before it is scaled: 4:3
+THUMBNAIL_BLUE = "#3d8bd9"  # its first line: a blue that reads on a light and a dark background
 THUMBNAIL_LIMIT = 64 * 2 ** 20  # bytes of a file (or folder) read for a thumbnail
 TRANSFORM = "spectrum: first point halved, zero-filled twice, real part"
 
@@ -56,12 +57,14 @@ class Preview:
     BASIS_LINES = 24
 
     def __init__(self, datasets: list, title: str = "", figure: Figure | None = None,
-                 source: Path | None = None, notes: tuple[str, ...] = ()):
+                 source: Path | None = None, notes: tuple[str, ...] = (),
+                 metabolites: bool = False):
         self.datasets = [d for d in datasets if isinstance(d, MRSData)]
         if not self.datasets:
             raise ValueError("no spectroscopy data to preview")
         self.title = title or self.datasets[0].name
         self.source, self.notes = source, notes
+        self.metabolites = metabolites  # of data with the Metabolites view only its ppm range
         self.figure = figure if figure is not None else Figure(figsize=self.SIZE)
         self.figure.set_facecolor("white")
         self.steps: list[str] = []
@@ -117,6 +120,8 @@ class Preview:
             return self._unprocessed(ax, page, small)
         curves = page.curves()
         xlim = page.xlim(curves[0][1])
+        if self.metabolites and page.switch:  # nothing then leaves the vertical range
+            xlim = (min(xlim[0], METABOLITE_SCALE[0]), max(xlim[1], METABOLITE_SCALE[1]))
         window = METABOLITE_SCALE if page.switch else xlim
         top = 0.0
         for i, (name, x, y) in enumerate(reversed(curves)):  # the page's first line on top
@@ -236,10 +241,13 @@ def thumbnail(datasets: list, size: int = 256, title: str = "", source: Path | N
               notes: tuple[str, ...] = ()) -> Figure | None:
     """The small picture a file manager shows for a file, ``size`` pixels on its longer side
     (saved at the figure's own dpi): of spectroscopy data the lines of the main panel of the
-    quick-look picture alone, drawn thick, without axis or text; of an image the first plane of
-    its Quick Look page (in the window of that page); None for everything else."""
+    quick-look picture alone, drawn thick, without axis, text or background, over the ppm range
+    of the Metabolites view where the data have one (the whole line is then inside the picture);
+    of an image the first plane of its Quick Look page (in the window of that page); None for
+    everything else."""
     if any(isinstance(d, MRSData) for d in datasets):
-        figure = Preview(datasets, title, None, source, notes).figure
+        figure = Preview(datasets, title, None, source, notes, metabolites=True).figure
+        figure.set_facecolor("none")
         main, *beside = figure.axes
         for artist in (*figure.texts, *main.texts, *beside, main.get_legend()):
             if artist is not None:
@@ -251,6 +259,8 @@ def thumbnail(datasets: list, size: int = 256, title: str = "", source: Path | N
         figure.set_dpi(size / max(THUMBNAIL))
         for line in main.lines:  # two pixels wide, more on large thumbnails
             line.set_linewidth(max(2.0, size / 128) * 72 / figure.dpi)
+            if line.get_color() == COLOURS[0]:
+                line.set_color(THUMBNAIL_BLUE)
         return figure
     image = next((d for d in datasets if isinstance(d, MRImage) and "frequency" not in d.dims),
                  None)

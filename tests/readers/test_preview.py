@@ -32,7 +32,7 @@ import miox
 from miox.cli import main
 from miox.data import MRSData, Provenance
 from miox.meta import Meta
-from miox.preview import Preview, thumbnail
+from miox.preview import THUMBNAIL_BLUE, Preview, thumbnail
 from miox.quicklook import Page
 
 FREQUENCY = 123.2  # MHz, 3 T
@@ -176,8 +176,22 @@ def test_thumbnail_of_spectroscopy_data_is_its_lines_alone():
     assert not axes.axison and axes.lines and not any(t.get_visible() for t in figure.texts)
     assert [line.get_linewidth() * figure.dpi / 72 for line in axes.lines] == [2.0]  # pixels
     assert tuple(figure.get_size_inches() * figure.dpi) == (256, 192)
+    assert figure.get_facecolor()[3] == 0  # no background: the file manager's own shows
+    assert [line.get_color() for line in axes.lines] == [THUMBNAIL_BLUE]
     large = thumbnail([dataset(peak(2.01), name="x")], 1024)
     assert [line.get_linewidth() * large.dpi / 72 for line in large.axes[0].lines] == [8.0]
+
+
+def test_thumbnail_is_the_metabolite_range_with_the_whole_line_inside():
+    data = dataset(peak(4.7, 40.0) + peak(2.01) + peak(3.03, 0.8), name="x")  # water left over
+    [whole] = Preview([data]).figure.axes[0].lines  # the picture leaves out what is too tall
+    assert not np.isfinite(whole.get_ydata()).all()
+    axes = thumbnail([data], 256).axes[0]
+    assert axes.get_xlim() == (4.2, 0.2)
+    [line] = axes.lines
+    assert np.isfinite(line.get_ydata()).all()
+    low, high = axes.get_ylim()
+    assert low <= line.get_ydata().min() and line.get_ydata().max() <= high
 
 
 @pytest.mark.parametrize("platform", sorted({sys.platform, "linux"}))
