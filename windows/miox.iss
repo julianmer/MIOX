@@ -142,12 +142,43 @@ begin
     or (Pos(';' + Lowercase(ExpandConstant('{app}\bin')) + ';', ';' + Lowercase(Path) + ';') = 0);
 end;
 
-// Uninstalling takes the entry off the search path again and leaves the rest as it is.
+// The Restart Manager of Windows ends the programs that have a file open. Setup asks it by itself
+// about the files it replaces; the uninstaller does not.
+function RmStartSession(var Session: DWORD; Flags: DWORD; Key: String): DWORD;
+  external 'RmStartSession@rstrtmgr.dll stdcall uninstallonly';
+function RmRegisterResources(Session: DWORD; Files: UINT; var Name: String; Processes: UINT;
+  Process: DWORD; Services: UINT; Service: DWORD): DWORD;
+  external 'RmRegisterResources@rstrtmgr.dll stdcall uninstallonly';
+function RmShutdown(Session: DWORD; Flags: DWORD; Callback: DWORD): DWORD;
+  external 'RmShutdown@rstrtmgr.dll stdcall uninstallonly';
+function RmEndSession(Session: DWORD): DWORD;
+  external 'RmEndSession@rstrtmgr.dll stdcall uninstallonly';
+
+// Ends the hosts in which Explorer still keeps the handlers: while one has their library loaded,
+// the library cannot be removed. Explorer starts a host again when it next needs one.
+procedure EndHandlerHosts;
+var
+  Session: DWORD;
+  Key, Library: String;
+begin
+  SetLength(Key, 33);  // the session's name is written here (CCH_RM_SESSION_KEY and its end)
+  if RmStartSession(Session, 0, Key) <> 0 then
+    Exit;
+  Library := ExpandConstant('{app}\preview\MioxPreviewHandler.dll');
+  if RmRegisterResources(Session, 1, Library, 0, 0, 0, 0) = 0 then
+    RmShutdown(Session, 1, 0);  // 1: a host that does not answer is ended too
+  RmEndSession(Session);
+end;
+
+// Uninstalling first ends the hosts of the handlers; afterwards it takes the entry off the
+// search path again and leaves the rest as it is.
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Path, Entry: String;
   At: Integer;
 begin
+  if Step = usUninstall then
+    EndHandlerHosts;
   if Step <> usPostUninstall then
     Exit;
   if not RegQueryStringValue(EnvironmentRoot, EnvironmentKey(''), 'Path', Path) then

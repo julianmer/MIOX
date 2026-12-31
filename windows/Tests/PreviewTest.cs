@@ -2,8 +2,9 @@
 // handler registered for the file's extension, has it created in the preview host (prevhost.exe),
 // names the file, hands over a window and waits. Then it says what the window holds (a page: the
 // browser control is there; a message: it is not), saves a picture of the window, compares with
-// what was expected and checks that unloading takes the browser control away again.
-// Usage: PreviewTest <file> <picture.png> page|message [seconds]
+// what was expected and checks that unloading takes the browser control away again. With hold
+// it keeps the preview, and so the preview host, until the program is ended.
+// Usage: PreviewTest <file> <picture.png> page|message|hold [seconds]
 // (and PreviewTest thumbnail ...: ThumbnailTest.cs)
 
 using System;
@@ -98,6 +99,11 @@ namespace Miox
                                             shot.Size);
                 }
                 shot.Save(picture, ImageFormat.Png);
+            }
+            while (expected == "hold")
+            {
+                Application.DoEvents();
+                Thread.Sleep(50);
             }
             preview.Unload();
             for (int turn = 0; turn < 20; turn++)

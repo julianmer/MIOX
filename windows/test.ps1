@@ -3,9 +3,9 @@
 # installed Python write sample files, asks the registered preview handler for their previews the
 # way Explorer does (Tests\PreviewTest.cs; a picture of each is saved) and Windows for their
 # thumbnails (Tests\ThumbnailTest.cs), runs the miox command and the Open with command, then
-# uninstalls and checks that the registration and the search path entry are gone, and that a
-# handler another program had named for an extension is as it was. Needs the Microsoft Edge
-# WebView2 Runtime and a desktop session.
+# uninstalls while the preview host still shows a file and checks that the files, the
+# registration and the search path entry are gone, and that a handler another program had named
+# for an extension is as it was. Needs the Microsoft Edge WebView2 Runtime and a desktop session.
 # Usage: pwsh windows\test.ps1 [folder for pictures]
 param([string]$Out = (Join-Path $PSScriptRoot "build\pictures"))
 $ErrorActionPreference = "Stop"
@@ -123,12 +123,25 @@ $env:BROWSER = $null
 $log = "$env:LOCALAPPDATA\MIOX\last-error.log"
 if (Test-Path $log) { Write-Host "-- last-error.log"; Get-Content $log }
 
-Write-Host "== Uninstall"
+Write-Host "== Uninstall, while the preview host still shows a file"
+$held = Start-Process "$build\tests\PreviewTest.exe" -PassThru -ArgumentList `
+    "`"$files\spectrum.nii`"", "`"$Out\held.png`"", "hold"
+for ($turn = 0; $turn -lt 240 -and -not (Test-Path "$Out\held.png"); $turn++) {
+    Start-Sleep -Milliseconds 500
+}
+if (-not (Test-Path "$Out\held.png")) { throw "the preview to hold did not come" }
+$library = "$app\preview\MioxPreviewHandler.dll"
+$free = $true
+try { [IO.File]::Open($library, "Open", "ReadWrite", "None").Close() } catch { $free = $false }
+if ($free) { throw "the preview host does not hold $library" }
 Start-Process "$app\unins000.exe" -ArgumentList $silent -Wait
 Start-Sleep -Seconds 5  # the uninstaller ends in a copy of itself
+Stop-Process -Id $held.Id -Force
 if (Test-Path $class) { throw "the handler's class is still registered" }
 if (Test-Path "$classes\.rda\shellex\$handlers") { throw ".rda still names it" }
-if (Test-Path $python) { throw "the files are still installed" }
+if (Test-Path $app) {
+    throw "files are still installed: $(Get-ChildItem -Recurse -File $app | Select-Object -First 5)"
+}
 if (Test-Path "$classes\MIOX.Preview") { throw "Open with is still registered" }
 if ((SearchPath) -ne $before) { throw "search path after uninstalling: $(SearchPath)" }
 if ((Get-ItemProperty $foreign).'(default)' -ne $other) {
