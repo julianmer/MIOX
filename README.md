@@ -46,7 +46,7 @@ Python, so nothing else has to be installed.
 
 | System | File | After installing |
 |---|---|---|
-| macOS 12 or later | `.dmg`: `arm64` for Apple silicon, `x86_64` for Intel | Drag MIOX to Applications and open it once. Then select a file in Finder and press the space bar. Files also get thumbnails. |
+| macOS 12.3 or later | `.dmg`: `arm64` for Apple silicon, `x86_64` for Intel | Drag MIOX to Applications and open it once. Then select a file in Finder and press the space bar. Files also get thumbnails. |
 | Windows 10 and 11 (64-bit Intel/AMD) | `-setup.exe` | Select a file in Explorer and switch on the preview pane (Alt+P). Files also get thumbnails, "Open with MIOX Preview" and the `miox` command in a terminal. |
 | Linux (Debian, Ubuntu) | `.deb`: `amd64` or `arm64` | Install with `sudo apt install ./miox_*.deb`. Files get thumbnails, "Open with MIOX Preview" and the `miox` command in a terminal. |
 

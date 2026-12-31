@@ -21,7 +21,7 @@ version() { sed -n 's/^__version__ = "\(.*\)"/\1/p' "$1"; }  # __version__ of a 
 VERSION="$(version "$ROOT/miox/__init__.py")"
 BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD)"  # CFBundleVersion: rises with every commit
 ARCH="$(uname -m)"  # of the Mac it runs on: arm64 (Apple silicon) or x86_64 (Intel)
-TARGET="$ARCH-apple-macos12.0"
+TARGET="$ARCH-apple-macos12.3"
 
 # file extensions claimed for MR data that macOS has no type for, and the system's own types;
 # public.data catches files without an extension (Philips XX_0001, Bruker fid/2dseq/ser), which
@@ -71,7 +71,7 @@ uv python install "cpython-$PYTHON_VERSION-macos-${ARCH/arm64/aarch64}" \
     --install-dir "$BUILD/pythons" >/dev/null
 cp -R "$(ls -d "$BUILD"/pythons/cpython-"$PYTHON_VERSION"*/ | head -1)" "$APPEX/Contents/Resources/python"
 # the packages as built for the macOS the app asks for, not for that of the Mac it is built on
-MACOSX_DEPLOYMENT_TARGET=12.0 uv pip install --quiet --python "$PY" --break-system-packages \
+MACOSX_DEPLOYMENT_TARGET=12.3 uv pip install --quiet --python "$PY" --break-system-packages \
     --python-platform "${ARCH/arm64/aarch64}-apple-darwin" "$ROOT"
 rm -rf "$BUILD/pythons"
 LIB="$APPEX/Contents/Resources/python/lib"

@@ -16,7 +16,7 @@
     <key>DTSDKName</key><string>macosx__SDK__</string>
     <key>DTPlatformVersion</key><string>__SDK__</string>
     <key>DTSDKBuild</key><string>__SDKBUILD__</string>
-    <key>LSMinimumSystemVersion</key><string>12.0</string>
+    <key>LSMinimumSystemVersion</key><string>12.3</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionAttributes</key>
