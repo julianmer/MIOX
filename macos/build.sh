@@ -5,7 +5,7 @@
 # files with that same Python. Built for the processor it runs on. Signed ad hoc, not notarized.
 # Usage: macos/build.sh [--quick] [--install] [--dmg]
 #   --quick    keep the bundled Python of the last build (Swift and Info.plist changes only)
-#   --install  copy the app to ~/Applications, register the extension and reset Quick Look.
+#   --install  copy the app to /Applications, register the extension and reset Quick Look.
 #   --dmg      pack the app into a disk image for other Macs (drag to Applications, open once).
 # Before installing, macos/Tests/CancellationTest.swift tests the extension's cancellation.
 set -euo pipefail
@@ -162,14 +162,13 @@ for i in range(10):
 TMPDIR="$TEST/tmp/" "$TEST/test" 0.1 "$TEST"/files/*.tck
 
 if [[ $INSTALL == 1 ]]; then
-    echo "== Installing to ~/Applications"
-    mkdir -p "$HOME/Applications"
-    rm -rf "$HOME/Applications/MIOX.app"
-    ditto "$APP" "$HOME/Applications/MIOX.app"
+    echo "== Installing to /Applications"
+    rm -rf "/Applications/MIOX.app"
+    ditto "$APP" "/Applications/MIOX.app"
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-        -f "$HOME/Applications/MIOX.app"
-    pluginkit -a "$HOME/Applications/MIOX.app/Contents/PlugIns/MIOXQuickLook.appex"
-    pluginkit -a "$HOME/Applications/MIOX.app/Contents/PlugIns/MIOXThumbnail.appex"
+        -f "/Applications/MIOX.app"
+    pluginkit -a "/Applications/MIOX.app/Contents/PlugIns/MIOXQuickLook.appex"
+    pluginkit -a "/Applications/MIOX.app/Contents/PlugIns/MIOXThumbnail.appex"
     pluginkit -e use -i io.github.julianmer.miox.quicklook
     pluginkit -e use -i io.github.julianmer.miox.thumbnail
     qlmanage -r >/dev/null && qlmanage -r cache >/dev/null
