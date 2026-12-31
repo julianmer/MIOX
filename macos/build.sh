@@ -116,6 +116,16 @@ plist "$SRC/QuickLook/Info.plist" "${TYPES[*]}" "                " "__TYPES__" \
     > "$APPEX/Contents/Info.plist"
 plist "$SRC/Thumbnail/Info.plist" "${THUMBNAIL_TYPES[*]}" "                " "__TYPES__" \
     > "$THUMBNAILS/Contents/Info.plist"
+# the app's icon: the logo, in the sizes macOS asks for
+ICONS="$BUILD/MIOX.iconset"
+rm -rf "$ICONS" && mkdir -p "$ICONS" "$APP/Contents/Resources"
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$ROOT/assets/logo.png" --out "$ICONS/icon_${size}x$size.png" >/dev/null
+    sips -z $((2 * size)) $((2 * size)) "$ROOT/assets/logo.png" \
+        --out "$ICONS/icon_${size}x$size@2x.png" >/dev/null
+done
+iconutil -c icns -o "$APP/Contents/Resources/MIOX.icns" "$ICONS"
+rm -rf "$ICONS"
 swiftc -O -target "$TARGET" -o "$APP/Contents/MacOS/MIOX" "$SRC/App/main.swift"
 swiftc -O -target "$TARGET" -parse-as-library -application-extension \
     -module-name MIOXQuickLook -framework QuickLookUI \

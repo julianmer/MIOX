@@ -5,6 +5,7 @@
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleDisplayName</key><string>MIOX</string>
     <key>CFBundleExecutable</key><string>MIOX</string>
+    <key>CFBundleIconFile</key><string>MIOX</string>
     <key>CFBundleIdentifier</key><string>io.github.julianmer.miox</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>MIOX</string>

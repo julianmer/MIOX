@@ -58,6 +58,12 @@ Remove-Item -Recurse -Force "$build\fonts"
 # the miox command of a terminal
 New-Item -ItemType Directory "$app\bin" | Out-Null
 Set-Content "$app\bin\miox.cmd" '@"%~dp0..\python\python.exe" -I -m miox %*'
+# the icon of the setup and of MIOX among the installed apps: the logo
+@'
+import sys
+from PIL import Image
+Image.open(sys.argv[1]).save(sys.argv[2], sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+'@ | & $python -I - "$root\assets\logo.png" "$app\miox.ico"
 
 Write-Host "== Preview and thumbnail handlers and their test"
 dotnet build "$PSScriptRoot\PreviewHandler" -c Release -o "$app\preview" --nologo -v quiet

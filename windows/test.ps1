@@ -44,6 +44,13 @@ if ($named -ne (Split-Path -Leaf $class)) { throw ".rda does not name the handle
 $named = (Get-ItemProperty $foreign).'(default)'
 if ($named -ne $other) { throw "the handler of another program was replaced: $named" }
 
+Write-Host "== The icon of the setup and of MIOX among the installed apps"
+& "$build\tests\PreviewTest.exe" icon $setup.FullName "$Out\setup-icon.png"
+$installed = "Software\Microsoft\Windows\CurrentVersion\Uninstall\" +
+             "{308ADB03-85F0-42F3-BC7D-D325D70FED61}_is1"
+$icon = (Get-ItemProperty "$(if ($admin) { 'HKLM:' } else { 'HKCU:' })\$installed").DisplayIcon
+if ($icon -ne "$app\miox.ico" -or -not (Test-Path $icon)) { throw "the app's icon: $icon" }
+
 Write-Host "== The miox command on the search path"
 if ((SearchPath) -ne "$before;$app\bin") { throw "search path: $(SearchPath)" }
 & "$app\bin\miox.cmd" --version
@@ -93,7 +100,7 @@ if ((Get-FileHash $shipped).Hash -ne (Get-FileHash $used).Hash) {
 }
 
 Write-Host "== Thumbnails, as Explorer's folder views ask for them"
-foreach ($case in @("spectrum.nii", "picture"), @("spectrum.nii.gz", "picture"),
+foreach ($case in @("spectrum.nii", "transparent"), @("spectrum.nii.gz", "transparent"),
                   @("image.nii", "picture"), @("notes.dat", "none"), @("archive.gz", "none")) {
     $PSNativeCommandUseErrorActionPreference = $false
     & "$build\tests\PreviewTest.exe" thumbnail "$files\$($case[0])" `

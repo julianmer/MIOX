@@ -5,7 +5,8 @@
 // what was expected and checks that unloading takes the browser control away again. With hold
 // it keeps the preview, and so the preview host, until the program is ended.
 // Usage: PreviewTest <file> <picture.png> page|message|hold [seconds]
-// (and PreviewTest thumbnail ...: ThumbnailTest.cs)
+// (and PreviewTest thumbnail ...: ThumbnailTest.cs; PreviewTest icon <file> <picture.png> saves
+// the icon Explorer shows for a file)
 
 using System;
 using System.Drawing;
@@ -47,6 +48,15 @@ namespace Miox
             if (args[0] == "thumbnail")
             {
                 return ThumbnailTest.Run(args);
+            }
+            if (args[0] == "icon")
+            {
+                using (Icon icon = Icon.ExtractAssociatedIcon(Path.GetFullPath(args[1])))
+                using (Bitmap shown = icon.ToBitmap())
+                {
+                    shown.Save(Path.GetFullPath(args[2]), ImageFormat.Png);
+                }
+                return 0;
             }
             string file = Path.GetFullPath(args[0]), picture = Path.GetFullPath(args[1]);
             string expected = args[2];

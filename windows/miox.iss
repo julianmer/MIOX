@@ -38,6 +38,8 @@ SolidCompression=yes
 OutputDir=build
 OutputBaseFilename=MIOX-{#Version}-setup
 UninstallDisplayName=MIOX
+UninstallDisplayIcon={app}\miox.ico
+SetupIconFile=build\app\miox.ico
 WizardStyle=modern
 
 [Messages]
