@@ -38,7 +38,7 @@ from miox.data import (
 from miox.readers import IncompleteError, Loader, ReaderError, load
 from miox.sniffing import Format, Kind, Sniff, Sniffer, sniff
 
-__version__ = "0.2.9"
+__version__ = "0.2.10"
 __all__ = [
     "BasisSet",
     "FitResult",
