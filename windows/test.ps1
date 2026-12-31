@@ -2,10 +2,11 @@
 # when run as administrator, whose programs do not see classes registered for one user), has the
 # installed Python write sample files, asks the registered preview handler for their previews the
 # way Explorer does (Tests\PreviewTest.cs; a picture of each is saved) and Windows for their
-# thumbnails (Tests\ThumbnailTest.cs), runs the miox command and the Open with command, then
-# uninstalls while the preview host still shows a file and checks that the files, the
-# registration and the search path entry are gone, and that a handler another program had named
-# for an extension is as it was. Needs the Microsoft Edge WebView2 Runtime and a desktop session.
+# thumbnails (Tests\ThumbnailTest.cs), runs the miox command and the Open with command, installs
+# again over the installation while the preview host still shows a file, then uninstalls in the
+# same situation and checks that the files, the registration and the search path entry are gone,
+# and that a handler another program had named for an extension is as it was. Needs the Microsoft
+# Edge WebView2 Runtime and a desktop session.
 # Usage: pwsh windows\test.ps1 [folder for pictures]
 param([string]$Out = (Join-Path $PSScriptRoot "build\pictures"))
 $ErrorActionPreference = "Stop"
@@ -123,17 +124,40 @@ $env:BROWSER = $null
 $log = "$env:LOCALAPPDATA\MIOX\last-error.log"
 if (Test-Path $log) { Write-Host "-- last-error.log"; Get-Content $log }
 
-Write-Host "== Uninstall, while the preview host still shows a file"
-$held = Start-Process "$build\tests\PreviewTest.exe" -PassThru -ArgumentList `
-    "`"$files\spectrum.nii`"", "`"$Out\held.png`"", "hold"
-for ($turn = 0; $turn -lt 240 -and -not (Test-Path "$Out\held.png"); $turn++) {
-    Start-Sleep -Milliseconds 500
+# A preview that stays, as in an Explorer window left open: the preview host then has the
+# handlers' library loaded. Gives the test program that keeps it, to be ended afterwards.
+function Hold([string]$picture) {
+    $held = Start-Process "$build\tests\PreviewTest.exe" -PassThru -ArgumentList `
+        "`"$files\spectrum.nii`"", "`"$Out\$picture`"", "hold"
+    for ($turn = 0; $turn -lt 240 -and -not (Test-Path "$Out\$picture"); $turn++) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not (Test-Path "$Out\$picture")) { throw "the preview to hold did not come" }
+    $library = "$app\preview\MioxPreviewHandler.dll"
+    $free = $true
+    try { [IO.File]::Open($library, "Open", "ReadWrite", "None").Close() } catch { $free = $false }
+    if ($free) { throw "the preview host does not hold $library" }
+    $held
 }
-if (-not (Test-Path "$Out\held.png")) { throw "the preview to hold did not come" }
-$library = "$app\preview\MioxPreviewHandler.dll"
-$free = $true
-try { [IO.File]::Open($library, "Open", "ReadWrite", "None").Close() } catch { $free = $false }
-if ($free) { throw "the preview host does not hold $library" }
+
+Write-Host "== Install over the installation, while the preview host still shows a file"
+$held = Hold "held-install.png"
+$again = Start-Process $setup.FullName -Wait -PassThru -ArgumentList `
+    ($silent + $mode + "/LOG=`"$files\setup.log`"")
+Stop-Process -Id $held.Id -Force
+Select-String -Path "$files\setup.log" -Pattern "application", "in use" | ForEach-Object Line
+if ($again.ExitCode -ne 0) {
+    Get-Content "$files\setup.log" | Select-Object -Last 20
+    throw "installing over the installation: status $($again.ExitCode)"
+}
+if ((SearchPath) -ne "$before;$app\bin") { throw "search path after it: $(SearchPath)" }
+$PSNativeCommandUseErrorActionPreference = $false
+& "$build\tests\PreviewTest.exe" "$files\spectrum.nii" "$Out\again.png" page
+if ($LASTEXITCODE -ne 0) { $failed += "spectrum.nii (installed again)" }
+$PSNativeCommandUseErrorActionPreference = $true
+
+Write-Host "== Uninstall, while the preview host still shows a file"
+$held = Hold "held-uninstall.png"
 Start-Process "$app\unins000.exe" -ArgumentList $silent -Wait
 Start-Sleep -Seconds 5  # the uninstaller ends in a copy of itself
 Stop-Process -Id $held.Id -Force
