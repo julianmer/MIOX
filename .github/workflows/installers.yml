@@ -61,8 +61,9 @@ jobs:
         shell: pwsh
         run: |
           $name = "mioxuser"
-          $password = "Mx-" + [guid]::NewGuid().ToString("N") + "-A1"
-          net user $name $password /add | Out-Null
+          # 14 characters: net user asks before it takes a longer password
+          $password = "Mx-" + [guid]::NewGuid().ToString("N").Substring(0, 8) + "-A1"
+          net user $name $password /add
           icacls windows /grant "${name}:(OI)(CI)M" /Q | Out-Null
           $secret = ConvertTo-SecureString $password -AsPlainText -Force
           $folder = "C:\Users\$name"  # the user's own folders, not the runner's
