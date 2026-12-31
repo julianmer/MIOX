@@ -37,43 +37,52 @@ namespace Miox
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr handle);
 
-        // what GetObject says of a bitmap that keeps its own pixels, as the shell's do
         [StructLayout(LayoutKind.Sequential)]
-        private struct DIBSECTION
+        private struct BITMAPINFO
         {
-            public int Type, Width, Height, WidthBytes;
-            public ushort Planes, BitsPixel;
-            public IntPtr Bits;
-            public int HeaderSize, HeaderWidth, HeaderHeight;  // HeaderHeight > 0: last row first
-            public ushort HeaderPlanes, HeaderBitCount;
+            public int Size, Width, Height;  // Height < 0: first row first
+            public ushort Planes, BitCount;
             public int Compression, SizeImage, XPelsPerMeter, YPelsPerMeter, Used, Important;
             public int Red, Green, Blue;
-            public IntPtr Section;
-            public int Offset;
         }
 
         [DllImport("gdi32.dll")]
-        private static extern int GetObject(IntPtr handle, int size, out DIBSECTION about);
+        private static extern IntPtr CreateCompatibleDC(IntPtr context);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr context);
+
+        [DllImport("gdi32.dll")]
+        private static extern int GetDIBits(IntPtr context, IntPtr bitmap, uint first, uint rows,
+                                            IntPtr pixels, ref BITMAPINFO about, uint colours);
 
         // The bitmap with its transparency (the fourth byte of each pixel, colours multiplied by
-        // it), which Image.FromHbitmap drops.
+        // it), which Image.FromHbitmap drops. GetDIBits hands the rows over in the order asked
+        // for, which the bitmap itself does not tell. A bitmap whose fourth bytes are all zero
+        // has no transparency to keep.
         private static Bitmap Picture(IntPtr bitmap)
         {
-            int size = Marshal.SizeOf(typeof(DIBSECTION));
-            if (GetObject(bitmap, size, out DIBSECTION about) != size || about.BitsPixel != 32)
+            Bitmap plain = Image.FromHbitmap(bitmap);
+            var picture = new Bitmap(plain.Width, plain.Height, PixelFormat.Format32bppPArgb);
+            var about = new BITMAPINFO
             {
-                return Image.FromHbitmap(bitmap);
-            }
-            using (var pixels = new Bitmap(about.Width, about.Height, about.WidthBytes,
-                                           PixelFormat.Format32bppPArgb, about.Bits))
+                Size = 40, Width = plain.Width, Height = -plain.Height, Planes = 1, BitCount = 32,
+            };
+            BitmapData pixels = picture.LockBits(new Rectangle(0, 0, plain.Width, plain.Height),
+                                                 ImageLockMode.ReadWrite, picture.PixelFormat);
+            IntPtr context = CreateCompatibleDC(IntPtr.Zero);
+            int rows = GetDIBits(context, bitmap, 0, (uint)plain.Height, pixels.Scan0,
+                                 ref about, 0);
+            DeleteDC(context);
+            bool kept = false;
+            int bytes = 4 * plain.Width * plain.Height;
+            for (int at = 3; rows == plain.Height && !kept && at < bytes; at += 4)
             {
-                var picture = new Bitmap(pixels);
-                if (about.HeaderHeight > 0)
-                {
-                    picture.RotateFlip(RotateFlipType.RotateNoneFlipY);
-                }
-                return picture;
+                kept = Marshal.ReadByte(pixels.Scan0, at) != 0;
             }
+            picture.UnlockBits(pixels);
+            (kept ? plain : picture).Dispose();
+            return kept ? picture : plain;
         }
 
         internal static int Run(string[] args)
