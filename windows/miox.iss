@@ -30,6 +30,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ChangesAssociations=yes
 ChangesEnvironment=yes
+; installing over an installation: Explorer's hosts of the handlers do not answer a request to
+; close, and while they have the old library loaded it cannot be replaced
+CloseApplications=force
 Compression=lzma2
 SolidCompression=yes
 OutputDir=build
