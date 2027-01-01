@@ -54,6 +54,10 @@ The Mac app is not notarized and the Windows setup is not signed: macOS asks you
 once under System Settings → Privacy & Security → Open Anyway, and Windows may ask before the
 setup runs.
 
+On macOS, a file that needs a second file beside it (a Philips SDAT with its SPAR, for example)
+gets no thumbnail inside Desktop, Documents or Downloads until MIOX is added under System Settings
+→ Privacy & Security → Full Disk Access, and it has to be added there again after each update.
+
 For development:
 
 ```
